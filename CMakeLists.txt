@@ -82,4 +82,7 @@ if(BUILD_TESTING)
         -Executable "$<TARGET_FILE:hybrid_vmm>"
         -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/cli fixtures")
     set_tests_properties(cli PROPERTIES TIMEOUT 45 LABELS "hardware;cli")
+    add_test(NAME supervisor_death COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/supervisor-death.ps1" -Executable "$<TARGET_FILE:hybrid_vmm>")
+    set_tests_properties(supervisor_death PROPERTIES TIMEOUT 20 LABELS "hardware;process")
 endif()
