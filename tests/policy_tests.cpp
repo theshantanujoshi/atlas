@@ -1,4 +1,5 @@
 #include "hybrid/config.hpp"
+#include "hybrid/payload.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -53,6 +54,16 @@ int main() {
     test("rejects unknown payload", [] { rejects([] { validate_config(VmConfig{"vm1", "unknown"}); }); });
     test("rejects empty payload", [] { rejects([] { validate_config(VmConfig{"vm1", ""}); }); });
     test("accepts loop payload", [] { validate_config(VmConfig{"vm1", "loop"}); });
+    test("benchmark payload has known 100000000-step checksums", [] {
+        for (const auto [seed, expected] : {std::pair{0u, 0x428c0500u}, std::pair{1u, 0xcf434901u},
+                                            std::pair{0x12345678u, 0xab803b78u}, std::pair{0xffffffffu, 0xb5d4c0ffu}}) {
+            const auto payload = hybrid::make_payload("benchmark", seed);
+            if (payload.expected_rax != expected || payload.initial_data != seed || payload.expected_output != "**") {
+                throw std::runtime_error("Benchmark kernel or expected output differs from known vector");
+            }
+        }
+        validate_config(VmConfig{"bench", "benchmark"});
+    });
     test("accepts minimum RAM", [] { validate_config(VmConfig{"vm1", "smoke", 65536}); });
     test("accepts maximum RAM", [=] { validate_config(VmConfig{"vm1", "smoke", 16 * mib}); });
     test("rejects zero RAM", [] { rejects([] { validate_config(VmConfig{"vm1", "smoke", 0}); }); });

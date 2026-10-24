@@ -1,0 +1,7 @@
+create first
+configure first
+create second
+configure second
+inspect first
+inspect second
+quit

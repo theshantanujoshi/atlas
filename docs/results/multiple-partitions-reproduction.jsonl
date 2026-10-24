@@ -1,0 +1,9 @@
+{"event":"create","name":"first","state":"created","payload":"smoke","ram_bytes":1048576,"deadline_ms":2000,"exit_reason":0,"rax":0,"output_hex":"","diagnostic":"","setup_ms":0,"first_output_ms":-1,"execution_ms":0}
+{"event":"configure","name":"first","state":"ready","payload":"smoke","ram_bytes":1048576,"deadline_ms":2000,"exit_reason":0,"rax":0,"output_hex":"","diagnostic":"","setup_ms":0,"first_output_ms":-1,"execution_ms":0}
+{"event":"create","name":"second","state":"created","payload":"smoke","ram_bytes":1048576,"deadline_ms":2000,"exit_reason":0,"rax":0,"output_hex":"","diagnostic":"","setup_ms":0,"first_output_ms":-1,"execution_ms":0}
+{"event":"error","message":"WHvMapGpaRange failed: 0xc0370008"}
+{"event":"inspect","name":"first","state":"ready","payload":"smoke","ram_bytes":1048576,"deadline_ms":2000,"exit_reason":0,"rax":0,"output_hex":"","diagnostic":"","setup_ms":0,"first_output_ms":-1,"execution_ms":0}
+{"event":"inspect","name":"second","state":"failed","payload":"smoke","ram_bytes":1048576,"deadline_ms":2000,"exit_reason":0,"rax":0,"output_hex":"","diagnostic":"WHvMapGpaRange failed: 0xc0370008","setup_ms":0,"first_output_ms":-1,"execution_ms":0}
+{"event":"shutdown","name":"first","state":"stopped","payload":"smoke","ram_bytes":1048576,"deadline_ms":2000,"exit_reason":0,"rax":0,"output_hex":"","diagnostic":"Stopped before execution","setup_ms":0,"first_output_ms":-1,"execution_ms":0}
+{"event":"shutdown","name":"second","state":"failed","payload":"smoke","ram_bytes":1048576,"deadline_ms":2000,"exit_reason":0,"rax":0,"output_hex":"","diagnostic":"WHvMapGpaRange failed: 0xc0370008","setup_ms":0,"first_output_ms":-1,"execution_ms":0}
+{"event":"quit","message":"All execution workers stopped and joined"}

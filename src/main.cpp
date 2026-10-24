@@ -1,4 +1,5 @@
 #include "hybrid/vm.hpp"
+#include "hybrid/worker_vm.hpp"
 
 #include <charconv>
 #include <fstream>
@@ -33,11 +34,16 @@ std::string snapshot_fields(const hybrid::VmSnapshot& snapshot) {
            << ",\"payload\":" << json_string(snapshot.config.payload)
            << ",\"ram_bytes\":" << snapshot.config.ram_bytes
            << ",\"deadline_ms\":" << snapshot.config.deadline_ms
+           << ",\"worker_pid\":" << snapshot.worker_pid
            << ",\"exit_reason\":" << result.exit_reason << ",\"rax\":" << result.rax
+           << ",\"data_word\":" << result.data_word << ",\"memory_gpa\":" << result.memory_gpa
+           << ",\"memory_access\":" << result.memory_access
            << ",\"output_hex\":" << json_string(hex.str())
            << ",\"diagnostic\":" << json_string(result.diagnostic)
            << ",\"setup_ms\":" << result.setup_ms << ",\"first_output_ms\":" << result.first_output_ms
-           << ",\"execution_ms\":" << result.execution_ms;
+           << ",\"useful_workload_ms\":" << result.useful_workload_ms
+           << ",\"execution_ms\":" << result.execution_ms << ",\"teardown_ms\":" << result.teardown_ms
+           << ",\"process_start_ms\":" << result.process_start_ms << ",\"control_ms\":" << result.control_ms;
     return stream.str();
 }
 
@@ -88,7 +94,7 @@ bool read_line(std::istream& input, std::string& line, bool& oversized) {
 }
 
 int run_cli(std::istream& input) {
-    std::map<std::string, std::unique_ptr<hybrid::Vm>> vms;
+    std::map<std::string, std::unique_ptr<hybrid::WorkerVm>> vms;
     bool failed = false;
     bool quit = false;
     bool first_line = true;
@@ -97,7 +103,7 @@ int run_cli(std::istream& input) {
         for (const auto& [name, vm] : vms) { (void)name; total += vm->inspect().config.ram_bytes; }
         return total;
     };
-    const auto lookup = [&](const std::string& name) -> hybrid::Vm& {
+    const auto lookup = [&](const std::string& name) -> hybrid::WorkerVm& {
         const auto found = vms.find(name);
         if (found == vms.end()) { throw std::invalid_argument("Unknown VM name"); }
         return *found->second;
@@ -123,7 +129,7 @@ int run_cli(std::istream& input) {
                 if (vms.contains(config.name)) { throw std::invalid_argument("VM name already exists"); }
                 hybrid::validate_budget(vms.size(), total_reserved(), config.ram_bytes);
                 const auto name = config.name;
-                vms.emplace(name, std::make_unique<hybrid::Vm>(std::move(config)));
+                vms.emplace(name, std::make_unique<hybrid::WorkerVm>(std::move(config)));
                 emit_snapshot(command, lookup(name).inspect());
             } else if (command == "configure") {
                 if (tokens.size() < 2) { throw std::invalid_argument("Configure requires a VM name"); }
@@ -137,7 +143,8 @@ int run_cli(std::istream& input) {
                 if (tokens.size() != 2) { throw std::invalid_argument("Command requires exactly one VM name"); }
                 auto& vm = lookup(tokens[1]);
                 if (command == "start") { vm.start(); }
-                if (command == "stop" || command == "delete") { vm.stop(); }
+                if (command == "stop") { vm.stop(); }
+                if (command == "delete") { vm.shutdown(); }
                 const auto snapshot = command == "wait" ? vm.wait() : vm.inspect();
                 emit_snapshot(command, snapshot);
                 failed = failed || snapshot.state == hybrid::VmState::failed;
@@ -168,7 +175,7 @@ int run_cli(std::istream& input) {
     if (input.bad()) { failed = true; emit_message("error", "Command input failed"); }
     for (const auto& [name, vm] : vms) {
         (void)name;
-        vm->stop();
+        vm->shutdown();
         const auto snapshot = vm->inspect();
         emit_snapshot("shutdown", snapshot);
         failed = failed || snapshot.state == hybrid::VmState::failed;
@@ -180,6 +187,7 @@ int run_cli(std::istream& input) {
 
 int main(int argc, char** argv) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--worker") { return hybrid::worker_main(); }
         if (argc == 1) { return run_cli(std::cin); }
         if (argc == 2 && std::string_view(argv[1]) == "--help") {
             emit_message("help", "hybrid_vmm [--script PATH]; enter help for commands");

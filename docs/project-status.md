@@ -7,9 +7,12 @@ and [skill usage guide](../SKILL_USAGE.md).
 
 The workspace began with only the two source documents. It is now a Git
 repository on `feature/whp-vmm` with an approved design, implementation plan,
-initial CMake/configuration-test scaffold and a working local WHP feasibility
-probe. No C++ implementation tests or guest execution have run. Benchmark
-results are absent. This ledger does not certify prototype completion.
+working C++ WHP backend, lifecycle, process-per-VM supervisor and CLI. Actual
+arithmetic, memory, I/O and benchmark guests execute. The approved
+[process amendment](architecture-process-amendment.md) resolved the tested WHP
+same-process mapping constraint. The latest full Release CTest passes 12/12;
+30-sample benchmarks and a native baseline are recorded. Performance-threshold
+review and the final acceptance audit remain open.
 
 The full goal includes a real virtualization proof of concept. A simulation,
 mock backend, successful compilation, or documentation alone cannot satisfy it.
@@ -24,19 +27,21 @@ Environment observations and the explicitly requested local feasibility probe:
 |---|---|---|
 | Windows x64 | .NET RuntimeInformation reports `Microsoft Windows 10.0.26300` and `X64` | Does not establish CPU virtualization support or Windows edition |
 | WHP DLL exists | `Test-Path "$env:WINDIR/System32/WinHvPlatform.dll"` returns True | Does not establish hypervisor availability or successful partition creation |
-| Hardware inventory unavailable through CIM | OS, processor, and computer-system queries return Access denied | CPU vendor, firmware settings, and hypervisor presence remain unknown |
+| Hardware inventory now available with full access | AMD Ryzen 5 5600H, 6 cores/12 logical processors; firmware virtualization enabled; HP Victus host | WMI reports SLAT false despite successful WHP execution; do not treat that flag as the execution gate; physical/nested status remains unverified |
 | WSL status unavailable | `wsl.exe --status` returns `Wsl/EnumerateDistros/Service/E_ACCESSDENIED` | Does not establish that a Linux/KVM target is absent |
-| Native compiler tools not found on PATH | `Get-Command cl.exe,clang.exe,gcc.exe,cmake.exe,ninja.exe` finds none | Tools may exist outside PATH |
-| Standard MSVC/SDK discovery incomplete | Visual Studio Installer `vswhere.exe -products '*' -format json -utf8` returns `[]`; default Windows Kits/10/Include path is absent | No usable native toolchain has been established; this is not an exhaustive filesystem search |
-| Python launcher cannot run | Capability-query attempt exits with `No pyvenv.cfg file` | No WHP capability result was obtained |
-| WHP reports a hypervisor present | PowerShell P/Invoke capability query succeeds | Guest execution and isolation remain untested |
+| Build Tools installed after full access was enabled | Winget exit 0; MSVC 19.44.35229, CMake 3.31.6-msvc6, SDK 10.0.26100.0, WHP header/import library; successful Release builds | Regular terminal PATH may need Developer PowerShell; see build instructions |
+| Python PATH launcher is broken | A historical capability-query attempt exited with `No pyvenv.cfg file`; direct `D:/python.exe` runs the benchmark summarizer | Python launcher failure no longer blocks reporting |
+| WHP reports a hypervisor present | P/Invoke and C++ capability queries succeed | Not itself isolation evidence |
 | WHP partition and vCPU setup succeed | [Raw preflight](results/whp-preflight.json): create, configure, setup, create vCPU, delete vCPU and delete partition all return S_OK | Feasibility probe only; no guest instructions or C++ backend were tested |
-| Tool installation not established | Latest vswhere returns `[]`, no compiler/CMake or SDK Include directory, no running installer found | No live installation handle to wait on; system installation still requires external action |
+| Actual guest execution succeeds | whp_smoke computes 42, emits `*`, halts; I/O/lifecycle/CLI/worker tests pass | Scoped target result, not OS boot support |
+| Mapping permissions and cross-worker scenarios succeed | Code-write, data-execute, unmapped-read/write exits; live victim/attacker, host sentinel, 1/2/4/8 workers, eight overlapping loops | Does not establish production security across all guest programs |
+| Baseline benchmark completed | [930 raw samples](results/benchmark-samples.csv), [summary](results/benchmark-summary.json) and [report](results/benchmark-report.md) | Performance criteria are proposed, not yet reviewed |
 
 Do not enable Windows features, alter boot settings, or assume nested
 virtualization support from these observations. A target-machine capability
-probe has established partition/vCPU creation; a successful real guest run is
-still required.
+probe established partition/vCPU creation, and subsequent C++ hardware tests
+executed real guests. The recorded isolation and performance results apply to
+the selected scenarios and hardware only.
 
 The read-only capability query follows Microsoft's
 [WHvGetCapability contract](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvgetcapability),
@@ -46,7 +51,7 @@ require changing any Windows feature or boot configuration.
 
 ## Objective coverage
 
-Implementation and guest-runtime evidence remain pending. Platform research
+Implementation and guest-runtime evidence are recorded. Platform research
 is available in [the feasibility note](research/platform-feasibility.md), and
 [the detailed design](architecture-design.md) was explicitly approved. A separate builder
 review found no consequential unanswered planning questions; that review does
@@ -90,14 +95,10 @@ metrics must be identified as unsupported rather than reported as passing or zer
 
 ## Next action
 
-The owner selected a Windows Hypervisor Platform VMM on 2026-10-24, accepting
-reuse of Microsoft's existing privileged hypervisor as the platform direction.
-The approved implementation is specified in [the detailed design](architecture-design.md).
-
-The architecture approval gate required by `SKILL_USAGE.md` section 8 is met.
-The next dependency is a usable C++ Build Tools/CMake/Windows SDK installation.
-The owner authorized CLI installation, but the sandbox could not launch winget
-and the elevated retry was automatically rejected by session policy. The exact
-command and setup requirements are in [build instructions](build-and-test.md).
-After installation, observe the compiled policy-test failure, implement policy,
-then proceed through the approved [plan](superpowers/plans/2026-10-24-whp-vmm.md).
+The owner selected and approved a Windows Hypervisor Platform VMM and then
+approved the process-per-VM amendment. The full implementation, raw functional
+results and benchmarks now support the final [acceptance audit](results/acceptance-audit.md).
+The remaining decision is review of the concrete workload-specific performance
+criteria in the [benchmark report](results/benchmark-report.md), after final
+verification and code review. The measured result alone does not approve a
+performance target.

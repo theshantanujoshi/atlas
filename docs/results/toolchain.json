@@ -1,0 +1,15 @@
+{
+  "captured_utc": "2026-10-24T13:02:17.7972555Z",
+  "installation_command_exit": 0,
+  "visual_studio": "Visual Studio Build Tools 2022",
+  "visual_studio_version": "17.14.42",
+  "toolset": "14.44.35207",
+  "compiler_version_from_cmake": "19.44.35229.0",
+  "cmake_version": "3.31.6-msvc6",
+  "windows_sdk": "10.0.26100.0",
+  "whp_header_present": true,
+  "whp_x64_library_present": true,
+  "build_generator": "Visual Studio 17 2022",
+  "architecture": "x64",
+  "configuration": "Release"
+}
