@@ -2,6 +2,11 @@
 
 Date: 2026-10-24. Status: approved by the project owner on 2026-10-24.
 
+Implementation amendment: [one WHP worker process per VM](architecture-process-amendment.md)
+was approved after the target rejected a second live partition mapping in one
+process. Where this original design mentions shared per-VM process ownership,
+the amendment and [ADR 0002](adr/0002-worker-processes.md) take precedence.
+
 ## Intent and decision
 
 Implement and evaluate a small hardware-assisted virtualization platform with
@@ -51,14 +56,14 @@ These engineering choices were included in the design approved by the owner:
 - One WHP partition and one virtual processor per VM; one execution thread per
   running VM. Start with 1 MiB private, page-aligned guest RAM. Enforce a maximum
   of 16 MiB per VM, eight live VMs and 128 MiB total guest RAM in this prototype.
-- A single local management process with an interactive line-oriented CLI and
-  a repeatable script mode. No network listener or cross-user management service.
+- A local supervisor process with an interactive line-oriented CLI and a
+  repeatable script mode; one owned child process per VM. No network listener
+  or cross-user management service.
 - A small test executable using the standard library and CTest; distinct host
   policy tests and WHP integration tests, with no fake virtualization results.
 
-No compiler or SDK has yet been established in this session. Hypervisor presence
-was verified through `WHvGetCapability`; successful partition and guest execution
-are still required. See [environment and evidence ledger](project-status.md).
+The compiler, SDK and actual guest execution were subsequently established on
+the target. See [environment and evidence ledger](project-status.md).
 
 ## Components and trust boundaries
 
@@ -83,9 +88,11 @@ RAM; this is not confidential computing or isolation from a host administrator.
 Guests receive only their partition's explicitly mapped allocations. Guest
 integers never become host pointers, file paths or OS handles. There is no raw
 physical mapping interface. All arithmetic for offsets, counts and GPA ranges
-is checked before pointer creation or API calls. The prototype shares a host
-process between VMs: a VMM memory-safety defect could affect every VM in that
-process. Per-VM process isolation is future work, not an assumed guarantee.
+is checked before pointer creation or API calls. Each VM worker has its own
+host process. A memory-safety defect there can affect that
+worker and anything the operator account permits; the supervisor and other
+workers have distinct address spaces. This is a process boundary, not an OS
+security sandbox. See the approved process amendment.
 
 ## Module and interface contracts
 
@@ -100,8 +107,10 @@ process. Per-VM process isolation is future work, not an assumed guarantee.
 | Payload library | Versioned guest bytes with source assembly listings, expected state/results, declared memory layout and workload identity |
 | Measurement runner | Runs the same payload/configuration repeatedly, records raw samples and target metadata, computes report summaries |
 
-The host-to-privileged bridge is WHP's documented function ABI, not a new IPC
-protocol. Handles are opaque and owned; each guest maps to a separate partition.
+The host-to-privileged bridge is WHP's documented function ABI. The supervisor
+also communicates with its child workers over a private versioned, bounded pipe
+protocol described in the amendment. Handles are opaque and owned; each guest
+maps to a separate partition in its own worker process.
 The backend returns typed success/error outcomes. API failures cannot become
 success by falling back to simulation. Cleanup failures remain visible in logs
 and the final result. Exact API use must cite current SDK headers and Microsoft
@@ -246,17 +255,18 @@ unreviewed performance target. Failed or missing measurements remain incomplete.
    API/CLI guide, test report, benchmark report and limitations/future work.
 
 Completion requires evidence for every row of [the project ledger](project-status.md),
-not just the first guest milestone. Source control initialization, dependency
-installation and product scaffolding have not been done during design research.
+not just the first guest milestone. Source control, dependencies and the
+prototype were established after design approval.
 
 ## Risks and decisions still open
 
-- A usable C++ toolchain/SDK and successful WHP partition setup are unverified.
-- Initial register state and page permissions must be established on actual
-  hardware, using authoritative references; host-only tests cannot validate them.
-- A shared VMM process increases the consequence of device-handler defects.
+- Only the current Windows/CPU target has been exercised; portability to other
+  WHP builds, processors or nested environments is unverified.
+- Initial register state and page permissions were tested on actual hardware,
+  but the bounded scenarios do not prove a production guest security boundary.
+- Each worker retains the operator account's Windows permissions; process
+  separation does not make a compromised device handler unprivileged.
 - Scheduling, mapping enforcement and hardware isolation depend on Microsoft;
   tests establish behavior only within their documented scenarios.
-- Performance acceptability remains a review gate after baseline collection.
-- Detailed design approval was received; implementation planning and the proposed
-  small freestanding-guest scope are authorized. Runtime evidence remains pending.
+- The owner reviewed the workload-specific performance criteria after recorded
+  baseline measurements; see the [benchmark report](results/benchmark-report.md).
