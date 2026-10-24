@@ -68,3 +68,20 @@ found, so this is not a verified wait on a live install. Added the approved
 platform ADR and project glossary and corrected the requirements ledger's stale
 approval/environment statements. These satisfy architecture-documentation work;
 they do not complete the implementation or its hardware evidence.
+
+## Toolchain installation and Task 1 completion
+
+The owner enabled full access and network access. Winget session 90409 installed
+Visual Studio Build Tools 2022 17.14.42 successfully (exit 0). Verified MSVC
+19.44.35229 / toolset 14.44.35207, CMake 3.31.6-msvc6, SDK 10.0.26100.0,
+`WinHvPlatform.h` and the x64 `WinHvPlatform.lib`. The earlier installation
+permission blocker is resolved; no further installation approval is needed.
+
+Task 1: complete. CMake configured Windows x64. The first Release build failed
+with LNK2019 for the three missing validation functions (recorded in
+`build/policy-initial-red.log`). Implemented configuration, admission and range
+validation; Release build and the full current CTest suite pass (1 policy
+executable, 34 cases, 0 failures). No guest-execution evidence is implied.
+
+Baseline documentation/probe commit: `f671647`. Next: Task 2, owned WHP resources
+and real hardware setup/cleanup tests.

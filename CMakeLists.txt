@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.20)
+project(hybrid_whp VERSION 0.1.0 LANGUAGES CXX)
+
+if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "The approved prototype requires a Windows x64 toolchain.")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_library(hybrid_policy STATIC src/config.cpp)
+target_include_directories(hybrid_policy PUBLIC include)
+if(MSVC)
+    target_compile_options(hybrid_policy PRIVATE /W4 /permissive- /EHsc)
+else()
+    target_compile_options(hybrid_policy PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(policy_tests tests/policy_tests.cpp)
+    target_link_libraries(policy_tests PRIVATE hybrid_policy)
+    add_test(NAME policy COMMAND policy_tests)
+    set_tests_properties(policy PROPERTIES TIMEOUT 15 LABELS "policy")
+endif()
