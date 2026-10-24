@@ -1,0 +1,68 @@
+#pragma once
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <Windows.h>
+#include <WinHvPlatform.h>
+
+#include "hybrid/config.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace hybrid {
+
+class ApiError : public std::runtime_error {
+public:
+    ApiError(std::string operation, HRESULT result);
+    const std::string operation;
+    const HRESULT result;
+};
+
+struct Capabilities {
+    bool hypervisor_present = false;
+};
+Capabilities probe_capabilities();
+
+// Injectable API boundary enables failure-path tests of our owned resources.
+// Defaults call the real OS; integration tests always retain a real partition.
+struct WhpApi {
+    decltype(&WHvCreatePartition) create_partition = WHvCreatePartition;
+    decltype(&WHvSetPartitionProperty) set_property = WHvSetPartitionProperty;
+    decltype(&WHvSetupPartition) setup_partition = WHvSetupPartition;
+    decltype(&WHvCreateVirtualProcessor) create_processor = WHvCreateVirtualProcessor;
+    decltype(&WHvMapGpaRange) map_range = WHvMapGpaRange;
+    decltype(&WHvUnmapGpaRange) unmap_range = WHvUnmapGpaRange;
+    decltype(&WHvDeleteVirtualProcessor) delete_processor = WHvDeleteVirtualProcessor;
+    decltype(&WHvDeletePartition) delete_partition = WHvDeletePartition;
+    decltype(&VirtualAlloc) allocate = VirtualAlloc;
+    decltype(&VirtualFree) release = VirtualFree;
+};
+
+class Backend {
+public:
+    explicit Backend(const VmConfig& config, WhpApi api = {});
+    ~Backend();
+    Backend(const Backend&) = delete;
+    Backend& operator=(const Backend&) = delete;
+
+    // Host-side access for payload initialization and management inspection.
+    // Only the declared data page is writable through this interface.
+    std::uint32_t read_u32(std::uint64_t gpa) const;
+    void write_u32(std::uint64_t gpa, std::uint32_t value);
+    std::uint64_t committed_bytes() const;
+    // Must be called after execution has stopped. Idempotent; returns every error.
+    std::vector<std::string> close();
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+} // namespace hybrid

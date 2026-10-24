@@ -85,3 +85,17 @@ executable, 34 cases, 0 failures). No guest-execution evidence is implied.
 
 Baseline documentation/probe commit: `f671647`. Next: Task 2, owned WHP resources
 and real hardware setup/cleanup tests.
+
+Task 2: complete. The first backend build failed on missing backend definitions
+(`build/backend-initial-red.log`). Implemented owned partition/vCPU, committed
+backing RAM, three nonoverlapping GPA pages (code RX, data/stack RW), bounded
+host memory access, original HRESULT diagnostics and idempotent explicit cleanup.
+Destructor rollback preserves the original exception and reports cleanup errors.
+Backing RAM is retained if a surviving partition might still reference it.
+
+The full Release CTest suite passes (policy and real whp_setup). Hardware tests
+run ten actual create/map/inspect/delete cycles and inject failures at partition
+creation, allocation, properties, setup, vCPU creation and each mapping. They
+also verify that cleanup errors are visible and successful partition deletion
+allows safe backing-memory release. Injection cases are cleanup evidence, not
+guest-isolation evidence. Next: Task 3, real guest execution and console exits.
