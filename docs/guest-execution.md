@@ -19,8 +19,10 @@ Only these three 4 KiB GPA ranges are mapped:
 Other GPAs are unmapped. Backing commitment counts the whole allocation, not
 only mapped pages. Host helpers check ranges before pointer arithmetic; writes
 through the initialization helper must fit the data page. The trusted VMM can
-read its own backing memory. Guest access enforcement still needs the dedicated
-negative mapping/isolation tests; host helper tests alone cannot establish it.
+read its own backing memory. Dedicated real-WHP mapping/isolation tests now
+exercise code-write, data-execute, unmapped accesses, a live victim worker and
+eight overlapping guest loops. Their scope is described in the
+[functional report](results/functional-results.md).
 
 ## Initial CPU state
 
@@ -65,6 +67,10 @@ are in `src/payload.cpp`; no external assembler is needed for these small cases.
 | io-rep | Same setup, followed by `rep outsb; hlt` | Same setup bytes, then `f3 6e f4` |
 | io-quota | `mov al,42; again: out 0xe9,al; jmp again` | `b0 2a e6 e9 eb fc` |
 | wrong-result | `hlt`, with deliberately incorrect expected RAX=42 | `f4` |
+| memory | 32-bit `mov eax,[0x2000]; add eax,1; mov [0x2000],eax; hlt` | `66 a1 00 20 66 83 c0 01 66 a3 00 20 f4` |
+| write-code / execute-data / unmapped-read / unmapped-write | Deliberately access code, data or absent GPA with disallowed permissions | See exact arrays in `src/payload.cpp` |
+| benchmark | Two output markers bracket 100,000,000 32-bit multiply/add steps; final word stored at GPA 0x2000 | `66 b9 00 e1 f5 05` loads count; `66 69 c0 0d 66 19 00` multiplies; `66 05 5f f3 6e 3c` adds |
+| console-burst | `mov cx,4096; mov al,'*'; out/dec/jnz; hlt` | `b9 00 10 b0 2a e6 e9 49 75 fb f4` |
 
 ## Exit policy
 
