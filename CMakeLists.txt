@@ -24,6 +24,9 @@ if(MSVC)
     target_compile_options(hybrid_backend PRIVATE /W4 /permissive- /EHsc)
 endif()
 
+add_executable(hybrid_vmm src/main.cpp)
+target_link_libraries(hybrid_vmm PRIVATE hybrid_backend)
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(policy_tests tests/policy_tests.cpp)
@@ -40,4 +43,10 @@ if(BUILD_TESTING)
     set_tests_properties(whp_io PROPERTIES TIMEOUT 30 LABELS "hardware")
     add_test(NAME whp_lifecycle COMMAND hardware_tests lifecycle)
     set_tests_properties(whp_lifecycle PROPERTIES TIMEOUT 30 LABELS "hardware")
+    find_program(POWERSHELL_EXECUTABLE NAMES pwsh powershell REQUIRED)
+    add_test(NAME cli COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli-tests.ps1"
+        -Executable "$<TARGET_FILE:hybrid_vmm>"
+        -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/cli fixtures")
+    set_tests_properties(cli PROPERTIES TIMEOUT 45 LABELS "hardware;cli")
 endif()

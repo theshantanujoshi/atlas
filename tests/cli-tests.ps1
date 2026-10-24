@@ -1,0 +1,52 @@
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$FixtureDirectory)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Path $FixtureDirectory -Force | Out-Null
+
+function Invoke-Case([string]$Name, [string[]]$Commands, [int]$ExpectedExit) {
+    $fixture = Join-Path $FixtureDirectory "$Name script.txt"
+    Set-Content -LiteralPath $fixture -Value ($Commands -join "`n") -Encoding utf8
+    $outputLines = @(& $Executable --script $fixture)
+    $actualExit = $LASTEXITCODE
+    if ($actualExit -ne $ExpectedExit) { throw "$Name exited $actualExit; expected $ExpectedExit" }
+    $events = @($outputLines | ForEach-Object { $_ | ConvertFrom-Json })
+    if ($events.Count -eq 0) { throw "$Name produced no JSON events" }
+    Write-Host "PASS CLI $Name"
+    return $events
+}
+
+$normal = Invoke-Case 'lifecycle' @(
+    'create demo', 'configure demo', 'start demo', 'wait demo', 'inspect demo',
+    'start demo', 'wait demo', 'stop demo', 'delete demo', 'list', 'quit'
+) 0
+$finished = @($normal | Where-Object { $_.event -eq 'inspect' })
+if ($finished.Count -ne 1 -or $finished[0].state -ne 'stopped' -or $finished[0].rax -ne 42 -or $finished[0].output_hex -ne '2a') {
+    throw 'CLI inspect did not expose the actual guest result'
+}
+if ($finished[0].first_output_ms -lt 0) { throw 'CLI omitted the observed first-output timing' }
+$null = Invoke-Case 'comments' @('# a comment with more than five separate words is ignored', 'quit') 0
+
+foreach ($badCommand in @(
+    'unknown', 'create', 'create vm unknown', 'create vm smoke -1', 'create vm smoke +1',
+    'create vm smoke 1024x', 'create vm smoke 18446744073709551616',
+    'create vm smoke 0', 'create vm smoke 1024 0', 'create vm smoke 1024 60001',
+    'inspect missing', 'list extra', 'create bad/name', ('x' * 5000)
+)) {
+    $null = Invoke-Case 'invalid-input' @($badCommand, 'quit') 1
+}
+$null = Invoke-Case 'invalid-state' @('create vm', 'start vm', 'quit') 1
+$null = Invoke-Case 'duplicate' @('create vm', 'create vm', 'quit') 1
+$quotaCommands = @(0..8 | ForEach-Object { "create vm$_" }) + @('quit')
+$quota = Invoke-Case 'vm-count' $quotaCommands 1
+if (@($quota | Where-Object { $_.event -eq 'create' }).Count -ne 8) { throw 'CLI did not enforce the eight-VM cap' }
+$null = Invoke-Case 'ram-cap' @('create vm smoke 16385', 'quit') 1
+$deadline = Invoke-Case 'deadline' @('create vm loop 1024 20', 'configure vm', 'start vm', 'wait vm', 'quit') 1
+if (@($deadline | Where-Object { $_.event -eq 'wait' -and $_.state -eq 'failed' }).Count -ne 1) {
+    throw 'CLI failed to report a guest deadline failure'
+}
+$stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+$null = Invoke-Case 'eof-stops-running' @('create vm loop', 'configure vm', 'start vm') 0
+if ($stopwatch.Elapsed.TotalSeconds -ge 2) { throw 'EOF did not promptly stop the executing guest' }
+$null = Invoke-Case 'quit-stops-running' @('create vm loop', 'configure vm', 'start vm', 'quit') 0
+Write-Host 'All CLI scenarios passed.'

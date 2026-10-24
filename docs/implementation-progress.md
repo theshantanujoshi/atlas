@@ -123,3 +123,13 @@ repeated stop and destruction with an executing guest. Resource samples around
 these cycles: handles 70 -> 70; private bytes 1,032,192 -> 1,019,904. Tolerances
 are +8 handles and +8 MiB after warmup, not a claim of zero leaks for all workloads.
 Next: Task 5, command-line VM management and resource budgets.
+
+Task 5: complete. The initial CLI stub failed the actual scripted lifecycle case
+(exit 2 instead of 0). Implemented local interactive/script management, JSON
+events, strict bounded input and numeric parsing, configuration/admission budgets,
+sticky failure status and cleanup on quit/EOF. The final Release CTest suite
+passes 6/6 entries, including malformed input, duplicate/unknown names, count/RAM
+limits, fresh restart, real deadline failure and EOF/quit stopping live loops.
+Added regression cases for missing first-output timing and long comment lines;
+each failed before its fix. CLI/README document current implemented behavior.
+Next: Task 6, real memory permission and concurrent-VM isolation scenarios.
