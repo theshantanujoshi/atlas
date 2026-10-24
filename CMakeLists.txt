@@ -30,6 +30,12 @@ if(MSVC)
     target_compile_options(hybrid_wire PRIVATE /W4 /permissive- /EHsc)
 endif()
 
+add_library(hybrid_transport STATIC src/worker_transport.cpp)
+target_link_libraries(hybrid_transport PUBLIC hybrid_wire)
+if(MSVC)
+    target_compile_options(hybrid_transport PRIVATE /W4 /permissive- /EHsc)
+endif()
+
 add_executable(hybrid_vmm src/main.cpp)
 target_link_libraries(hybrid_vmm PRIVATE hybrid_backend)
 
