@@ -34,6 +34,7 @@ then `quit`. The guest computes 42, emits `*` and halts. See the
 
 ## Project references
 
+- [Plain-text overview](README.txt).
 - [Problem statement](PROBLEM_STATEMENT.md) and [skill usage](SKILL_USAGE.md).
 - [Approved architecture](docs/architecture-design.md), [process amendment](docs/architecture-process-amendment.md), [decision records](docs/adr/0001-whp.md)
   and [glossary](docs/glossary.md).
