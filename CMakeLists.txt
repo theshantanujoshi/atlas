@@ -36,8 +36,14 @@ if(MSVC)
     target_compile_options(hybrid_transport PRIVATE /W4 /permissive- /EHsc)
 endif()
 
+add_library(hybrid_control STATIC src/worker_vm.cpp src/worker_server.cpp)
+target_link_libraries(hybrid_control PUBLIC hybrid_transport Psapi)
+if(MSVC)
+    target_compile_options(hybrid_control PRIVATE /W4 /permissive- /EHsc)
+endif()
+
 add_executable(hybrid_vmm src/main.cpp)
-target_link_libraries(hybrid_vmm PRIVATE hybrid_backend)
+target_link_libraries(hybrid_vmm PRIVATE hybrid_control)
 
 include(CTest)
 if(BUILD_TESTING)
