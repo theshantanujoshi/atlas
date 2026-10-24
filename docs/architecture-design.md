@@ -268,5 +268,5 @@ prototype were established after design approval.
   separation does not make a compromised device handler unprivileged.
 - Scheduling, mapping enforcement and hardware isolation depend on Microsoft;
   tests establish behavior only within their documented scenarios.
-- Performance acceptability remains an owner review gate after recorded baseline
-  measurements; see the [benchmark report](results/benchmark-report.md).
+- The owner reviewed the workload-specific performance criteria after recorded
+  baseline measurements; see the [benchmark report](results/benchmark-report.md).

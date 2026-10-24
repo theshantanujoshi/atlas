@@ -11,8 +11,10 @@ working C++ WHP backend, lifecycle, process-per-VM supervisor and CLI. Actual
 arithmetic, memory, I/O and benchmark guests execute. The approved
 [process amendment](architecture-process-amendment.md) resolved the tested WHP
 same-process mapping constraint. The latest full Release CTest passes 12/12;
-30-sample benchmarks and a native baseline are recorded. Performance-threshold
-review and the final acceptance audit remain open.
+30-sample benchmarks and a native baseline are recorded. The owner approved the
+workload-specific performance criteria after baseline review; the measured
+results pass every criterion. The [final acceptance audit](results/acceptance-audit.md)
+records direct evidence and scope limits for each requirement.
 
 The full goal includes a real virtualization proof of concept. A simulation,
 mock backend, successful compilation, or documentation alone cannot satisfy it.
@@ -35,7 +37,7 @@ Environment observations and the explicitly requested local feasibility probe:
 | WHP partition and vCPU setup succeed | [Raw preflight](results/whp-preflight.json): create, configure, setup, create vCPU, delete vCPU and delete partition all return S_OK | Feasibility probe only; no guest instructions or C++ backend were tested |
 | Actual guest execution succeeds | whp_smoke computes 42, emits `*`, halts; I/O/lifecycle/CLI/worker tests pass | Scoped target result, not OS boot support |
 | Mapping permissions and cross-worker scenarios succeed | Code-write, data-execute, unmapped-read/write exits; live victim/attacker, host sentinel, 1/2/4/8 workers, eight overlapping loops | Does not establish production security across all guest programs |
-| Baseline benchmark completed | [930 raw samples](results/benchmark-samples.csv), [summary](results/benchmark-summary.json) and [report](results/benchmark-report.md) | Performance criteria are proposed, not yet reviewed |
+| Baseline benchmark completed | [930 raw samples](results/benchmark-samples.csv), [summary](results/benchmark-summary.json) and [report](results/benchmark-report.md) | Reviewed criteria pass on the recorded target; no platform-wide claim |
 
 Do not enable Windows features, alter boot settings, or assume nested
 virtualization support from these observations. A target-machine capability
@@ -98,7 +100,6 @@ metrics must be identified as unsupported rather than reported as passing or zer
 The owner selected and approved a Windows Hypervisor Platform VMM and then
 approved the process-per-VM amendment. The full implementation, raw functional
 results and benchmarks now support the final [acceptance audit](results/acceptance-audit.md).
-The remaining decision is review of the concrete workload-specific performance
-criteria in the [benchmark report](results/benchmark-report.md), after final
-verification and code review. The measured result alone does not approve a
-performance target.
+The owner reviewed and approved the concrete workload-specific performance
+criteria in the [benchmark report](results/benchmark-report.md) after final
+verification and code review. All saved measurements satisfy those criteria.

@@ -29,9 +29,9 @@ Toolchain: Visual Studio Build Tools 2022 17.14.42, MSVC 19.44.35229, CMake
 The latest complete Release run passed **12/12** entries. The
 [raw CTest output](functional-test-output.txt) records actual execution. The
 [benchmark report](benchmark-report.md) separately records 30 samples per
-configuration, native comparisons and measurement limits. Final acceptance
-and performance-threshold review remain open. No production-security conclusion
-is drawn.
+configuration, native comparisons and measurement limits. The owner approved
+the workload-specific performance criteria after baseline review; all pass on
+the recorded machine. No production-security conclusion is drawn.
 
 ## Reproduction
 

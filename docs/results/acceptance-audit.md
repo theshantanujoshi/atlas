@@ -19,7 +19,7 @@ results. A green test is evidence only for its named scenario.
 | 6. Device/I/O handling | Bounded port `0xE9` console in backend, negative I/O tests and [console samples](benchmark-samples.csv); [limitations](../limitations.md) specifies storage/network host-service extension requirements | Met for implemented console; storage/network deliberately unimplemented |
 | 7. Management | Local JSON-lines CLI supports create/configure/start/stop/inspect/list/delete/wait/quit, validates names/budgets and isolates workers; [CLI guide](../cli.md) and `cli` test | Met |
 | 8. Correctness/isolation | `whp_smoke`, `whp_io`, `whp_lifecycle`, `whp_isolation`, worker-fault and supervisor-death tests, all run against real WHP except labeled policy/fault-injection cases | Met for tested scenarios; no production security claim |
-| 9. Performance | [930 raw rows](benchmark-samples.csv), [metadata](benchmark-metadata.json), [validated summary](benchmark-summary.json), [comparison report](benchmark-report.md) with 30 samples and 3 warmups for CPU/startup at 1/2/4/8 plus console | Measurements met; acceptability decision pending owner review |
+| 9. Performance | [930 raw rows](benchmark-samples.csv), [metadata](benchmark-metadata.json), [validated summary](benchmark-summary.json), [comparison report](benchmark-report.md) with 30 samples and 3 warmups for CPU/startup at 1/2/4/8 plus console; owner-approved limits all pass | Met within reviewed target/workload scope |
 | 10. Limitations | [Limitations and future work](../limitations.md), platform caveats, security assumptions, unsupported devices and benchmark fairness limits | Met |
 
 ## Success criteria and deliverables
@@ -56,7 +56,7 @@ security certification.
 | Failure cannot appear as guest success | Worker fault tests, failed snapshots, benchmark rejects failed run/shutdown, sticky CLI error status | Met for tested cases |
 | Eight simultaneously running guests and cross-worker memory separation | Live-loop inspections plus distinct seeds at identical GPAs, live-victim/attacker and host sentinel | Met for tested cases |
 | Process/IPC/guest setup/execution/teardown measured separately | [Raw benchmark](benchmark-samples.csv) has worker startup/control/shutdown, WHP setup/teardown and full group wall columns | Met |
-| Performance threshold reviewed after baseline | Concrete proposed values in [benchmark report](benchmark-report.md) | **Pending owner review** |
+| Performance threshold reviewed after baseline | Owner approved the [reported criteria](benchmark-report.md) on 2026-10-24; all eight measured checks pass against the saved summary | Met within stated scope |
 
 The skills guide's architecture approval gate was met twice: the original WHP
 design and the process amendment were approved before their respective code
@@ -66,10 +66,12 @@ in [progress](../implementation-progress.md). The independent review's four
 substantive findings led to a live-victim test, observed CPU overlap, preserved
 deadline diagnostics and inclusion of process shutdown in cold-start samples.
 
-## Current gate
+## Conclusion
 
-The full requirement set cannot yet be marked complete as a performance
-acceptability claim. The owner must review the workload-specific proposed
-thresholds after seeing the recorded baseline. Until then, the measured
-results, tested functionality and known limitations are published locally;
-the project status remains active.
+All required artifacts, named functional and isolation scenarios, raw
+measurements, fair-baseline explanation and approval gates have direct evidence
+on the recorded Windows/WHP target. The owner reviewed the measured baseline
+and approved the workload-specific performance criteria on 2026-10-24; the
+saved summary passes every limit. The prototype meets the problem statement
+within its documented freestanding-guest and console-device scope. This is
+neither a general-purpose OS launcher nor a production security claim.

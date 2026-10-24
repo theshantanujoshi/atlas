@@ -100,11 +100,11 @@ one-machine observations, not platform-wide guarantees. There were no failed
 benchmark samples in this run. Any future run with failed or missing samples
 must be reported separately rather than silently excluded.
 
-## Proposed performance criteria for owner review
+## Reviewed performance criteria
 
-No target was specified before measurement. For this **prototype and these
-workloads only**, the following would distinguish a useful demonstration from
-an obviously regressed implementation on the same machine:
+No target was specified before measurement. The owner approved the following
+criteria on 2026-10-24 after reviewing the baseline. They apply to **this
+prototype and these workloads on the recorded machine**:
 
 1. CPU guest/native paired median ratio at one VM at most 2.5, p95 at most 3.0;
    at eight overlapping guests, median at most 2.5 and p95 at most 3.5.
@@ -114,7 +114,10 @@ an obviously regressed implementation on the same machine:
    honoring the separate 8 MiB guest reservation budget.
 4. Supported 4,096-byte console burst p95 execution at most 40 ms.
 
-The observed samples meet those **proposed** numbers, but they remain
-unreviewed. The project does not claim acceptable performance until the owner
-reviews the thresholds. Future measurements should use another host and more
-varied CPU workloads before treating them as broadly representative.
+Every reviewed limit passes against the saved summary: one-VM CPU ratio
+2.01/2.79 (median/p95), eight-VM ratio 2.19/3.08, eight-worker full lifecycle
+p95 422.32 ms, per-worker startup p95 50.67 ms, ready aggregate worker private
+memory 16.28 MiB median (16.32 MiB maximum) and console execution p95
+24.22 ms. The measured overhead is acceptable **within this approved prototype
+scope**. Future measurements on
+another host and more varied workloads are needed before generalizing.

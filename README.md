@@ -9,8 +9,10 @@ process because the target WHP setup rejected a second live partition mapping
 in one process. The local supervisor uses bounded private pipes and owns worker
 jobs. The full Release suite currently passes 12/12 entries, including real
 1/2/4/8-VM isolation, malformed protocol and supervisor-death cases. A
-30-sample CPU/native, cold-start and console benchmark is recorded. Final
-acceptance review and the proposed performance threshold review remain open.
+30-sample CPU/native, cold-start and console benchmark is recorded. The owner
+reviewed its workload-specific performance criteria; every limit passes on the
+recorded target. The [acceptance audit](docs/results/acceptance-audit.md) maps
+the implementation and direct evidence to the project requirements.
 This is not a production hypervisor or a general-purpose OS launcher.
 
 ## Build and run

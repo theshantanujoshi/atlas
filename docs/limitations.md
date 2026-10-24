@@ -74,8 +74,8 @@ The native baseline runs the equivalent 32-bit recurrence in optimized C++;
 guest execution uses explicit x86 bytes with WHP transitions. Their instruction
 sequences and setup costs differ. The [benchmark report](results/benchmark-report.md)
 states the paired timing boundary and separate process/WHP/IPC costs. The
-proposed performance thresholds await owner review; the current project does
-not claim the overhead is generally acceptable.
+reviewed performance thresholds pass on the recorded host and workload; the
+current project does not claim the overhead is generally acceptable elsewhere.
 
 Future milestones are a reviewed device protocol and real storage/network
 backends, explicit guest loader/boot contract, tests on another Windows/CPU

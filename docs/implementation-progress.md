@@ -215,5 +215,16 @@ and both executable SHA-256 hashes match the metadata. Fresh CMake configure,
 full Release build and CTest passed 12/12, including actual WHP isolation and
 supervisor death. The raw CTest log contains twelve `Test Passed` entries.
 The requirement-by-requirement audit is `docs/results/acceptance-audit.md`.
-The only remaining gate is owner review of the proposed workload-specific
-performance criteria before describing overhead as acceptable.
+At that checkpoint, the only remaining gate was owner review of the proposed
+workload-specific performance criteria before describing overhead as acceptable.
+
+## Owner performance review and acceptance closure
+
+The owner approved the workload-specific thresholds in
+`docs/results/benchmark-report.md` after receiving the complete 930-row
+benchmark and acceptance audit. The saved summary passes all eight numeric
+checks: one-VM CPU ratio median/p95, eight-VM ratio median/p95, eight-worker
+full lifecycle and process-start p95, ready aggregate worker private memory,
+and supported-console execution p95. The approved claim is limited to the
+recorded Windows host, built-in workloads and console device. The final
+requirement audit now records every gate as met within that scope.

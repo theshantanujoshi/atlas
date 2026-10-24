@@ -2,7 +2,8 @@
 
 The implementation targets Windows x64 and C++20. The architecture is approved.
 The full C++ prototype and its real-WHP Release test suite build and run on the
-recorded target. Performance review and final acceptance audit remain open.
+recorded target. The reviewed benchmark criteria and final acceptance audit
+are recorded under `docs/results/`.
 
 ## Native toolchain
 
