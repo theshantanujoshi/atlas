@@ -1,0 +1,85 @@
+# Scope, limitations and future work
+
+## Supported prototype
+
+The tested target is Windows 11 x64 build 26300 on an AMD Ryzen 5 5600H with
+WHP present. The build requires C++20 MSVC, CMake and a Windows SDK with WHP
+headers/library. One worker process owns each VM, one WHP partition, one vCPU,
+up to 16 MiB of reserved guest RAM and three initially mapped pages: code
+read/execute at GPA `0x1000`, data read/write at `0x2000`, stack read/write at
+`0x3000`. The CLI admits at most eight reservations and 128 MiB total guest RAM.
+Only built-in deterministic 16-bit real-mode guests are accepted. There is no
+general guest image loader, firmware, boot protocol or OS guest support.
+
+The device experiment is a scalar byte output port `0xE9`, with a 64 KiB
+per-run output cap and no input. Unexpected port, width, string/REP and mapped
+permission violations fail the guest. The host can inspect a bounded final
+data word and output, not an arbitrary guest pointer. Storage and networking
+are defined as future host services: each would need a bounded request format,
+device-specific validation, a per-VM namespace, explicit access policy, error
+and cancellation semantics, and separate performance/isolation tests before
+enablement. Console performance does not measure these devices.
+
+## Isolation and security boundary
+
+Microsoft's hypervisor owns hardware virtualization, vCPU scheduling and
+second-level mapping enforcement. The project owns host backing allocation,
+mapping permissions, guest state, exit handling, process/IPC lifetime and
+management policy. The CLI supervisor and its workers run under the operator's
+Windows account; they are trusted host code with that account's permissions.
+Jobs control lifetime, and separate processes avoid accidental in-process RAM
+sharing, but they are not a Windows security sandbox or a defense against a
+malicious operator/administrator. The VMM does not implement confidential
+computing, secure boot, IOMMU policy, device passthrough or a custom privileged
+hypervisor. A bug in Windows/WHP or the worker's device handler is outside the
+tested isolation guarantee.
+
+Tests show distinct per-worker guest data at identical GPAs, code-write,
+data-execute and unmapped-access failures, an unchanged host sentinel, bounded
+IPC rejection, worker crash/timeout handling and job cleanup after supervisor
+death. These are specified scenarios, not a proof that arbitrary guest code
+cannot exploit the VMM or underlying platform. No fuzzing, independent
+penetration test or production security certification has been performed.
+
+The worker protocol is anonymous-pipe-only and versioned. It transmits explicit
+bounded fields rather than pointers/handles. Requests are at most 4,096 bytes,
+replies at most 256 KiB, output at most 64 KiB and diagnostics at most 4,096
+bytes. A five-second supervisor control transaction bound applies separately
+from each guest's 1–60,000 ms worker watchdog. A WHP call or Windows cleanup
+failure can still affect availability; process-level CTest timeouts and failure
+snapshots make tested cases visible.
+
+## Platform and runtime limits
+
+The original one-process design failed on the target when a second live
+partition mapping returned `0xc0370008` (`ERROR_VID_PARTITION_ALREADY_EXISTS`).
+One process per VM resolves the tested case, at process and IPC cost. Other WHP
+versions/hardware have not been tested. The WMI SLAT flag reports false on this
+machine despite successful actual WHP execution; physical versus nested
+execution is unknown. Host CPU frequency scaling, scheduler load and Windows
+build can change the benchmark significantly.
+
+The manager is a local interactive/script CLI without persistence, remote API,
+authentication, per-user quota enforcement beyond its process, multi-vCPU
+scheduling controls, snapshot/restore or live migration. Failed VMs require
+delete and recreate. Process startup is sequential; warm control polling adds
+observable wall time. The resource tests bound growth over their cycles and
+tolerances; they do not prove absence of leaks in every failure path or sustained
+operation. A worker that ignores a control transaction is terminated with its
+owned job; its guest work is lost and the failure is reported.
+
+## Measurement limits and next work
+
+The native baseline runs the equivalent 32-bit recurrence in optimized C++;
+guest execution uses explicit x86 bytes with WHP transitions. Their instruction
+sequences and setup costs differ. The [benchmark report](results/benchmark-report.md)
+states the paired timing boundary and separate process/WHP/IPC costs. The
+reviewed performance thresholds pass on the recorded host and workload; the
+current project does not claim the overhead is generally acceptable elsewhere.
+
+Future milestones are a reviewed device protocol and real storage/network
+backends, explicit guest loader/boot contract, tests on another Windows/CPU
+target, longer and more varied workloads, sustained resource measurements,
+fuzzing of guest exit and worker protocol surfaces, security review of the new
+devices, and possibly concurrent worker startup. Each new capability needs
+its own functional, isolation and performance evidence.
