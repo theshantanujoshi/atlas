@@ -1,8 +1,10 @@
 #include "hybrid/backend.hpp"
 #include "hybrid/vm.hpp"
+#include "hybrid/worker_vm.hpp"
 #include <Psapi.h>
 
 #include <chrono>
+#include <exception>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -215,7 +217,9 @@ void lifecycle_tests() {
     deadline.configure(hybrid::VmConfig{"deadline", "loop", 1048576, 20});
     deadline.start();
     snapshot = deadline.wait();
-    require(snapshot.state == hybrid::VmState::failed && snapshot.result.diagnostic == "Execution deadline exceeded",
+    require(snapshot.state == hybrid::VmState::failed &&
+            snapshot.result.diagnostic.starts_with("Execution deadline exceeded") &&
+            snapshot.result.diagnostic.find("Host stop requested") != std::string::npos,
             "Watchdog deadline did not fail the nonterminating guest");
     rejects_state([&] { deadline.start(); });
 
@@ -242,6 +246,119 @@ void lifecycle_tests() {
             "Repeated lifecycle cycles grew private memory beyond the 8 MiB warmup tolerance");
     std::cout << "PASS lifecycle/restart, real loop cancellation/deadline, 50 stop races and running destruction\n";
 }
+
+void isolation_tests() {
+    const std::atomic<bool> stop_requested{false};
+    struct FaultCase { const char* name; std::uint64_t gpa; std::uint32_t access; };
+    for (const auto& fault : {
+             FaultCase{"write-code", 0x1000, 1}, FaultCase{"execute-data", 0x2000, 2},
+             FaultCase{"unmapped-read", 0x4000, 0}, FaultCase{"unmapped-write", 0x4000, 1}}) {
+        hybrid::Backend backend(hybrid::VmConfig{"permission", fault.name});
+        backend.load(hybrid::make_payload(fault.name));
+        const auto code_before = backend.read_u32(0x1000);
+        const auto data_before = backend.read_u32(0x2000);
+        const auto result = backend.run(stop_requested);
+        require(result.outcome == hybrid::Outcome::failed && result.exit_reason == WHvRunVpExitReasonMemoryAccess &&
+                result.memory_gpa == fault.gpa && result.memory_access == fault.access,
+                std::string("Expected memory permission exit not observed: ") + fault.name);
+        require(backend.read_u32(0x1000) == code_before && backend.read_u32(0x2000) == data_before,
+                "Rejected memory operation changed protected guest bytes");
+        require(backend.close().empty(), "Permission fault leaked resources");
+        std::cout << "PASS permission " << fault.name << " gpa=" << result.memory_gpa << " access=" << result.memory_access << '\n';
+    }
+    {
+        volatile std::uint32_t host_sentinel = 0xc0dec0de;
+        const hybrid::VmConfig victim_config{"victim", "loop", 1048576, 60000, 0xcafebabe};
+        const hybrid::VmConfig attacker_config{"attacker", "unmapped-write"};
+        hybrid::WorkerVm victim(victim_config), attacker(attacker_config);
+        victim.configure(victim_config); attacker.configure(attacker_config);
+        victim.start();
+        require(victim.inspect().state == hybrid::VmState::running, "Victim was not live before the attack");
+        attacker.start();
+        const auto attacker_result = attacker.wait().result;
+        require(attacker_result.exit_reason == WHvRunVpExitReasonMemoryAccess && attacker_result.memory_gpa == 0x4000,
+                "Attacker escaped its permitted GPA range");
+        require(victim.inspect().state == hybrid::VmState::running,
+                "Victim partition was no longer live during the attack");
+        victim.stop();
+        const auto victim_result = victim.inspect().result;
+        require(victim_result.outcome == hybrid::Outcome::canceled && victim_result.data_word == 0xcafebabe,
+                "Cross-partition attack changed the live victim's data");
+        require(host_sentinel == 0xc0dec0de, "Host sentinel changed during the negative guest scenario");
+        victim.shutdown(); attacker.shutdown();
+        require(!victim.metrics().alive && !attacker.metrics().alive, "Cross-partition cleanup left a worker alive");
+    }
+    for (const std::size_t count : {1u, 2u, 4u, 8u}) {
+        std::vector<std::unique_ptr<hybrid::WorkerVm>> guests;
+        std::vector<hybrid::RunResult> results(count);
+        std::vector<std::exception_ptr> errors(count);
+        std::uint64_t committed = 0, worker_private = 0, worker_handles = 0;
+        for (std::size_t index = 0; index < count; ++index) {
+            const hybrid::VmConfig config{"scale" + std::to_string(index), "memory", 1048576, 2000,
+                                          static_cast<std::uint32_t>(0x1000 + index)};
+            guests.push_back(std::make_unique<hybrid::WorkerVm>(config));
+            guests.back()->configure(config);
+            committed += config.ram_bytes;
+            const auto worker_metrics = guests.back()->metrics();
+            require(worker_metrics.alive && worker_metrics.private_bytes > 0 && worker_metrics.handles > 0,
+                    "Ready worker process resources are unavailable");
+            worker_private += worker_metrics.private_bytes;
+            worker_handles += worker_metrics.handles;
+        }
+        std::vector<std::jthread> workers;
+        for (std::size_t index = 0; index < count; ++index) {
+            workers.emplace_back([&, index] {
+                try { guests[index]->start(); results[index] = guests[index]->wait().result; }
+                catch (...) { errors[index] = std::current_exception(); }
+            });
+        }
+        workers.clear(); // Join every actual execution before reading its captured memory result.
+        const auto sample = resources();
+        for (std::size_t index = 0; index < count; ++index) {
+            if (errors[index]) { std::rethrow_exception(errors[index]); }
+            require(results[index].outcome == hybrid::Outcome::halted &&
+                    results[index].rax == 0x1001 + index && results[index].data_word == 0x1001 + index,
+                    "Concurrent guests at identical GPAs did not preserve distinct data");
+            guests[index]->shutdown();
+            require(!guests[index]->metrics().alive, "Concurrent VM cleanup left a live worker");
+        }
+        std::cout << "SCALE count=" << count << " guest_commit=" << committed << " handles=" << sample.handles
+                  << " supervisor_private_bytes=" << sample.private_bytes << " ready_worker_private_bytes=" << worker_private
+                  << " ready_worker_handles=" << worker_handles << '\n';
+    }
+    {
+        std::vector<std::unique_ptr<hybrid::WorkerVm>> live;
+        for (std::size_t index = 0; index < 8; ++index) {
+            const hybrid::VmConfig config{"live" + std::to_string(index), "loop", 1048576, 60000,
+                                          static_cast<std::uint32_t>(0x2000 + index)};
+            live.push_back(std::make_unique<hybrid::WorkerVm>(config));
+            live.back()->configure(config);
+        }
+        for (auto& guest : live) { guest->start(); }
+        for (std::size_t index = 0; index < live.size(); ++index) {
+            const auto snapshot = live[index]->inspect();
+            require(snapshot.state == hybrid::VmState::running && live[index]->metrics().alive,
+                    "Eight guest execution loops were not live at the same time");
+        }
+        for (std::size_t index = 0; index < live.size(); ++index) {
+            live[index]->stop();
+            const auto snapshot = live[index]->inspect();
+            require(snapshot.state == hybrid::VmState::stopped &&
+                    snapshot.result.outcome == hybrid::Outcome::canceled &&
+                    snapshot.result.data_word == 0x2000 + index,
+                    "Overlapping guest loops lost isolated data during stop");
+            live[index]->shutdown();
+            require(!live[index]->metrics().alive, "Overlapping guest worker survived shutdown");
+        }
+    }
+    hybrid::Backend wrap(hybrid::VmConfig{"wrap", "memory"});
+    wrap.load(hybrid::make_payload("memory", 0xffffffff));
+    const auto wrapped = wrap.run(stop_requested);
+    require(wrapped.outcome == hybrid::Outcome::halted && wrapped.rax == 0 && wrap.read_u32(0x2000) == 0,
+            "Guest 32-bit arithmetic did not wrap independently of host arithmetic");
+    require(wrap.close().empty(), "Wraparound guest cleanup failed");
+    std::cout << "PASS own RAM, cross-partition negative scenario, host sentinel, 1/2/4/8 distinct guests and eight overlapping loops\n";
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -251,6 +368,7 @@ int main(int argc, char** argv) {
         else if (scenario == "smoke") { smoke_test(); }
         else if (scenario == "io") { io_tests(); }
         else if (scenario == "lifecycle") { lifecycle_tests(); }
+        else if (scenario == "isolation") { isolation_tests(); }
         else { throw std::invalid_argument("Unknown hardware test scenario"); }
         return 0;
     } catch (const std::exception& error) {
