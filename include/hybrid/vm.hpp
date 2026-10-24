@@ -11,6 +11,7 @@ struct VmSnapshot {
     VmConfig config;
     VmState state = VmState::created;
     RunResult result;
+    std::uint32_t worker_pid = 0; // Supervisor-owned metadata, never a guest pointer/handle.
 };
 
 class Vm {

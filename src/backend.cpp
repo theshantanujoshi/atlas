@@ -241,6 +241,7 @@ RunResult Backend::run(const std::atomic<bool>& stop_requested) {
                 break;
             }
             if (result.first_output_ms < 0) { result.first_output_ms = elapsed(); }
+            else if (result.output.size() == 1) { result.useful_workload_ms = elapsed() - result.first_output_ms; }
             result.output.push_back(static_cast<char>(io.Rax & 0xff));
             const WHV_REGISTER_NAME name = WHvX64RegisterRip;
             WHV_REGISTER_VALUE value{};

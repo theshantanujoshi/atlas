@@ -4,7 +4,8 @@
 
 namespace hybrid {
 std::vector<std::string> payload_names() {
-    return {"smoke", "loop", "io-input", "io-width", "io-port", "io-string", "io-rep", "io-quota", "wrong-result"};
+    return {"smoke", "loop", "io-input", "io-width", "io-port", "io-string", "io-rep", "io-quota", "wrong-result",
+            "memory", "write-code", "execute-data", "unmapped-read", "unmapped-write", "benchmark", "console-burst"};
 }
 
 Payload make_payload(std::string_view name, std::uint32_t seed) {
@@ -32,6 +33,38 @@ Payload make_payload(std::string_view name, std::uint32_t seed) {
         return {"io-quota", {0xb0, 0x2a, 0xe6, 0xe9, 0xeb, 0xfc}, 42, "", seed};
     }
     if (name == "wrong-result") { return {"wrong-result", {0xf4}, 42, "", seed}; }
+    if (name == "memory") {
+        // mov eax,[0x2000]; add eax,1; mov [0x2000],eax; hlt (operand-size overrides).
+        return {"memory", {0x66, 0xa1, 0, 0x20, 0x66, 0x83, 0xc0, 1, 0x66, 0xa3, 0, 0x20, 0xf4}, seed + 1, "", seed};
+    }
+    if (name == "benchmark") {
+        // BITS 16 with 32-bit operand overrides. Two scalar console exits
+        // bracket the integer loop; EAX is saved around the final marker.
+        // mov al,'*';out 0xe9,al;mov eax,[0x2000];mov ecx,100000000
+        // repeat: imul eax,eax,1664525;add eax,1013904223;dec ecx;jnz repeat
+        // mov [0x2000],eax;push eax;mov al,'*';out 0xe9,al;pop eax;hlt
+        std::uint32_t expected = seed;
+        for (std::uint32_t index = 0; index < benchmark_iterations; ++index) {
+            expected = expected * 1664525u + 1013904223u;
+        }
+        return {"benchmark", {0xb0,0x2a,0xe6,0xe9, 0x66,0xa1,0x00,0x20,
+                              0x66,0xb9,0x00,0xe1,0xf5,0x05,
+                              0x66,0x69,0xc0,0x0d,0x66,0x19,0x00,
+                              0x66,0x05,0x5f,0xf3,0x6e,0x3c,
+                              0x66,0x49,0x75,0xef,
+                              0x66,0xa3,0x00,0x20,0x66,0x50,
+                              0xb0,0x2a,0xe6,0xe9,0x66,0x58,0xf4},
+                expected, "**", seed};
+    }
+    if (name == "console-burst") {
+        // mov cx,4096; mov al,'*'; repeat: out 0xe9,al; dec cx; jnz repeat; hlt
+        return {"console-burst", {0xb9,0x00,0x10,0xb0,0x2a,0xe6,0xe9,0x49,0x75,0xfb,0xf4},
+                42, std::string(4096, '*'), seed};
+    }
+    if (name == "write-code") { return {"write-code", {0xc7, 0x06, 0, 0x10, 0xff, 0xff, 0xf4}, 0, "", seed}; }
+    if (name == "execute-data") { return {"execute-data", {0xe9, 0xfd, 0x0f}, 0, "", 0xf4f4f4f4}; }
+    if (name == "unmapped-read") { return {"unmapped-read", {0xa1, 0, 0x40, 0xf4}, 0, "", seed}; }
+    if (name == "unmapped-write") { return {"unmapped-write", {0xc7, 0x06, 0, 0x40, 0xad, 0xde, 0xf4}, 0, "", seed}; }
     throw std::invalid_argument("Unknown built-in guest payload");
 }
 } // namespace hybrid

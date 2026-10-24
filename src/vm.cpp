@@ -77,6 +77,13 @@ struct Vm::Impl {
             std::lock_guard lock(resource_mutex);
             // Cancellation and resource destruction never execute concurrently.
             done.store(true);
+            const auto teardown_start = std::chrono::steady_clock::now();
+            try {
+                result.data_word = backend->read_u32(0x2000);
+            } catch (const std::exception& error) {
+                result.outcome = Outcome::failed;
+                result.diagnostic += " Data inspection: " + std::string(error.what());
+            }
             try {
                 for (const auto& error : backend->close()) {
                     result.outcome = Outcome::failed;
@@ -86,14 +93,15 @@ struct Vm::Impl {
                 result.outcome = Outcome::failed;
                 result.diagnostic += " Cleanup: " + std::string(error.what());
             }
+            result.teardown_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - teardown_start).count();
             if (!control_error.empty()) {
                 result.outcome = Outcome::failed;
                 result.diagnostic += " Cancellation: " + control_error;
             }
             if (timed_out.load()) {
                 result.outcome = Outcome::failed;
-                result.diagnostic = "Execution deadline exceeded";
-                if (!control_error.empty()) { result.diagnostic += ": " + control_error; }
+                result.diagnostic = "Execution deadline exceeded" +
+                    (result.diagnostic.empty() ? std::string{} : "; " + result.diagnostic);
             }
         }
         {
@@ -148,7 +156,7 @@ void Vm::configure(const VmConfig& config) {
     impl_->join_previous();
     try {
         auto next_backend = std::make_unique<Backend>(config);
-        next_backend->load(make_payload(config.payload));
+        next_backend->load(make_payload(config.payload, config.seed));
         impl_->backend = std::move(next_backend);
         std::lock_guard lock(impl_->snapshot_mutex);
         impl_->snapshot.result = {};
@@ -177,7 +185,7 @@ void Vm::start() {
     try {
         if (state == VmState::stopped) {
             impl_->backend = std::make_unique<Backend>(config);
-            impl_->backend->load(make_payload(config.payload));
+            impl_->backend->load(make_payload(config.payload, config.seed));
         }
         impl_->control_error.clear();
         impl_->stop_requested.store(false);

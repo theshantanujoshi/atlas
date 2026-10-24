@@ -42,11 +42,16 @@ struct RunResult {
     std::uint64_t memory_gpa = 0;
     std::uint32_t memory_access = 0;
     std::uint64_t exits = 0;
+    std::uint32_t data_word = 0;
     std::string output;
     std::string diagnostic;
     double setup_ms = 0;
     double first_output_ms = -1;
+    double useful_workload_ms = 0;
     double execution_ms = 0;
+    double teardown_ms = 0;
+    double process_start_ms = 0;
+    double control_ms = 0;
 };
 
 // Injectable API boundary enables failure-path tests of our owned resources.

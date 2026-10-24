@@ -11,6 +11,7 @@ struct VmConfig {
     std::string payload = "smoke";
     std::uint64_t ram_bytes = 1024 * 1024;
     std::uint32_t deadline_ms = 2000;
+    std::uint32_t seed = 0;
 };
 
 // These functions throw std::invalid_argument for invalid input.

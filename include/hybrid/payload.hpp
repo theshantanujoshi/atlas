@@ -6,6 +6,7 @@
 #include <vector>
 
 namespace hybrid {
+inline constexpr std::uint32_t benchmark_iterations = 100000000;
 struct Payload {
     std::string name;
     std::vector<std::uint8_t> code;
