@@ -133,3 +133,98 @@ limits, fresh restart, real deadline failure and EOF/quit stopping live loops.
 Added regression cases for missing first-output timing and long comment lines;
 each failed before its fix. CLI/README document current implemented behavior.
 Next: Task 6, real memory permission and concurrent-VM isolation scenarios.
+
+## Task 6 — in progress: platform constraint discovered
+
+Added actual guest write-code, execute-data, unmapped-read/write and own-RAM
+payloads plus isolation/concurrent-VM scenarios. The new test first failed for
+missing payloads. After implementation, four memory permission scenarios pass,
+but creating the second live partition mapping fails with 0xc0370008
+(`ERROR_VID_PARTITION_ALREADY_EXISTS`, from the installed SDK). The full current
+suite has six passing entries and one failing whp_isolation entry.
+
+Systematic investigation reproduced the same failure through two CLI configure
+commands even after the first guest was loaded. Hyperlight's primary-source
+surrogate documentation/process-manager code describes the WHP process
+constraint. The original single-process assumption was incorrect. No change to
+memory permissions or VM count is used to hide this limitation.
+
+Proposed a one-worker-process-per-VM amendment in
+`docs/architecture-process-amendment.md`, retaining real concurrent VM scope.
+This changes the host IPC/process boundary and requires the architecture review
+specified by SKILL_USAGE.md before implementation. The last passing committed
+increment is `5ee8cc2`; Task 6 sources currently contain the visible regression.
+
+## Approved process amendment and Task 6 completion
+
+The owner approved `docs/architecture-process-amendment.md`. One owned worker
+process now holds each WHP partition; the supervisor manages workers through
+versioned, bounded pipe frames. Workers are assigned to kill-on-close jobs
+before resume. The CLI uses this proxy for every VM. The original two-ready-VM
+reproduction now succeeds with distinct worker PIDs and guest data at identical
+GPAs. Real 1/2/4/8-worker isolation and memory permission cases pass.
+
+The process failure suite exercises bad replies, early/abrupt exits, a stalled
+control transaction, invalid launch paths and malformed requests received by
+the real worker. A test-owned supervisor was killed without its process tree;
+both live workers exited through their owned jobs. The first failed Windows
+process launch raised the test process's handle baseline by 43 once; 20 further
+failed launches held steady after that warmup. Repeated normal create/shutdown
+also stayed within a two-handle tolerance. Full Release CTest: 11/11 passed on
+2026-10-24, including the real WHP and supervisor death cases. This proves the
+tested scenarios, not a general production isolation guarantee.
+
+Task 6 and the approved process amendment are complete. Next: Task 7,
+repeatable native/guest benchmarks and raw results; then Task 8 audit.
+
+## Task 7 — measured, performance review pending
+
+The first benchmark payload assertion failed on a missing workload, then the
+real guest kernel matched four fixed 100,000-step checksums and two console
+markers. A wire-visible work interval was added, with a protocol version bump.
+The CSV schema test first failed before the benchmark executable existed, then
+again when fresh-process startup rows were absent. The completed benchmark
+passes the schema test and retains 930 raw rows: 30 samples after three warmups
+for CPU and cold startup at 1/2/4/8 VMs plus supported console throughput.
+`tools/summarize-benchmark.py` validates all rows/checksums and emits the
+tracked median/p95 summary. Environment/executable hashes and a bounded,
+explicitly unreviewed performance proposal are in `docs/results/`.
+
+Next: Task 8 full-suite verification, code/security review and source-by-source
+acceptance audit. Owner review of the concrete performance criteria is the
+remaining acceptability gate; measurements alone do not approve a threshold.
+
+## Task 8 review corrections and final verification in progress
+
+A fresh independent read-only review found four evidence/cleanup issues. The
+isolation victim now stays in a real guest loop during the attacker fault, and
+eight actual guest loops must all be observed running before cancellation.
+Deadline failure retains preceding backend/cleanup diagnostics. The CPU
+benchmark now uses a longer 100-million-step workload, prepares every stopped
+partition before starting a batch, and rejects any sample where all guests
+cannot be observed running together. Failed preliminary overlap runs are
+retained separately. Fresh-process startup samples now include process
+shutdown, job/pipe handle release and full group lifecycle wall time; a
+failed shutdown invalidates a sample. The reviewer rechecked these fixes and
+found two remaining details (deadline test exact-match assertion and shutdown
+result validation), both corrected before the latest full Release 12/12 run.
+
+The final 30-sample run completed after the last benchmark code change. Its
+930 raw rows validate; re-running the summarizer produced an identical summary,
+and both executable SHA-256 hashes match the metadata. Fresh CMake configure,
+full Release build and CTest passed 12/12, including actual WHP isolation and
+supervisor death. The raw CTest log contains twelve `Test Passed` entries.
+The requirement-by-requirement audit is `docs/results/acceptance-audit.md`.
+At that checkpoint, the only remaining gate was owner review of the proposed
+workload-specific performance criteria before describing overhead as acceptable.
+
+## Owner performance review and acceptance closure
+
+The owner approved the workload-specific thresholds in
+`docs/results/benchmark-report.md` after receiving the complete 930-row
+benchmark and acceptance audit. The saved summary passes all eight numeric
+checks: one-VM CPU ratio median/p95, eight-VM ratio median/p95, eight-worker
+full lifecycle and process-start p95, ready aggregate worker private memory,
+and supported-console execution p95. The approved claim is limited to the
+recorded Windows host, built-in workloads and console device. The final
+requirement audit now records every gate as met within that scope.
