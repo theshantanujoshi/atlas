@@ -1,8 +1,9 @@
 # Local VM management CLI
 
 Run `build/Release/hybrid_vmm.exe` for interactive commands, or pass
-`--script PATH` for a command file. The process owns all VMs: it stops and joins
-workers at quit/EOF. VM configurations are not persisted across processes.
+`--script PATH` for a command file. The supervisor owns one child worker process
+and kill-on-close job per VM; each child owns one WHP partition. Quit/EOF stops
+and joins its workers. VM configurations are not persisted across processes.
 There is no network listener, cross-user service or arbitrary guest-file loader.
 
 ## Commands
@@ -64,7 +65,9 @@ deadline expiry is a failed guest outcome with a diagnostic.
 
 Stdout contains one JSON object per event. Snapshots expose name, state, payload,
 RAM bytes, deadline, exit reason, RAX, byte output encoded as hex, diagnostic,
-setup time, first-output time and host-observed execution time in milliseconds.
+process ID, final guest data word, memory-fault GPA/access, setup time,
+first-output time, useful-workload marker interval, host-observed execution,
+teardown, process startup and last control-transaction time in milliseconds.
 First-output time is -1 until output was observed. Empty/unstarted results do
 not imply guest success. List contains a `vms` array. Shutdown emits a final
 snapshot for each remaining VM, then a quit/eof event.
@@ -83,3 +86,10 @@ produce a fatal event.
 The CLI tests invoke the real executable and WHP backend, exercise numeric/name
 validation, duplicates, count/RAM caps, restart, deadline, comments, EOF/quit with
 an executing loop and file paths with spaces. They run under a CTest timeout.
+
+Payload names include `smoke`, `memory`, `loop`, `benchmark`, `console-burst`
+and the negative I/O/memory cases documented in [guest execution](guest-execution.md).
+`benchmark` runs a fixed 100,000-step integer workload and emits two marker
+bytes; `console-burst` emits 4,096 bytes. The dedicated
+[benchmark tool](results/benchmark-report.md) collects reproducible samples.
+`--worker` is an internal pipe protocol entry point and is not a user CLI mode.
