@@ -1,0 +1,70 @@
+# Implementation progress
+
+Plan: `docs/superpowers/plans/2026-10-24-whp-vmm.md`.
+Design: `docs/architecture-design.md` (owner approved 2026-10-24).
+
+## Setup
+
+- Git was initialized on `feature/whp-vmm` before implementation.
+- The Windows sandbox then failed to update the ACL on the new `.git` directory.
+  The owner repaired ownership/permissions. A fresh workspace read and Git status
+  now succeed. The previous environment blocker is resolved.
+- Ruling: execute the plan natively in this workspace. There was no pre-existing
+  branch or implementation to isolate, and no concurrent implementation stream.
+  Cost: no separate linked worktree is used.
+- Ruling: maintain a tracked PowerShell-compatible progress ledger instead of
+  the skills' Bash helper scripts. Cost: task status is updated manually.
+- Preflight: Config/range policy feeds Backend, Vm, CLI and benchmark; Payload
+  feeds Backend and tests; Vm owns Backend. No conflicting signatures found.
+
+## Task 1 — in progress
+
+Fresh PATH checks find no native compiler or CMake. Visual Studio discovery
+previously returned no installations. Windows Kits/10 has Catalogs and Redist
+but no SDK headers. Sandboxed curl attempts to registry.npmjs.org and
+api.github.com still fail to connect. Toolchain discovery continues.
+
+## Current verified progress
+
+- `tools/probe-whp.ps1` now performs a read-only capability query by default,
+  with an explicit `-ProbePartition` mode and `-WhatIf` support.
+- PowerShell syntax parsing, capability-only mode and WhatIf mode ran. WhatIf
+  reports `partition_probe: not-run` and performs no partition API operations.
+- Two actual partition probes succeeded: capability query, create partition,
+  set processor count, setup partition, create vCPU, delete vCPU, delete partition
+  all returned S_OK. The latest raw report is `docs/results/whp-preflight.json`.
+- This is target feasibility evidence, not a C++ backend or guest execution test.
+- Prepared `CMakeLists.txt`, configuration declarations and 34 policy cases in
+  `tests/policy_tests.cpp`. `src/config.cpp` deliberately has no definitions:
+  first compile/link failure must be observed before implementing policy logic.
+- `cmake -S . -B build -A x64` cannot launch because CMake is not installed.
+  No compiled RED/GREEN cycle has run and no task is marked complete.
+- Ruling: minimum guest RAM is 64 KiB; deadline range is 1..60000 ms with a
+  2000 ms default; names start with ASCII alphanumeric and are at most 32
+  characters. These fill routine validation choices within the approved design.
+  Cost if wrong: these limits would need adjustment before exposing the CLI.
+
+## Requested tool installation
+
+The owner explicitly requested CLI installation of required tools. Attempted:
+
+```powershell
+winget.exe install --id Microsoft.VisualStudio.2022.BuildTools --exact --source winget --accept-package-agreements --accept-source-agreements --override "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+The default sandbox cannot launch the WindowsApps winget alias (`The file cannot
+be accessed by the system`). An elevated retry was rejected before execution
+because the session's granular policy disables sandbox approval. No tools were
+installed. The command must run from the owner's normal terminal with appropriate
+installation rights. Source edits and local WHP probes remain available.
+
+Real guest execution, isolation and benchmarks remain pending.
+
+## Subsequent revalidation
+
+Fresh toolchain discovery still reports no installed Visual Studio product,
+compiler, CMake or SDK headers. No setup/winget/Build Tools installer process was
+found, so this is not a verified wait on a live install. Added the approved
+platform ADR and project glossary and corrected the requirements ledger's stale
+approval/environment statements. These satisfy architecture-documentation work;
+they do not complete the implementation or its hardware evidence.
