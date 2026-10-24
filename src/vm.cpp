@@ -1,0 +1,244 @@
+#include "hybrid/vm.hpp"
+
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <mutex>
+#include <thread>
+#include <utility>
+
+namespace hybrid {
+const char* state_name(VmState state) {
+    switch (state) {
+    case VmState::created: return "created";
+    case VmState::ready: return "ready";
+    case VmState::running: return "running";
+    case VmState::stopping: return "stopping";
+    case VmState::stopped: return "stopped";
+    case VmState::failed: return "failed";
+    }
+    return "unknown";
+}
+
+struct Vm::Impl {
+    mutable std::mutex snapshot_mutex;
+    mutable std::condition_variable state_changed;
+    std::mutex management_mutex;
+    std::mutex resource_mutex;
+    std::mutex timer_mutex;
+    std::condition_variable timer_changed;
+    VmSnapshot snapshot;
+    std::unique_ptr<Backend> backend;
+    std::thread worker;
+    std::thread watchdog;
+    std::atomic<bool> stop_requested{false};
+    std::atomic<bool> done{true};
+    std::atomic<bool> timed_out{false};
+    std::string control_error; // Protected by resource_mutex.
+
+    explicit Impl(VmConfig config) { snapshot.config = std::move(config); }
+
+    void cancel_once() {
+        std::lock_guard lock(resource_mutex);
+        if (!done.load() && backend) {
+            try { backend->cancel(); }
+            catch (const std::exception& error) {
+                if (control_error.empty()) { control_error = error.what(); }
+            }
+        }
+    }
+
+    void join_previous() {
+        if (worker.joinable()) { worker.join(); }
+        if (watchdog.joinable()) { watchdog.join(); }
+    }
+
+    void stop_and_join() {
+        stop_requested.store(true);
+        timer_changed.notify_all();
+        if (worker.joinable()) {
+            // Cancellation can arrive just before run entry. Repeat it until
+            // the worker acknowledges completion instead of assuming one kick
+            // is latched for a future WHvRunVirtualProcessor call.
+            while (!done.load()) {
+                cancel_once();
+                std::unique_lock lock(timer_mutex);
+                timer_changed.wait_for(lock, std::chrono::milliseconds(2), [&] { return done.load(); });
+            }
+        }
+        join_previous();
+    }
+
+    void execute() {
+        RunResult result;
+        try { result = backend->run(stop_requested); }
+        catch (const std::exception& error) { result.diagnostic = error.what(); }
+        {
+            std::lock_guard lock(resource_mutex);
+            // Cancellation and resource destruction never execute concurrently.
+            done.store(true);
+            try {
+                for (const auto& error : backend->close()) {
+                    result.outcome = Outcome::failed;
+                    result.diagnostic += " Cleanup: " + error;
+                }
+            } catch (const std::exception& error) {
+                result.outcome = Outcome::failed;
+                result.diagnostic += " Cleanup: " + std::string(error.what());
+            }
+            if (!control_error.empty()) {
+                result.outcome = Outcome::failed;
+                result.diagnostic += " Cancellation: " + control_error;
+            }
+            if (timed_out.load()) {
+                result.outcome = Outcome::failed;
+                result.diagnostic = "Execution deadline exceeded";
+                if (!control_error.empty()) { result.diagnostic += ": " + control_error; }
+            }
+        }
+        {
+            std::lock_guard lock(snapshot_mutex);
+            snapshot.result = std::move(result);
+            snapshot.state = snapshot.result.outcome == Outcome::failed ? VmState::failed : VmState::stopped;
+        }
+        state_changed.notify_all();
+        timer_changed.notify_all();
+    }
+
+    void watch(std::chrono::steady_clock::time_point deadline) {
+        std::unique_lock lock(timer_mutex);
+        while (!done.load()) {
+            if (!stop_requested.load() && std::chrono::steady_clock::now() >= deadline) {
+                timed_out.store(true);
+                stop_requested.store(true);
+            }
+            if (stop_requested.load()) {
+                lock.unlock();
+                cancel_once();
+                lock.lock();
+                timer_changed.wait_for(lock, std::chrono::milliseconds(2), [&] { return done.load(); });
+            } else {
+                timer_changed.wait_until(lock, deadline, [&] { return done.load() || stop_requested.load(); });
+            }
+        }
+    }
+};
+
+Vm::Vm(VmConfig config) {
+    validate_config(config);
+    impl_ = std::make_unique<Impl>(std::move(config));
+}
+
+Vm::~Vm() {
+    try { stop(); }
+    catch (const std::exception& error) { std::fprintf(stderr, "VM teardown: %s\n", error.what()); }
+}
+
+void Vm::configure(const VmConfig& config) {
+    std::lock_guard management(impl_->management_mutex);
+    validate_config(config);
+    {
+        std::lock_guard lock(impl_->snapshot_mutex);
+        if (config.name != impl_->snapshot.config.name) { throw std::invalid_argument("VM name cannot change during configuration"); }
+        if (impl_->snapshot.state != VmState::created && impl_->snapshot.state != VmState::stopped) {
+            throw std::logic_error("Configure requires a created or stopped VM");
+        }
+        impl_->snapshot.config = config;
+    }
+    impl_->join_previous();
+    try {
+        auto next_backend = std::make_unique<Backend>(config);
+        next_backend->load(make_payload(config.payload));
+        impl_->backend = std::move(next_backend);
+        std::lock_guard lock(impl_->snapshot_mutex);
+        impl_->snapshot.result = {};
+        impl_->snapshot.state = VmState::ready;
+    } catch (const std::exception& error) {
+        std::lock_guard lock(impl_->snapshot_mutex);
+        impl_->snapshot.result.diagnostic = error.what();
+        impl_->snapshot.state = VmState::failed;
+        throw;
+    }
+}
+
+void Vm::start() {
+    std::lock_guard management(impl_->management_mutex);
+    VmConfig config;
+    VmState state;
+    {
+        std::lock_guard lock(impl_->snapshot_mutex);
+        config = impl_->snapshot.config;
+        state = impl_->snapshot.state;
+        if (state != VmState::ready && state != VmState::stopped) {
+            throw std::logic_error("Start requires a ready or stopped VM");
+        }
+    }
+    impl_->join_previous();
+    try {
+        if (state == VmState::stopped) {
+            impl_->backend = std::make_unique<Backend>(config);
+            impl_->backend->load(make_payload(config.payload));
+        }
+        impl_->control_error.clear();
+        impl_->stop_requested.store(false);
+        impl_->timed_out.store(false);
+        impl_->done.store(false);
+        {
+            std::lock_guard lock(impl_->snapshot_mutex);
+            impl_->snapshot.result = {};
+            impl_->snapshot.state = VmState::running;
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(config.deadline_ms);
+        impl_->worker = std::thread([this] { impl_->execute(); });
+        impl_->watchdog = std::thread([this, deadline] { impl_->watch(deadline); });
+    } catch (const std::exception& error) {
+        impl_->stop_and_join();
+        if (impl_->backend) {
+            for (const auto& cleanup : impl_->backend->close()) { std::fprintf(stderr, "VM cleanup: %s\n", cleanup.c_str()); }
+        }
+        std::lock_guard lock(impl_->snapshot_mutex);
+        impl_->snapshot.result.diagnostic = error.what();
+        impl_->snapshot.state = VmState::failed;
+        throw;
+    }
+}
+
+void Vm::stop() {
+    std::lock_guard management(impl_->management_mutex);
+    {
+        std::lock_guard lock(impl_->snapshot_mutex);
+        if (impl_->snapshot.state == VmState::running) { impl_->snapshot.state = VmState::stopping; }
+    }
+    impl_->stop_and_join();
+    if (impl_->backend) {
+        const auto errors = impl_->backend->close();
+        std::lock_guard lock(impl_->snapshot_mutex);
+        for (const auto& error : errors) {
+            impl_->snapshot.result.outcome = Outcome::failed;
+            impl_->snapshot.result.diagnostic += " Cleanup: " + error;
+            impl_->snapshot.state = VmState::failed;
+        }
+        if (impl_->snapshot.state == VmState::ready) {
+            impl_->snapshot.result.outcome = Outcome::canceled;
+            impl_->snapshot.result.diagnostic = "Stopped before execution";
+            impl_->snapshot.state = VmState::stopped;
+        }
+    }
+}
+
+VmSnapshot Vm::inspect() const {
+    std::lock_guard lock(impl_->snapshot_mutex);
+    return impl_->snapshot;
+}
+
+VmSnapshot Vm::wait() const {
+    std::unique_lock lock(impl_->snapshot_mutex);
+    if (impl_->snapshot.state == VmState::created || impl_->snapshot.state == VmState::ready) {
+        throw std::logic_error("Wait requires a started VM");
+    }
+    impl_->state_changed.wait(lock, [&] {
+        return impl_->snapshot.state == VmState::stopped || impl_->snapshot.state == VmState::failed;
+    });
+    return impl_->snapshot;
+}
+} // namespace hybrid

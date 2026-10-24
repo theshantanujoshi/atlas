@@ -109,3 +109,17 @@ payloads were absent; after implementation the full Release suite passes 4/4.
 Input, width, port, string and REP rejection, the exact output quota and wrong
 halt result are covered. See `docs/guest-execution.md` and the functional report.
 Cancellation is exposed but manager deadlines and races remain Task 4.
+
+Task 4: complete. The first lifecycle build failed on missing Vm methods
+(`build/lifecycle-initial-red.log`). Implemented synchronized state snapshots,
+serialized management, per-VM worker/watchdog, fresh-backend restart, normal
+completion cleanup, repeated cancellation across run-entry races and a resource
+lock excluding cancellation from teardown. Deadline expiry is a failed outcome;
+explicit host stop is canceled/stopped. Invalid transitions preserve diagnostics.
+
+Full Release CTest passes 5/5 entries. Actual hardware lifecycle cases cover
+restart, infinite guest stop, 20 ms deadline, 50 immediate stop/halt races,
+repeated stop and destruction with an executing guest. Resource samples around
+these cycles: handles 70 -> 70; private bytes 1,032,192 -> 1,019,904. Tolerances
+are +8 handles and +8 MiB after warmup, not a claim of zero leaks for all workloads.
+Next: Task 5, command-line VM management and resource budgets.

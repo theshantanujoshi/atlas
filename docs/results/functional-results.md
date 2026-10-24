@@ -17,11 +17,12 @@ Toolchain: Visual Studio Build Tools 2022 17.14.42, MSVC 19.44.35229, CMake
 | whp_setup | Ten real setup/map/inspect/delete cycles; acquisition failure injection at each stage; cleanup errors visible | Pass |
 | whp_smoke | Actual guest arithmetic 40+2, byte output `*`, RAX=42, halt; one I/O and one halt exit | Pass |
 | whp_io | Input, word output, wrong port, string and REP rejection; exact 64 KiB cap; incorrect-result HLT rejected | Pass |
+| whp_lifecycle | Restart, infinite guest cancellation, 20 ms deadline, 50 immediate-stop races, repeated stop and running destruction; handle/private-memory samples | Pass |
 
-The full current CTest run passes 4/4 entries. The
+The full current CTest run passes 5/5 entries. The
 [raw CTest output](functional-test-output.txt) records the actual execution.
-These results do not yet satisfy the full project requirements. Lifecycle,
-isolation, concurrent VMs, sustained resource use, baseline/performance and
+These results do not yet satisfy the full project requirements. CLI management,
+isolation, concurrent VMs, broader sustained resource use, baseline/performance and
 release acceptance remain pending. No production-security conclusion is drawn.
 
 ## Reproduction
@@ -37,3 +38,9 @@ ctest --test-dir build -C Release --output-on-failure
 Hardware entries are required and have process-level timeouts. An unavailable
 hypervisor fails these tests; it cannot count as a passing hardware acceptance.
 Injected failures test host cleanup behavior and are not guest-isolation results.
+
+Latest lifecycle resource observations: 70 handles before/after the repeated
+cycles; private bytes 1,032,192 before and 1,019,904 after. Tests permit +8 handles
+and +8 MiB after warmup to account for runtime allocation behavior. This is a
+bounded growth check, not a proof against all leaks. Deadline enforcement is
+host-scheduled; a process-level CTest timeout detects a broken cancellation/join.

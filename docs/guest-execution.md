@@ -78,8 +78,10 @@ must also match the payload's expected result and output.
 
 The invalid-I/O tests verify the exit class and empty output. The quota test
 checks exactly 65,536 bytes before failure; the incorrect-result test verifies
-that HLT alone cannot certify success. Cancellation is exposed by the backend;
-bounded manager lifecycle/cancellation races are a separate pending milestone.
+that HLT alone cannot certify success. The VM worker/watchdog now enforces the
+configured execution deadline, with repeated cancellation until the worker
+acknowledges completion. A resource lock serializes cancellation and teardown.
+Deadline, infinite-loop stop and stop/run-entry races pass their hardware cases.
 
 Sources: [run interface](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvrunvirtualprocessor),
 [exit context](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvexitcontextdatatypes),

@@ -1,10 +1,10 @@
-Start testing: Oct 24 17:58 India Standard Time
+Start testing: Oct 24 18:07 India Standard Time
 ----------------------------------------------------------
-1/4 Testing: policy
-1/4 Test: policy
+1/5 Testing: policy
+1/5 Test: policy
 Command: "D:/hypervisor/build/Release/policy_tests.exe"
 Directory: D:/hypervisor/build
-"policy" start time: Oct 24 17:58 India Standard Time
+"policy" start time: Oct 24 18:07 India Standard Time
 Output:
 ----------------------------------------------------------
 PASS accepts documented default VM
@@ -43,34 +43,34 @@ PASS rejects range crossing capacity
 PASS rejects unsigned range overflow
 34 passed; 0 failed
 <end of output>
-Test time =   0.07 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"policy" end time: Oct 24 17:58 India Standard Time
+"policy" end time: Oct 24 18:07 India Standard Time
 "policy" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-2/4 Testing: whp_setup
-2/4 Test: whp_setup
+2/5 Testing: whp_setup
+2/5 Test: whp_setup
 Command: "D:/hypervisor/build/Release/hardware_tests.exe"
 Directory: D:/hypervisor/build
-"whp_setup" start time: Oct 24 17:58 India Standard Time
+"whp_setup" start time: Oct 24 18:07 India Standard Time
 Output:
 ----------------------------------------------------------
 PASS real setup/cleanup x10, every acquisition failure, and visible cleanup errors
 <end of output>
-Test time =   0.09 sec
+Test time =   0.15 sec
 ----------------------------------------------------------
 Test Passed.
-"whp_setup" end time: Oct 24 17:58 India Standard Time
+"whp_setup" end time: Oct 24 18:07 India Standard Time
 "whp_setup" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-3/4 Testing: whp_smoke
-3/4 Test: whp_smoke
+3/5 Testing: whp_smoke
+3/5 Test: whp_smoke
 Command: "D:/hypervisor/build/Release/hardware_tests.exe" "smoke"
 Directory: D:/hypervisor/build
-"whp_smoke" start time: Oct 24 17:58 India Standard Time
+"whp_smoke" start time: Oct 24 18:07 India Standard Time
 Output:
 ----------------------------------------------------------
 PASS actual guest computes 40+2, emits '*', then halts
@@ -78,29 +78,46 @@ PASS actual guest computes 40+2, emits '*', then halts
 Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"whp_smoke" end time: Oct 24 17:58 India Standard Time
+"whp_smoke" end time: Oct 24 18:07 India Standard Time
 "whp_smoke" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-4/4 Testing: whp_io
-4/4 Test: whp_io
+4/5 Testing: whp_io
+4/5 Test: whp_io
 Command: "D:/hypervisor/build/Release/hardware_tests.exe" "io"
 Directory: D:/hypervisor/build
-"whp_io" start time: Oct 24 17:58 India Standard Time
+"whp_io" start time: Oct 24 18:07 India Standard Time
 Output:
 ----------------------------------------------------------
 PASS invalid I/O, exact 64 KiB output cap, and incorrect halt result
 <end of output>
-Test time =   0.59 sec
+Test time =   0.46 sec
 ----------------------------------------------------------
 Test Passed.
-"whp_io" end time: Oct 24 17:58 India Standard Time
+"whp_io" end time: Oct 24 18:07 India Standard Time
 "whp_io" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Oct 24 17:58 India Standard Time
+5/5 Testing: whp_lifecycle
+5/5 Test: whp_lifecycle
+Command: "D:/hypervisor/build/Release/hardware_tests.exe" "lifecycle"
+Directory: D:/hypervisor/build
+"whp_lifecycle" start time: Oct 24 18:07 India Standard Time
+Output:
+----------------------------------------------------------
+RESOURCE before handles=70 private_bytes=1032192
+RESOURCE after handles=70 private_bytes=1019904
+PASS lifecycle/restart, real loop cancellation/deadline, 50 stop races and running destruction
+<end of output>
+Test time =   0.27 sec
+----------------------------------------------------------
+Test Passed.
+"whp_lifecycle" end time: Oct 24 18:07 India Standard Time
+"whp_lifecycle" time elapsed: 00:00:00
+----------------------------------------------------------
 
-hardware =   0.71 sec*proc
+End testing: Oct 24 18:07 India Standard Time
 
-policy =   0.07 sec*proc
+hardware =   0.91 sec*proc
 
+policy =   0.02 sec*proc
