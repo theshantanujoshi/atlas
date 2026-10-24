@@ -1,0 +1,177 @@
+#include "hybrid/worker_vm.hpp"
+#include "worker_transport.hpp"
+
+#include <Psapi.h>
+
+#include <chrono>
+#include <iostream>
+#include <thread>
+
+namespace {
+void require(bool condition, const char* message) { if (!condition) { throw std::runtime_error(message); } }
+void real_workers() {
+    const hybrid::VmConfig first_config{"first", "memory", 1048576, 2000, 0x11112222};
+    const hybrid::VmConfig second_config{"second", "memory", 1048576, 2000, 0x33334444};
+    hybrid::WorkerVm first(first_config), second(second_config);
+    require(first.process_id() != second.process_id() && first.process_id() != GetCurrentProcessId(),
+            "VMs do not have distinct owned worker processes");
+    first.configure(first_config); second.configure(second_config);
+    require(first.inspect().state == hybrid::VmState::ready && second.inspect().state == hybrid::VmState::ready,
+            "Two WHP workers could not remain ready simultaneously");
+    const auto metric = first.metrics();
+    require(metric.alive && metric.private_bytes > 0 && metric.working_set > 0 && metric.handles > 0,
+            "Worker resource metrics are unavailable");
+    first.start(); second.start();
+    const auto a = first.wait(), b = second.wait();
+    require(a.state == hybrid::VmState::stopped && b.state == hybrid::VmState::stopped &&
+            a.result.rax == 0x11112223 && a.result.data_word == 0x11112223 &&
+            b.result.rax == 0x33334445 && b.result.data_word == 0x33334445,
+            "Separate workers lost their real distinct guest data");
+    first.start();
+    require(first.wait().result.data_word == 0x11112223, "Worker restart did not reset guest backing data");
+    first.shutdown(); first.shutdown();
+    require(!first.metrics().alive, "Shutdown left a worker process alive");
+    second.start();
+    require(second.wait().state == hybrid::VmState::stopped, "Shutting down one worker broke another");
+    second.shutdown();
+
+    hybrid::VmConfig loop_config{"loop", "loop", 1048576, 2000};
+    hybrid::WorkerVm loop(loop_config);
+    loop.configure(loop_config); loop.start();
+    hybrid::VmSnapshot waited;
+    std::jthread waiter([&] { waited = loop.wait(); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    loop.stop();
+    waiter.join();
+    require(waited.state == hybrid::VmState::stopped && waited.result.outcome == hybrid::Outcome::canceled,
+            "A pending supervisor wait blocked host stop");
+    loop.shutdown();
+
+    hybrid::VmConfig deadline_config{"deadline", "loop", 1048576, 20};
+    hybrid::WorkerVm deadline(deadline_config);
+    deadline.configure(deadline_config); deadline.start();
+    require(deadline.wait().state == hybrid::VmState::failed, "Worker did not enforce the real guest deadline");
+    deadline.shutdown();
+    const hybrid::VmConfig benchmark_config{"benchmark", "benchmark", 1048576, 2000, 0x12345678};
+    hybrid::WorkerVm benchmark(benchmark_config);
+    benchmark.configure(benchmark_config); benchmark.start();
+    const auto measured = benchmark.wait();
+    require(measured.state == hybrid::VmState::stopped && measured.result.rax == 0xab803b78 &&
+            measured.result.data_word == 0xab803b78 && measured.result.output == "**" &&
+            measured.result.useful_workload_ms > 0 &&
+            measured.result.useful_workload_ms < measured.result.execution_ms,
+            "Measured guest kernel did not preserve its checksum and two output markers");
+    benchmark.shutdown();
+    std::cout << "PASS distinct real worker partitions/data, restart, concurrent wait/stop, deadline and metrics\n";
+}
+
+void fault_tests() {
+    namespace detail = hybrid::detail;
+    namespace wire = hybrid::wire;
+    std::vector<wchar_t> module(32768);
+    const auto length = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
+    require(length > 0 && length < module.size(), "Cannot locate the worker fixture");
+    const auto directory = std::filesystem::path(std::wstring(module.data(), length)).parent_path();
+    const auto fixture = directory / L"worker_fixture.exe";
+    struct Fault { const wchar_t* mode; const char* message; };
+    for (const auto& fault : {
+             Fault{L"malformed", "magic/version"}, Fault{L"oversized", "exceeds"},
+             Fault{L"truncated", "Truncated"}, Fault{L"wrong-command", "command mismatch"},
+             Fault{L"wrong-identity", "identity mismatch"}, Fault{L"exit", ""}, Fault{L"hang", "timed out"}}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", fault.mode) != FALSE, "Cannot select fixture behavior");
+        const auto start = std::chrono::steady_clock::now();
+        bool rejected = false;
+        std::string diagnostic;
+        try { hybrid::WorkerVm worker(hybrid::VmConfig{"fault"}, fixture); }
+        catch (const std::exception& error) { rejected = true; diagnostic = error.what(); }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+        require(rejected && diagnostic.find(fault.message) != std::string::npos, "Worker fault lost its required error context");
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        require(elapsed < std::chrono::seconds(8), "Worker fault exceeded its bounded cleanup time");
+        if (std::wstring_view(fault.mode) == L"hang") { require(elapsed >= std::chrono::seconds(4), "Stalled control response did not exercise the deadline"); }
+        std::cout << "PASS worker fault: " << diagnostic << '\n';
+    }
+
+    // Malformed requests go to the actual production worker, not the fixture.
+    const wire::Bytes valid_header{0x48,0x56,0x50,0x31,2,0,0,0,1,0,0,0,0,0,0,0};
+    std::vector<wire::Bytes> bad_requests;
+    auto bad_magic = valid_header; bad_magic[0] = 0; bad_requests.push_back(bad_magic);
+    auto bad_version = valid_header; bad_version[4] = 1; bad_requests.push_back(bad_version);
+    auto bad_command = valid_header; bad_command[8] = 7; bad_requests.push_back(bad_command);
+    auto oversized = valid_header; oversized[12] = 1; oversized[13] = 0x10; bad_requests.push_back(oversized);
+    bad_requests.push_back(wire::Bytes(valid_header.begin(), valid_header.begin() + 7));
+    auto truncated_body = valid_header; truncated_body[12] = 10; truncated_body.push_back(0); bad_requests.push_back(truncated_body);
+    for (const auto& bytes : bad_requests) {
+        auto child = detail::launch_worker({});
+        DWORD written = 0;
+        require(WriteFile(child->input.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) && written == bytes.size(),
+                "Cannot send the malformed request fixture");
+        child->input.reset();
+        require(WaitForSingleObject(child->process.get(), 5000) == WAIT_OBJECT_0, "Malformed request left worker waiting forever");
+        DWORD code = 0;
+        require(GetExitCodeProcess(child->process.get(), &code) && code != 0, "Malformed request was accepted by production worker");
+    }
+
+    // Windows can initialize process-launch bookkeeping on the first failed
+    // CreateProcess call. Establish the baseline after that one-time cost.
+    try { hybrid::WorkerVm warmup(hybrid::VmConfig{"missing"}, directory / L"does-not-exist-worker.exe"); }
+    catch (const hybrid::ApiError&) {}
+    DWORD before = 0, after = 0;
+    require(GetProcessHandleCount(GetCurrentProcess(), &before) != FALSE, "Cannot sample handles before launch failures");
+    for (int iteration = 0; iteration < 20; ++iteration) {
+        bool rejected = false;
+        try { hybrid::WorkerVm missing(hybrid::VmConfig{"missing"}, directory / L"does-not-exist-worker.exe"); }
+        catch (const hybrid::ApiError&) { rejected = true; }
+        require(rejected, "Invalid executable path was accepted");
+    }
+    require(GetProcessHandleCount(GetCurrentProcess(), &after) != FALSE, "Cannot sample handles after launch failures");
+    std::cout << "RESOURCE failed launches handles=" << before << " -> " << after << std::endl;
+    require(after <= before + 2, "Partial process launch leaked pipe/job handles");
+
+    const hybrid::VmConfig loop_config{"survivor", "loop", 1048576, 60000};
+    hybrid::WorkerVm survivor(loop_config);
+    survivor.configure(loop_config); survivor.start();
+    hybrid::WorkerVm killed(hybrid::VmConfig{"killed"});
+    detail::Handle killed_process(OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, killed.process_id()));
+    require(static_cast<bool>(killed_process), "Cannot open the test-owned child process");
+    require(TerminateProcess(killed_process.get(), 77) != FALSE, "Cannot terminate test-owned worker");
+    require(WaitForSingleObject(killed_process.get(), 5000) == WAIT_OBJECT_0, "Test-owned worker did not exit");
+    const auto failed = killed.inspect();
+    require(failed.state == hybrid::VmState::failed && !failed.result.diagnostic.empty(), "Abrupt child death lost its failed snapshot");
+    require(survivor.inspect().state == hybrid::VmState::running, "One worker's death broke another live VM");
+    survivor.stop();
+    require(survivor.inspect().result.outcome == hybrid::Outcome::canceled, "Surviving worker became unmanageable");
+    killed.shutdown(); survivor.shutdown();
+
+    auto private_bytes = [] {
+        PROCESS_MEMORY_COUNTERS_EX memory{};
+        require(GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),
+                                     sizeof(memory)) != FALSE, "Cannot sample supervisor private memory");
+        return memory.PrivateUsage;
+    };
+    require(GetProcessHandleCount(GetCurrentProcess(), &before) != FALSE, "Cannot sample handles before repeated workers");
+    const auto private_before = private_bytes();
+    for (int iteration = 0; iteration < 20; ++iteration) {
+        hybrid::WorkerVm worker(hybrid::VmConfig{"cycle"});
+        worker.shutdown();
+    }
+    require(GetProcessHandleCount(GetCurrentProcess(), &after) != FALSE, "Cannot sample handles after repeated workers");
+    const auto private_after = private_bytes();
+    require(after <= before + 2, "Repeated worker creation/shutdown leaked handles");
+    require(private_after <= private_before + 8 * 1024 * 1024,
+            "Repeated worker creation/shutdown grew supervisor private memory beyond tolerance");
+    std::cout << "RESOURCE worker cycles handles=" << before << " -> " << after
+              << " private_bytes=" << private_before << " -> " << private_after << '\n';
+    std::cout << "PASS actual malformed requests, partial launch cleanup, abrupt child death, surviving VM and repeated worker cleanup\n";
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        if (argc == 1) { real_workers(); }
+        else if (argc == 2 && std::string_view(argv[1]) == "faults") { fault_tests(); }
+        else { throw std::invalid_argument("Unknown worker test scenario"); }
+        return 0;
+    }
+    catch (const std::exception& error) { std::cerr << "FAIL workers: " << error.what() << '\n'; return 1; }
+}
