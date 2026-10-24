@@ -99,3 +99,13 @@ creation, allocation, properties, setup, vCPU creation and each mapping. They
 also verify that cleanup errors are visible and successful partition deletion
 allows safe backing-memory release. Injection cases are cleanup evidence, not
 guest-isolation evidence. Next: Task 3, real guest execution and console exits.
+
+Task 3: complete. The initial guest build failed for missing payload/load/run
+definitions (`build/guest-initial-red.log`). Implemented explicit real-mode state,
+built-in payloads, real WHP entry/exits, bounded byte console, expected-result
+verification and diagnostics. The smoke guest actually computes 40+2, outputs
+`*`, and halts with RAX=42. The added invalid-I/O test first failed because its
+payloads were absent; after implementation the full Release suite passes 4/4.
+Input, width, port, string and REP rejection, the exact output quota and wrong
+halt result are covered. See `docs/guest-execution.md` and the functional report.
+Cancellation is exposed but manager deadlines and races remain Task 4.

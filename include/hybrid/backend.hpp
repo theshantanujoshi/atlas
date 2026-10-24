@@ -10,7 +10,9 @@
 #include <WinHvPlatform.h>
 
 #include "hybrid/config.hpp"
+#include "hybrid/payload.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
@@ -30,6 +32,22 @@ struct Capabilities {
     bool hypervisor_present = false;
 };
 Capabilities probe_capabilities();
+
+enum class Outcome { halted, canceled, failed };
+struct RunResult {
+    Outcome outcome = Outcome::failed;
+    std::uint32_t exit_reason = 0;
+    std::uint64_t rax = 0;
+    std::uint64_t rip = 0;
+    std::uint64_t memory_gpa = 0;
+    std::uint32_t memory_access = 0;
+    std::uint64_t exits = 0;
+    std::string output;
+    std::string diagnostic;
+    double setup_ms = 0;
+    double first_output_ms = -1;
+    double execution_ms = 0;
+};
 
 // Injectable API boundary enables failure-path tests of our owned resources.
 // Defaults call the real OS; integration tests always retain a real partition.
@@ -60,6 +78,9 @@ public:
     std::uint64_t committed_bytes() const;
     // Must be called after execution has stopped. Idempotent; returns every error.
     std::vector<std::string> close();
+    void load(const Payload& payload);
+    RunResult run(const std::atomic<bool>& stop_requested);
+    void cancel();
 
 private:
     struct Impl;

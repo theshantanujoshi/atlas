@@ -1,0 +1,106 @@
+Start testing: Oct 24 17:58 India Standard Time
+----------------------------------------------------------
+1/4 Testing: policy
+1/4 Test: policy
+Command: "D:/hypervisor/build/Release/policy_tests.exe"
+Directory: D:/hypervisor/build
+"policy" start time: Oct 24 17:58 India Standard Time
+Output:
+----------------------------------------------------------
+PASS accepts documented default VM
+PASS accepts permitted name punctuation
+PASS accepts 32-character name
+PASS rejects empty name
+PASS rejects 33-character name
+PASS rejects space in name
+PASS rejects path separator
+PASS rejects non-ASCII name
+PASS rejects punctuation at start
+PASS rejects unknown payload
+PASS rejects empty payload
+PASS accepts loop payload
+PASS accepts minimum RAM
+PASS accepts maximum RAM
+PASS rejects zero RAM
+PASS rejects RAM below guest layout
+PASS rejects unaligned RAM
+PASS rejects oversized RAM
+PASS accepts shortest deadline
+PASS accepts longest deadline
+PASS rejects zero deadline
+PASS rejects excessive deadline
+PASS admits first VM
+PASS admits eighth VM at total limit
+PASS rejects ninth VM
+PASS rejects byte beyond total limit
+PASS rejects overflow in budget sum
+PASS rejects empty requested allocation
+PASS accepts range ending at capacity
+PASS accepts full range
+PASS rejects empty range
+PASS rejects range starting at capacity
+PASS rejects range crossing capacity
+PASS rejects unsigned range overflow
+34 passed; 0 failed
+<end of output>
+Test time =   0.07 sec
+----------------------------------------------------------
+Test Passed.
+"policy" end time: Oct 24 17:58 India Standard Time
+"policy" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/4 Testing: whp_setup
+2/4 Test: whp_setup
+Command: "D:/hypervisor/build/Release/hardware_tests.exe"
+Directory: D:/hypervisor/build
+"whp_setup" start time: Oct 24 17:58 India Standard Time
+Output:
+----------------------------------------------------------
+PASS real setup/cleanup x10, every acquisition failure, and visible cleanup errors
+<end of output>
+Test time =   0.09 sec
+----------------------------------------------------------
+Test Passed.
+"whp_setup" end time: Oct 24 17:58 India Standard Time
+"whp_setup" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/4 Testing: whp_smoke
+3/4 Test: whp_smoke
+Command: "D:/hypervisor/build/Release/hardware_tests.exe" "smoke"
+Directory: D:/hypervisor/build
+"whp_smoke" start time: Oct 24 17:58 India Standard Time
+Output:
+----------------------------------------------------------
+PASS actual guest computes 40+2, emits '*', then halts
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"whp_smoke" end time: Oct 24 17:58 India Standard Time
+"whp_smoke" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/4 Testing: whp_io
+4/4 Test: whp_io
+Command: "D:/hypervisor/build/Release/hardware_tests.exe" "io"
+Directory: D:/hypervisor/build
+"whp_io" start time: Oct 24 17:58 India Standard Time
+Output:
+----------------------------------------------------------
+PASS invalid I/O, exact 64 KiB output cap, and incorrect halt result
+<end of output>
+Test time =   0.59 sec
+----------------------------------------------------------
+Test Passed.
+"whp_io" end time: Oct 24 17:58 India Standard Time
+"whp_io" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Oct 24 17:58 India Standard Time
+
+hardware =   0.71 sec*proc
+
+policy =   0.07 sec*proc
+

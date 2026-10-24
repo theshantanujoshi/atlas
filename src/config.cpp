@@ -1,4 +1,5 @@
 #include "hybrid/config.hpp"
+#include "hybrid/payload.hpp"
 
 #include <stdexcept>
 
@@ -24,7 +25,9 @@ void validate_config(const VmConfig& config) {
             throw std::invalid_argument("VM name contains an unsupported character");
         }
     }
-    if (config.payload != "smoke" && config.payload != "loop") {
+    bool known_payload = false;
+    for (const auto& name : payload_names()) { known_payload = known_payload || config.payload == name; }
+    if (!known_payload) {
         throw std::invalid_argument("Unknown built-in guest payload");
     }
     if (config.ram_bytes < 65536 || config.ram_bytes > 16 * mib ||

@@ -122,11 +122,57 @@ void setup_tests() {
             "Partition deletion did not safely finish cleanup after a vCPU deletion error");
     std::cout << "PASS real setup/cleanup x10, every acquisition failure, and visible cleanup errors\n";
 }
+
+void smoke_test() {
+    hybrid::Backend backend(hybrid::VmConfig{"smoke"});
+    backend.load(hybrid::make_payload("smoke"));
+    const std::atomic<bool> stop_requested{false};
+    const auto result = backend.run(stop_requested);
+    require(result.outcome == hybrid::Outcome::halted,
+            "Smoke guest did not complete: " + result.diagnostic);
+    require(result.exit_reason == WHvRunVpExitReasonX64Halt && result.rax == 42 && result.output == "*",
+            "Guest arithmetic/output/halt did not match independent expected values");
+    require(result.exits == 2, "Expected one console exit and one halt exit");
+    require(backend.close().empty(), "Guest cleanup failed");
+    std::cout << "PASS actual guest computes 40+2, emits '*', then halts\n";
+}
+
+void io_tests() {
+    const std::atomic<bool> stop_requested{false};
+    for (const auto* name : {"io-input", "io-width", "io-port", "io-string", "io-rep"}) {
+        hybrid::Backend backend(hybrid::VmConfig{"negative", name});
+        backend.load(hybrid::make_payload(name));
+        const auto result = backend.run(stop_requested);
+        require(result.outcome == hybrid::Outcome::failed &&
+                result.exit_reason == WHvRunVpExitReasonX64IoPortAccess && result.output.empty(),
+                std::string("Unsupported I/O was accepted: ") + name);
+        require(result.diagnostic == "Unsupported guest port I/O", "Invalid I/O lost its diagnosis");
+        require(backend.close().empty(), "Invalid-I/O guest leaked resources");
+    }
+    hybrid::Backend quota(hybrid::VmConfig{"quota", "io-quota"});
+    quota.load(hybrid::make_payload("io-quota"));
+    const auto quota_result = quota.run(stop_requested);
+    require(quota_result.outcome == hybrid::Outcome::failed && quota_result.output.size() == 65536 &&
+            quota_result.diagnostic == "Guest output or exit quota exceeded", "Output quota was not enforced exactly");
+    require(quota.close().empty(), "Quota failure leaked resources");
+
+    hybrid::Backend wrong(hybrid::VmConfig{"wrong", "wrong-result"});
+    wrong.load(hybrid::make_payload("wrong-result"));
+    const auto wrong_result = wrong.run(stop_requested);
+    require(wrong_result.outcome == hybrid::Outcome::failed && wrong_result.exit_reason == WHvRunVpExitReasonX64Halt,
+            "An incorrect guest result was accepted because it halted");
+    require(wrong.close().empty(), "Incorrect-result guest leaked resources");
+    std::cout << "PASS invalid I/O, exact 64 KiB output cap, and incorrect halt result\n";
+}
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
-        setup_tests();
+        const std::string scenario = argc == 2 ? argv[1] : "setup";
+        if (scenario == "setup") { setup_tests(); }
+        else if (scenario == "smoke") { smoke_test(); }
+        else if (scenario == "io") { io_tests(); }
+        else { throw std::invalid_argument("Unknown hardware test scenario"); }
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL hardware: " << error.what() << '\n';

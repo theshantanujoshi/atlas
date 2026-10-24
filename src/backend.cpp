@@ -1,6 +1,7 @@
 #include "hybrid/backend.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -48,6 +49,10 @@ struct Backend::Impl {
     std::byte* memory = nullptr;
     std::uint64_t capacity = 0;
     std::array<bool, 3> mapped{};
+    std::atomic<bool> running{false};
+    bool loaded = false;
+    Payload payload;
+    double setup_ms = 0;
 
     explicit Impl(WhpApi functions) : api(functions) {}
     ~Impl() {
@@ -59,6 +64,7 @@ struct Backend::Impl {
     }
 
     std::vector<std::string> close() {
+        if (running.load()) { return {"Cannot close a running vCPU; stop and join its execution worker first"}; }
         std::vector<std::string> errors;
         const auto record = [&](HRESULT result, const char* operation) {
             if (FAILED(result)) { errors.push_back(api_message(operation, result)); return false; }
@@ -92,6 +98,7 @@ struct Backend::Impl {
 };
 
 Backend::Backend(const VmConfig& config, WhpApi api) : impl_(std::make_unique<Impl>(api)) {
+    const auto setup_start = std::chrono::steady_clock::now();
     validate_config(config);
     if (!probe_capabilities().hypervisor_present) { throw std::runtime_error("UNSUPPORTED: WHP hypervisor absent"); }
     check(api.create_partition(&impl_->partition), "WHvCreatePartition");
@@ -117,6 +124,7 @@ Backend::Backend(const VmConfig& config, WhpApi api) : impl_(std::make_unique<Im
         check(api.map_range(impl_->partition, impl_->memory + gpa, gpa, 4096, flags), "WHvMapGpaRange");
         impl_->mapped[index] = true;
     }
+    impl_->setup_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - setup_start).count();
 }
 
 Backend::~Backend() = default;
@@ -140,4 +148,132 @@ void Backend::write_u32(std::uint64_t gpa, std::uint32_t value) {
 
 std::uint64_t Backend::committed_bytes() const { return impl_->memory ? impl_->capacity : 0; }
 std::vector<std::string> Backend::close() { return impl_->close(); }
+
+void Backend::load(const Payload& payload) {
+    impl_->require_open();
+    if (impl_->running.load()) { throw std::logic_error("Cannot load a running guest"); }
+    if (payload.code.empty() || payload.code.size() > 4096 || payload.expected_output.size() > 65536) {
+        throw std::invalid_argument("Payload code/output exceeds the supported layout");
+    }
+    std::memset(impl_->memory, 0, static_cast<std::size_t>(impl_->capacity));
+    std::memcpy(impl_->memory + 0x1000, payload.code.data(), payload.code.size());
+    std::memcpy(impl_->memory + 0x2000, &payload.initial_data, sizeof(payload.initial_data));
+
+    std::vector<WHV_REGISTER_NAME> names;
+    std::vector<WHV_REGISTER_VALUE> values;
+    const auto add64 = [&](WHV_REGISTER_NAME name, std::uint64_t value) {
+        names.push_back(name);
+        WHV_REGISTER_VALUE entry{};
+        entry.Reg64 = value;
+        values.push_back(entry);
+    };
+    for (int index = 0; index <= 15; ++index) { add64(static_cast<WHV_REGISTER_NAME>(index), 0); }
+    values[4].Reg64 = 0x3ffe; // RSP, within the separately mapped stack page.
+    add64(WHvX64RegisterRip, 0x1000);
+    add64(WHvX64RegisterRflags, 2); // Fixed bit, interrupts disabled.
+    add64(WHvX64RegisterCr0, 0x10); // ET, with PE/PG/CD/NW clear.
+    add64(WHvX64RegisterCr2, 0);
+    add64(WHvX64RegisterCr3, 0);
+    add64(WHvX64RegisterCr4, 0);
+    add64(WHvX64RegisterCr8, 0);
+    add64(WHvX64RegisterEfer, 0);
+    const std::array<WHV_REGISTER_NAME, 8> segments{
+        WHvX64RegisterCs, WHvX64RegisterDs, WHvX64RegisterEs, WHvX64RegisterSs,
+        WHvX64RegisterFs, WHvX64RegisterGs, WHvX64RegisterLdtr, WHvX64RegisterTr};
+    for (std::size_t index = 0; index < segments.size(); ++index) {
+        names.push_back(segments[index]);
+        WHV_REGISTER_VALUE value{};
+        value.Segment.Base = 0;
+        value.Segment.Limit = 0xffff;
+        value.Segment.Selector = 0;
+        value.Segment.Attributes = index == 0 ? 0x9b : index == 6 ? 0x82 : index == 7 ? 0x8b : 0x93;
+        values.push_back(value);
+    }
+    for (const auto name : {WHvX64RegisterIdtr, WHvX64RegisterGdtr}) {
+        names.push_back(name);
+        WHV_REGISTER_VALUE value{};
+        value.Table.Limit = name == WHvX64RegisterIdtr ? 0x3ff : 0xffff;
+        values.push_back(value);
+    }
+    check(WHvSetVirtualProcessorRegisters(impl_->partition, 0, names.data(), static_cast<UINT32>(names.size()), values.data()),
+          "WHvSetVirtualProcessorRegisters(initial state)");
+    impl_->payload = payload;
+    impl_->loaded = true;
+}
+
+RunResult Backend::run(const std::atomic<bool>& stop_requested) {
+    impl_->require_open();
+    if (!impl_->loaded) { throw std::logic_error("Load a fresh payload before execution"); }
+    if (impl_->running.exchange(true)) { throw std::logic_error("Guest is already running"); }
+    struct RunningGuard {
+        std::atomic<bool>& running;
+        ~RunningGuard() { running.store(false); }
+    } guard{impl_->running};
+    impl_->loaded = false;
+    RunResult result;
+    result.setup_ms = impl_->setup_ms;
+    const auto start = std::chrono::steady_clock::now();
+    const auto elapsed = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); };
+    while (!stop_requested.load()) {
+        WHV_RUN_VP_EXIT_CONTEXT context{};
+        check(WHvRunVirtualProcessor(impl_->partition, 0, &context, sizeof(context)), "WHvRunVirtualProcessor");
+        ++result.exits;
+        result.exit_reason = context.ExitReason;
+        result.rip = context.VpContext.Rip;
+        if (stop_requested.load() || context.ExitReason == WHvRunVpExitReasonCanceled) {
+            result.outcome = Outcome::canceled;
+            result.diagnostic = "Guest execution interrupted by host";
+            break;
+        }
+        if (context.ExitReason == WHvRunVpExitReasonX64IoPortAccess) {
+            const auto& io = context.IoPortAccess;
+            if (!io.AccessInfo.IsWrite || io.AccessInfo.AccessSize != 1 ||
+                io.AccessInfo.StringOp || io.AccessInfo.RepPrefix || io.PortNumber != 0xe9) {
+                result.diagnostic = "Unsupported guest port I/O";
+                break;
+            }
+            if (result.output.size() >= 65536 || result.exits > 100000) {
+                result.diagnostic = "Guest output or exit quota exceeded";
+                break;
+            }
+            if (context.VpContext.InstructionLength == 0 || context.VpContext.ExecutionState.Cr0Pe) {
+                result.diagnostic = "Unsupported I/O instruction state";
+                break;
+            }
+            if (result.first_output_ms < 0) { result.first_output_ms = elapsed(); }
+            result.output.push_back(static_cast<char>(io.Rax & 0xff));
+            const WHV_REGISTER_NAME name = WHvX64RegisterRip;
+            WHV_REGISTER_VALUE value{};
+            value.Reg64 = (context.VpContext.Rip + context.VpContext.InstructionLength) & 0xffff;
+            check(WHvSetVirtualProcessorRegisters(impl_->partition, 0, &name, 1, &value), "WHvSetVirtualProcessorRegisters(resume RIP)");
+            continue;
+        }
+        if (context.ExitReason == WHvRunVpExitReasonX64Halt) {
+            const WHV_REGISTER_NAME name = WHvX64RegisterRax;
+            WHV_REGISTER_VALUE value{};
+            check(WHvGetVirtualProcessorRegisters(impl_->partition, 0, &name, 1, &value), "WHvGetVirtualProcessorRegisters(result)");
+            result.rax = value.Reg64;
+            if (result.rax == impl_->payload.expected_rax && result.output == impl_->payload.expected_output) {
+                result.outcome = Outcome::halted;
+            } else { result.diagnostic = "Guest halted with an unexpected result or output"; }
+            break;
+        }
+        if (context.ExitReason == WHvRunVpExitReasonMemoryAccess) {
+            result.memory_gpa = context.MemoryAccess.Gpa;
+            result.memory_access = context.MemoryAccess.AccessInfo.AccessType;
+            result.diagnostic = "Guest memory access outside permitted GPA mappings";
+            break;
+        }
+        result.diagnostic = "Unsupported guest exit: " + std::to_string(context.ExitReason);
+        break;
+    }
+    if (stop_requested.load()) { result.outcome = Outcome::canceled; result.diagnostic = "Host stop requested"; }
+    result.execution_ms = elapsed();
+    return result;
+}
+
+void Backend::cancel() {
+    impl_->require_open();
+    check(WHvCancelRunVirtualProcessor(impl_->partition, 0, 0), "WHvCancelRunVirtualProcessor");
+}
 } // namespace hybrid
