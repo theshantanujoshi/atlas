@@ -4,11 +4,16 @@ A Windows x64 C++20 virtual-machine monitor using Windows Hypervisor Platform.
 The project owns lifecycle management, guest memory policy and bounded console
 I/O; Microsoft's existing hypervisor supplies privileged virtualization.
 
-Real freestanding x86 guests now run through WHP. The current Release suite
-passes six CTest entries covering configuration policy, backend cleanup, guest
-arithmetic/console exits, invalid I/O, cancellation/lifecycle and the local CLI.
-Isolation/scalability experiments, benchmarks and full release acceptance remain
-in progress. This is not a production hypervisor or a general-purpose OS launcher.
+Real freestanding x86 guests run through WHP. Each VM has an owned worker
+process because the target WHP setup rejected a second live partition mapping
+in one process. The local supervisor uses bounded private pipes and owns worker
+jobs. The full Release suite currently passes 12/12 entries, including real
+1/2/4/8-VM isolation, malformed protocol and supervisor-death cases. A
+30-sample CPU/native, cold-start and console benchmark is recorded. The owner
+reviewed its workload-specific performance criteria; every limit passes on the
+recorded target. The [acceptance audit](docs/results/acceptance-audit.md) maps
+the implementation and direct evidence to the project requirements.
+This is not a production hypervisor or a general-purpose OS launcher.
 
 ## Build and run
 
@@ -20,6 +25,7 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ./build/Release/hybrid_vmm.exe
+./build/Release/hybrid_benchmark.exe --samples 30 --warmups 3
 ```
 
 Try `create demo`, `configure demo`, `start demo`, `wait demo`, `inspect demo`,
@@ -29,10 +35,11 @@ then `quit`. The guest computes 42, emits `*` and halts. See the
 ## Project references
 
 - [Problem statement](PROBLEM_STATEMENT.md) and [skill usage](SKILL_USAGE.md).
-- [Approved architecture](docs/architecture-design.md), [decision record](docs/adr/0001-whp.md)
+- [Approved architecture](docs/architecture-design.md), [process amendment](docs/architecture-process-amendment.md), [decision records](docs/adr/0001-whp.md)
   and [glossary](docs/glossary.md).
 - [Build/setup instructions](docs/build-and-test.md) and [guest execution](docs/guest-execution.md).
 - [Functional evidence](docs/results/functional-results.md),
+  [benchmark report](docs/results/benchmark-report.md),
   [requirements ledger](docs/project-status.md) and [implementation progress](docs/implementation-progress.md).
 
 Hardware tests must actually execute; an unsupported target is not a passing
