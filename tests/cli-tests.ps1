@@ -26,6 +26,12 @@ if ($finished.Count -ne 1 -or $finished[0].state -ne 'stopped' -or $finished[0].
 }
 if ($finished[0].first_output_ms -lt 0) { throw 'CLI omitted the observed first-output timing' }
 $null = Invoke-Case 'comments' @('# a comment with more than five separate words is ignored', 'quit') 0
+$twoCommands = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/two-ready-vms.txt'))
+$two = Invoke-Case 'two-ready-workers' $twoCommands 0
+$readyWorkers = @($two | Where-Object { $_.event -eq 'configure' })
+if ($readyWorkers.Count -ne 2 -or $readyWorkers[0].worker_pid -eq $readyWorkers[1].worker_pid) {
+    throw 'Two ready VMs do not have distinct worker processes'
+}
 
 foreach ($badCommand in @(
     'unknown', 'create', 'create vm unknown', 'create vm smoke -1', 'create vm smoke +1',
