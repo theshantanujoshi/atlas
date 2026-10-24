@@ -1,8 +1,9 @@
 # Build and test prerequisites
 
 The implementation targets Windows x64 and C++20. The architecture is approved.
-The configuration policy library and its 34 Release test cases build and pass;
-the guest-execution backend and remaining acceptance tests are in progress.
+The full C++ prototype and its real-WHP Release test suite build and run on the
+recorded target. The reviewed benchmark criteria and final acceptance audit
+are recorded under `docs/results/`.
 
 ## Native toolchain
 
@@ -54,26 +55,32 @@ Exit 0 means the requested checks succeeded; exit 1 means failure or unsupported
 `-ProbePartition -WhatIf` queries capability but does not create a partition.
 
 This probe establishes target API feasibility only. It executes no guest and
-does not establish guest memory isolation, correctness, performance, or a working
-C++ backend. These remain mandatory later acceptance gates.
+does not itself establish memory isolation, correctness or performance. The C++
+hardware tests and benchmark supply those scoped observations separately.
 
 The latest [raw partition probe](results/whp-preflight.json) records S_OK for
 partition/vCPU setup and cleanup on the current target. Both live probe runs
 succeeded. PowerShell syntax parsing passed; PSScriptAnalyzer was unavailable.
 
-## First C++ test increment
+## Full C++ build and tests
 
 From Developer PowerShell for the installed Build Tools, use:
 
 ```powershell
-cmake -S . -B build -A x64
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
-ctest --test-dir build -C Release -R policy --output-on-failure
+ctest --test-dir build -C Release --output-on-failure
+./build/Release/hybrid_benchmark.exe --samples 30 --warmups 3 > docs/results/benchmark-samples.csv
+D:/python.exe tools/summarize-benchmark.py docs/results/benchmark-samples.csv > docs/results/benchmark-summary.json
 ```
 
-The first build failed on the three missing validation functions. After
-implementation, the Release build and current CTest suite pass: 34 policy cases,
-0 failures. These are host policy checks and do not establish guest execution.
+The first policy build failed on the three missing validation functions. After
+implementation, the latest full Release suite passes 12/12 entries, including
+policy, real WHP execution, isolation, process failure, CLI and benchmark schema.
+The [functional results](results/functional-results.md), [raw test log](results/functional-test-output.txt),
+[benchmark report](results/benchmark-report.md), raw CSV and metadata distinguish
+actual target execution from host-only policy/fault injection checks. The
+benchmark command requires the same WHP capability as the hardware tests.
 
 API references: [capabilities](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvgetcapability),
 [property codes and types](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvpartitionpropertydatatypes),
