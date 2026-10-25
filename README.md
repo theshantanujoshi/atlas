@@ -1,4 +1,4 @@
-# Hybrid WHP VMM prototype
+# Hybrid WHP VMM prototype - Atlas
 
 A Windows x64 C++20 virtual-machine monitor using Windows Hypervisor Platform.
 The project owns lifecycle management, guest memory policy and bounded console
