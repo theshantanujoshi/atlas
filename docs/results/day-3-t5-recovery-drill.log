@@ -1,0 +1,33 @@
+Internal ctest changing into directory: D:/hypervisor/build
+UpdateCTestConfiguration  from :D:/hypervisor/build/DartConfiguration.tcl
+Parse Config file:D:/hypervisor/build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :D:/hypervisor/build/DartConfiguration.tcl
+Parse Config file:D:/hypervisor/build/DartConfiguration.tcl
+Test project D:/hypervisor/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 13
+    Start 13: recovery_drill
+
+13: Test command: "C:\Program Files\PowerShell\7-preview\pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/recovery-drill.ps1" "-Executable" "D:/hypervisor/build/Release/hybrid_vmm.exe" "-FixtureDirectory" "D:/hypervisor/build/recovery fixtures"
+13: Working Directory: D:/hypervisor/build
+13: Test timeout computed to be: 45
+13: {"scenario":"forced-supervisor-death-and-restart","detected_at_utc":"2026-10-26T22:09:58.0862983+00:00","verified_at_utc":"2026-10-26T22:09:58.3347790+00:00","elapsed_ms":244.0,"old_supervisor_pid":716,"old_worker_pids":[39868,11680],"new_supervisor_pid":34960,"executable_sha256":"d6d2ab3e3568aa8ca044bfcbd9799f53b7e420235b37ec49cb23941267863598","outcome":"passed"}
+13: {"scenario":"forced-worker-death-and-smoke-recovery","detected_at_utc":"2026-10-26T22:09:58.5476284+00:00","verified_at_utc":"2026-10-26T22:09:58.7198146+00:00","elapsed_ms":172.0,"supervisor_pid":13880,"victim_worker_pid":35444,"executable_sha256":"d6d2ab3e3568aa8ca044bfcbd9799f53b7e420235b37ec49cb23941267863598","outcome":"passed"}
+1/1 Test #13: recovery_drill ...................   Passed    1.59 sec
+
+The following tests passed:
+	recovery_drill
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+hardware    =   1.59 sec*proc (1 test)
+process     =   1.59 sec*proc (1 test)
+recovery    =   1.59 sec*proc (1 test)
+
+Total Test time (real) =   1.60 sec

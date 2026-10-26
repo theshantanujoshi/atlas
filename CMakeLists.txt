@@ -80,6 +80,11 @@ if(BUILD_TESTING)
     add_test(NAME supervisor_death COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/supervisor-death.ps1" -Executable "$<TARGET_FILE:hybrid_vmm>")
     set_tests_properties(supervisor_death PROPERTIES TIMEOUT 20 LABELS "hardware;process")
+    add_test(NAME recovery_drill COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery-drill.ps1"
+        -Executable "$<TARGET_FILE:hybrid_vmm>"
+        -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/recovery fixtures")
+    set_tests_properties(recovery_drill PROPERTIES TIMEOUT 45 LABELS "hardware;process;recovery")
     add_test(NAME benchmark_schema COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark-schema.ps1" -Executable "$<TARGET_FILE:hybrid_benchmark>")
     set_tests_properties(benchmark_schema PROPERTIES TIMEOUT 30 LABELS "hardware;benchmark")
