@@ -1,0 +1,162 @@
+name: Atlas Windows Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CMAKE_GENERATOR: Visual Studio 17 2022
+  CMAKE_PLATFORM: x64
+
+jobs:
+  hosted-build:
+    name: Build and host-only tests
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure Release build
+        shell: pwsh
+        run: cmake -S . -B build -G "$env:CMAKE_GENERATOR" -A $env:CMAKE_PLATFORM
+
+      - name: Build Release
+        shell: pwsh
+        run: cmake --build build --config Release
+
+      - name: Run policy and wire tests
+        shell: pwsh
+        run: >-
+          ctest --test-dir build -C Release -L policy --output-on-failure
+          --output-junit build/policy-results.xml
+
+      - name: Write artifact manifest
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem build/Release -Filter '*.exe' | Sort-Object Name
+          [ordered]@{
+            commit = '${{ github.sha }}'
+            runner_os = '${{ runner.os }}'
+            runner_arch = '${{ runner.arch }}'
+            cmake = (cmake --version | Select-Object -First 1)
+            files = @($files | ForEach-Object {
+              [ordered]@{ name = $_.Name; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() }
+            })
+          } | ConvertTo-Json -Depth 5 | Set-Content build/artifact-manifest.json -Encoding utf8
+
+      - name: Upload hosted build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-hosted-build-${{ github.run_id }}
+          if-no-files-found: error
+          path: |
+            build/Release/*.exe
+            build/artifact-manifest.json
+            build/policy-results.xml
+            build/Testing/Temporary/LastTest.log
+            README.md
+            ARCHITECTURE.md
+            PROBLEM_STATEMENT.md
+            SKILL_USAGE.md
+            tasks/plan.md
+            tasks/todo.md
+            docs/**/*.md
+
+  whp-hardware:
+    name: Real WHP hardware tests
+    runs-on: [self-hosted, Windows, X64, whp]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Probe WHP
+        id: whp
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path build -Force | Out-Null
+          & pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition 2>&1 |
+            Tee-Object -FilePath build/whp-preflight.json | Out-Host
+          $probeExit = $LASTEXITCODE
+          $status = 'preflight-failed'
+          try {
+            $report = Get-Content -Raw build/whp-preflight.json | ConvertFrom-Json
+            if ($report.success -and $probeExit -eq 0) { $status = 'supported' }
+            elseif ($report.error -match 'hypervisor absent|no hypervisor present|Windows x64') { $status = 'unsupported' }
+          } catch {
+            Write-Host "Preflight output was not valid JSON: $($_.Exception.Message)"
+          }
+          "status=$status" >> $env:GITHUB_OUTPUT
+
+      - name: Report unsupported hardware
+        if: steps.whp.outputs.status == 'unsupported'
+        shell: pwsh
+        run: |
+          "## WHP hardware result: unsupported" >> $env:GITHUB_STEP_SUMMARY
+          "This runner cannot execute the required WHP suite; no hardware test passed." >> $env:GITHUB_STEP_SUMMARY
+          Write-Error 'WHP unsupported on this runner; use a qualified Windows x64 WHP runner.'
+
+      - name: Report preflight failure
+        if: steps.whp.outputs.status == 'preflight-failed'
+        shell: pwsh
+        run: |
+          "## WHP hardware result: preflight failure" >> $env:GITHUB_STEP_SUMMARY
+          Write-Error 'WHP probing failed before tests could run. Inspect whp-preflight.json.'
+
+      - name: Configure Release build
+        if: steps.whp.outputs.status == 'supported'
+        shell: pwsh
+        run: cmake -S . -B build -G "$env:CMAKE_GENERATOR" -A $env:CMAKE_PLATFORM
+
+      - name: Build Release
+        if: steps.whp.outputs.status == 'supported'
+        shell: pwsh
+        run: cmake --build build --config Release
+
+      - name: Run complete Release suite on WHP
+        if: steps.whp.outputs.status == 'supported'
+        shell: pwsh
+        run: >-
+          ctest --test-dir build -C Release --output-on-failure
+          --output-junit build/ctest-results.xml
+
+      - name: Write hardware artifact manifest
+        if: steps.whp.outputs.status == 'supported'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem build/Release -Filter '*.exe' | Sort-Object Name
+          [ordered]@{
+            commit = '${{ github.sha }}'
+            runner_name = '${{ runner.name }}'
+            runner_os = '${{ runner.os }}'
+            runner_arch = '${{ runner.arch }}'
+            files = @($files | ForEach-Object {
+              [ordered]@{ name = $_.Name; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() }
+            })
+          } | ConvertTo-Json -Depth 5 | Set-Content build/hardware-artifact-manifest.json -Encoding utf8
+
+      - name: Upload WHP evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-whp-${{ github.run_id }}
+          if-no-files-found: warn
+          path: |
+            build/whp-preflight.json
+            build/ctest-results.xml
+            build/Testing/Temporary/LastTest.log
+            build/hardware-artifact-manifest.json
+            build/Release/*.exe
+            README.md
+            ARCHITECTURE.md
+            PROBLEM_STATEMENT.md
+            SKILL_USAGE.md
+            tasks/plan.md
+            tasks/todo.md
+            docs/**/*.md
