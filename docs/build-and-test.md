@@ -75,12 +75,32 @@ D:/python.exe tools/summarize-benchmark.py docs/results/benchmark-samples.csv > 
 ```
 
 The first policy build failed on the three missing validation functions. After
-implementation, the latest full Release suite passes 12/12 entries, including
-policy, real WHP execution, isolation, process failure, CLI and benchmark schema.
-The [functional results](results/functional-results.md), [raw test log](results/functional-test-output.txt),
+implementation, the current full Release suite contains 13 entries and passes
+13/13 on the recorded WHP host, including policy, real WHP execution, isolation,
+process failure, CLI, benchmark schema, and validation of the retained benchmark
+evidence against its approved thresholds. The dated 2026-10-24
+[functional results](results/functional-results.md) and
+[raw test log](results/functional-test-output.txt) remain the unmodified 12-test
+historical run; they must not be read as evidence for later source changes. The
 [benchmark report](results/benchmark-report.md), raw CSV and metadata distinguish
 actual target execution from host-only policy/fault injection checks. The
 benchmark command requires the same WHP capability as the hardware tests.
+The current benchmark dispatches independent worker `start` requests and the
+immediate overlap inspections concurrently. This preserves the fixed workload,
+native comparison, warmups, samples, and requirement that every CPU worker be
+observed running, while preventing serialized control polling from consuming the
+short workload before later workers are observed. The retained 2026-10-24 CSV
+was produced by its recorded binary; a release candidate must be remeasured and
+must not silently combine rows from the two harness revisions.
+
+GitHub Actions builds and runs host-only policy/wire/evidence checks on a hosted
+Windows runner. GitHub documents hosted runners as virtual machines and says
+[nested virtualization is not officially supported](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners),
+so real WHP tests require a Windows x64 self-hosted runner carrying the custom
+`whp` label. GitHub's [self-hosted label routing](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/use-in-a-workflow)
+supports that selection. The hardware job probes partition/vCPU creation first
+and fails distinctly when WHP is unsupported or preflight itself fails;
+unsupported is never reported as a passed hardware suite.
 
 API references: [capabilities](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvgetcapability),
 [property codes and types](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvpartitionpropertydatatypes),
