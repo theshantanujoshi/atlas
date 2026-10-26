@@ -18,7 +18,7 @@ endif()
 add_library(hybrid_policy STATIC src/config.cpp src/payload.cpp)
 target_include_directories(hybrid_policy PUBLIC include)
 
-add_library(hybrid_backend STATIC src/backend.cpp src/vm.cpp)
+add_library(hybrid_backend STATIC src/backend.cpp src/vm.cpp src/diagnostics.cpp)
 target_link_libraries(hybrid_backend PUBLIC hybrid_policy WinHvPlatform)
 target_compile_definitions(hybrid_backend PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 
@@ -70,6 +70,13 @@ if(BUILD_TESTING)
         -Executable "$<TARGET_FILE:hybrid_vmm>"
         -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/cli fixtures")
     set_tests_properties(cli PROPERTIES TIMEOUT 45 LABELS "hardware;cli")
+    add_test(NAME diagnostics COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostic-tests.ps1"
+        -Executable "$<TARGET_FILE:hybrid_vmm>"
+        -WorkerTests "$<TARGET_FILE:worker_tests>"
+        -HardwareTests "$<TARGET_FILE:hardware_tests>"
+        -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/diagnostic fixtures")
+    set_tests_properties(diagnostics PROPERTIES TIMEOUT 45 LABELS "hardware;process;diagnostics")
     add_test(NAME supervisor_death COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/supervisor-death.ps1" -Executable "$<TARGET_FILE:hybrid_vmm>")
     set_tests_properties(supervisor_death PROPERTIES TIMEOUT 20 LABELS "hardware;process")

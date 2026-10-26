@@ -79,6 +79,10 @@ failed VM has been observed, process status remains unsuccessful even if later
 commands succeed. Cleanup failures remain visible. Fatal invocation/file errors
 produce a fatal event.
 
+Stderr carries bounded host-only JSON diagnostic and process health records;
+see the [diagnostic schema](diagnostic-schema.md). Preserve both streams when
+investigating a failure. Stderr diagnostics do not include guest output.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | Requested commands and cleanup succeeded |

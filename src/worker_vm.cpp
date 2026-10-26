@@ -1,4 +1,5 @@
 #include "hybrid/worker_vm.hpp"
+#include "hybrid/diagnostics.hpp"
 #include "worker_transport.hpp"
 
 #include <Psapi.h>
@@ -12,6 +13,17 @@ namespace {
 using Clock = std::chrono::steady_clock;
 double milliseconds(Clock::duration duration) { return std::chrono::duration<double, std::milli>(duration).count(); }
 bool terminal(VmState state) { return state == VmState::stopped || state == VmState::failed; }
+FailureStage command_stage(wire::Command command) {
+    switch (command) {
+    case wire::Command::initialize: return FailureStage::initialize;
+    case wire::Command::configure: return FailureStage::configure;
+    case wire::Command::start: return FailureStage::start;
+    case wire::Command::stop: return FailureStage::stop;
+    case wire::Command::inspect: return FailureStage::worker;
+    case wire::Command::shutdown: return FailureStage::shutdown;
+    }
+    return FailureStage::protocol;
+}
 } // namespace
 
 struct WorkerVm::Impl {
@@ -30,6 +42,8 @@ struct WorkerVm::Impl {
         snapshot.result.failure_stage = stage;
         snapshot.result.diagnostic = diagnostic.substr(0, 4000);
         if (!child->terminate()) { snapshot.result.diagnostic += "; worker termination failed"; }
+        emit_diagnostic("vm_failure", snapshot.config.name, failure_stage_name(stage),
+                        "failed", snapshot.result.diagnostic);
     }
 
     // Caller owns mutex. Requests fit within the pipe capacity; replies are
@@ -38,6 +52,7 @@ struct WorkerVm::Impl {
         if (closed || broken) { throw std::logic_error("Worker is no longer available"); }
         const auto start = Clock::now();
         wire::Reply reply;
+        auto stage = FailureStage::protocol;
         try {
             detail::write_frame(child->input.get(), command, body, wire::request_limit);
             auto response = detail::read_frame_until(child->output.get(), child->process.get(),
@@ -47,7 +62,10 @@ struct WorkerVm::Impl {
             if (frame.command != command) { throw std::runtime_error("Worker response command mismatch"); }
             reply = wire::decode_reply(frame.body);
             if (reply.snapshot.config.name != snapshot.config.name) { throw std::runtime_error("Worker response VM identity mismatch"); }
-            if (!reply.accepted) { throw std::runtime_error("Worker rejected command: " + reply.error); }
+            if (!reply.accepted) {
+                stage = command_stage(command);
+                throw std::runtime_error("Worker rejected command: " + reply.error);
+            }
             const auto state = reply.snapshot.state;
             if ((command == wire::Command::initialize && state != VmState::created) ||
                 (command == wire::Command::configure && state != VmState::ready) ||
@@ -58,13 +76,19 @@ struct WorkerVm::Impl {
                 throw std::runtime_error("Worker response state does not match command");
             }
         } catch (const std::exception& error) {
-            fail(error.what());
+            fail(error.what(), child->alive() ? stage : FailureStage::worker);
             throw;
         }
+        const bool newly_failed = snapshot.state != VmState::failed && reply.snapshot.state == VmState::failed;
         snapshot = std::move(reply.snapshot);
         snapshot.worker_pid = child->pid;
         snapshot.result.process_start_ms = startup_ms;
         snapshot.result.control_ms = milliseconds(Clock::now() - start);
+        if (newly_failed) {
+            emit_diagnostic("vm_failure", snapshot.config.name,
+                            failure_stage_name(snapshot.result.failure_stage), "failed",
+                            snapshot.result.diagnostic);
+        }
     }
 };
 
@@ -72,7 +96,11 @@ WorkerVm::WorkerVm(VmConfig config, std::filesystem::path executable) : impl_(st
     validate_config(config);
     impl_->snapshot.config = config;
     const auto start = Clock::now();
-    impl_->child = detail::launch_worker(std::move(executable));
+    try { impl_->child = detail::launch_worker(std::move(executable)); }
+    catch (const std::exception& error) {
+        emit_diagnostic("vm_failure", config.name, "initialize", "failed", error.what());
+        throw;
+    }
     impl_->exchange(wire::Command::initialize, wire::encode_config(config));
     impl_->startup_ms = milliseconds(Clock::now() - start);
     impl_->snapshot.result.process_start_ms = impl_->startup_ms;

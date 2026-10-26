@@ -99,7 +99,8 @@ void fault_tests() {
              Fault{L"malformed", "magic/version"}, Fault{L"oversized", "exceeds"},
              Fault{L"truncated", "Truncated"}, Fault{L"wrong-command", "command mismatch"},
              Fault{L"wrong-identity", "identity mismatch"}, Fault{L"false-success", "state does not match"},
-             Fault{L"rejected-success", "rejected command"}, Fault{L"exit", ""}, Fault{L"hang", "timed out"}}) {
+             Fault{L"rejected-success", "rejected command"}, Fault{L"long-rejection", "rejected command"},
+             Fault{L"exit", ""}, Fault{L"hang", "timed out"}}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", fault.mode) != FALSE, "Cannot select fixture behavior");
         const auto start = std::chrono::steady_clock::now();
         bool rejected = false;
@@ -111,7 +112,9 @@ void fault_tests() {
         const auto elapsed = std::chrono::steady_clock::now() - start;
         require(elapsed < std::chrono::seconds(8), "Worker fault exceeded its bounded cleanup time");
         if (std::wstring_view(fault.mode) == L"hang") { require(elapsed >= std::chrono::seconds(4), "Stalled control response did not exercise the deadline"); }
-        std::cout << "PASS worker fault: " << diagnostic << '\n';
+        if (std::wstring_view(fault.mode) == L"long-rejection") {
+            std::cout << "PASS worker fault: bounded long rejection\n";
+        } else { std::cout << "PASS worker fault: " << diagnostic << '\n'; }
     }
 
     // Malformed requests go to the actual production worker, not the fixture.

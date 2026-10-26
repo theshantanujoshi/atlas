@@ -1,4 +1,5 @@
 #include "hybrid/vm.hpp"
+#include "hybrid/diagnostics.hpp"
 
 #include <chrono>
 #include <condition_variable>
@@ -122,6 +123,11 @@ struct Vm::Impl {
             std::lock_guard lock(snapshot_mutex);
             snapshot.result = std::move(result);
             snapshot.state = snapshot.result.outcome == Outcome::failed ? VmState::failed : VmState::stopped;
+            if (snapshot.state == VmState::failed) {
+                emit_diagnostic("vm_failure", snapshot.config.name,
+                                failure_stage_name(snapshot.result.failure_stage), "failed",
+                                snapshot.result.diagnostic);
+            }
         }
         state_changed.notify_all();
         timer_changed.notify_all();
@@ -181,6 +187,7 @@ void Vm::configure(const VmConfig& config) {
         impl_->snapshot.result.diagnostic = error.what();
         impl_->snapshot.result.failure_stage = FailureStage::configure;
         impl_->snapshot.state = VmState::failed;
+        emit_diagnostic("vm_failure", config.name, "configure", "failed", error.what());
         throw;
     }
 }
@@ -225,6 +232,7 @@ void Vm::start() {
         impl_->snapshot.result.diagnostic = error.what();
         impl_->snapshot.result.failure_stage = FailureStage::start;
         impl_->snapshot.state = VmState::failed;
+        emit_diagnostic("vm_failure", config.name, "start", "failed", error.what());
         throw;
     }
 }
@@ -244,6 +252,10 @@ void Vm::stop() {
             impl_->snapshot.result.failure_stage = FailureStage::cleanup;
             impl_->snapshot.result.diagnostic += " Cleanup: " + error;
             impl_->snapshot.state = VmState::failed;
+        }
+        if (!errors.empty()) {
+            emit_diagnostic("vm_failure", impl_->snapshot.config.name, "cleanup", "failed",
+                            impl_->snapshot.result.diagnostic);
         }
         if (impl_->snapshot.state == VmState::ready) {
             impl_->snapshot.result.outcome = Outcome::canceled;

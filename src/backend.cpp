@@ -1,4 +1,5 @@
 #include "hybrid/backend.hpp"
+#include "hybrid/diagnostics.hpp"
 
 #include <array>
 #include <chrono>
@@ -60,6 +61,7 @@ Capabilities probe_capabilities() {
 
 struct Backend::Impl {
     WhpApi api;
+    std::string name;
     WHV_PARTITION_HANDLE partition = nullptr;
     bool processor_created = false;
     std::byte* memory = nullptr;
@@ -70,12 +72,14 @@ struct Backend::Impl {
     Payload payload;
     double setup_ms = 0;
 
-    explicit Impl(WhpApi functions) : api(functions) {}
+    explicit Impl(WhpApi functions, std::string vm_name) : api(functions), name(std::move(vm_name)) {}
     ~Impl() {
         try {
-            for (const auto& error : close()) { std::fprintf(stderr, "Backend cleanup: %s\n", error.c_str()); }
+            for (const auto& error : close()) {
+                emit_diagnostic("vm_failure", name, "cleanup", "failed", error);
+            }
         } catch (...) {
-            std::fputs("Backend cleanup could not report all failures\n", stderr);
+            emit_diagnostic("vm_failure", name, "cleanup", "failed", "Backend cleanup could not report all failures");
         }
     }
 
@@ -113,8 +117,9 @@ struct Backend::Impl {
     }
 };
 
-Backend::Backend(const VmConfig& config, WhpApi api) : impl_(std::make_unique<Impl>(api)) {
+Backend::Backend(const VmConfig& config, WhpApi api) : impl_(std::make_unique<Impl>(api, config.name)) {
     const auto setup_start = std::chrono::steady_clock::now();
+    try {
     validate_config(config);
     if (!probe_capabilities().hypervisor_present) { throw std::runtime_error("UNSUPPORTED: WHP hypervisor absent"); }
     check(api.create_partition(&impl_->partition), "WHvCreatePartition");
@@ -141,6 +146,10 @@ Backend::Backend(const VmConfig& config, WhpApi api) : impl_(std::make_unique<Im
         impl_->mapped[index] = true;
     }
     impl_->setup_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - setup_start).count();
+    } catch (const std::exception& error) {
+        emit_diagnostic("vm_failure", config.name, "configure", "failed", error.what());
+        throw;
+    }
 }
 
 Backend::~Backend() = default;
@@ -163,7 +172,13 @@ void Backend::write_u32(std::uint64_t gpa, std::uint32_t value) {
 }
 
 std::uint64_t Backend::committed_bytes() const { return impl_->memory ? impl_->capacity : 0; }
-std::vector<std::string> Backend::close() { return impl_->close(); }
+std::vector<std::string> Backend::close() {
+    auto errors = impl_->close();
+    for (const auto& error : errors) {
+        emit_diagnostic("vm_failure", impl_->name, "cleanup", "failed", error);
+    }
+    return errors;
+}
 
 void Backend::load(const Payload& payload) {
     impl_->require_open();

@@ -48,6 +48,11 @@ int main() {
             reply.error = "injected rejection";
             reply.snapshot.state = hybrid::VmState::stopped;
             reply.snapshot.result.outcome = hybrid::Outcome::halted;
+        } else if (mode == L"long-rejection") {
+            reply.accepted = false;
+            reply.error.assign(4096, 'x');
+            reply.snapshot.state = hybrid::VmState::stopped;
+            reply.snapshot.result.outcome = hybrid::Outcome::halted;
         } else if (mode != L"wrong-command") { return 2; }
         const auto body = hybrid::wire::encode_reply(reply);
         const auto command = mode == L"wrong-command" ? hybrid::wire::Command::inspect : hybrid::wire::Command::initialize;

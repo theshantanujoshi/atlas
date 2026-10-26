@@ -1,4 +1,5 @@
 #include "hybrid/worker_vm.hpp"
+#include "hybrid/diagnostics.hpp"
 #include "worker_transport.hpp"
 
 #include <cstdio>
@@ -41,7 +42,7 @@ int hybrid::worker_main() {
         }
         return 0;
     } catch (const std::exception& error) {
-        std::fprintf(stderr, "Worker protocol failure: %s\n", error.what());
+        emit_diagnostic("vm_failure", vm ? vm->inspect().config.name : "", "protocol", "failed", error.what());
         return 2;
     }
 }

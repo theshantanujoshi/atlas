@@ -1,0 +1,42 @@
+Internal ctest changing into directory: D:/hypervisor/build
+Test project D:/hypervisor/build
+      Start  1: policy
+ 1/14 Test  #1: policy ...........................   Passed    0.29 sec
+      Start  2: wire
+ 2/14 Test  #2: wire .............................   Passed    0.03 sec
+      Start  3: workers
+ 3/14 Test  #3: workers ..........................   Passed    0.91 sec
+      Start  4: worker_faults
+ 4/14 Test  #4: worker_faults ....................   Passed    6.95 sec
+      Start  5: whp_setup
+ 5/14 Test  #5: whp_setup ........................   Passed    0.21 sec
+      Start  6: whp_smoke
+ 6/14 Test  #6: whp_smoke ........................   Passed    0.03 sec
+      Start  7: whp_io
+ 7/14 Test  #7: whp_io ...........................   Passed    0.42 sec
+      Start  8: whp_lifecycle
+ 8/14 Test  #8: whp_lifecycle ....................   Passed    0.64 sec
+      Start  9: whp_isolation
+ 9/14 Test  #9: whp_isolation ....................   Passed    2.28 sec
+      Start 10: cli
+10/14 Test #10: cli ..............................   Passed    4.00 sec
+      Start 11: diagnostics
+11/14 Test #11: diagnostics ......................   Passed    8.22 sec
+      Start 12: supervisor_death
+12/14 Test #12: supervisor_death .................   Passed    0.81 sec
+      Start 13: benchmark_schema
+13/14 Test #13: benchmark_schema .................   Passed    6.68 sec
+      Start 14: benchmark_acceptance
+14/14 Test #14: benchmark_acceptance .............   Passed    0.85 sec
+
+100% tests passed, 0 tests failed out of 14
+
+Label Time Summary:
+benchmark      =   7.53 sec*proc (2 tests)
+cli            =   4.00 sec*proc (1 test)
+diagnostics    =   8.22 sec*proc (1 test)
+hardware       =  31.14 sec*proc (11 tests)
+policy         =   1.17 sec*proc (3 tests)
+process        =  16.89 sec*proc (4 tests)
+
+Total Test time (real) =  32.35 sec

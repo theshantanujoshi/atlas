@@ -1,5 +1,6 @@
 #include "hybrid/vm.hpp"
 #include "hybrid/worker_vm.hpp"
+#include "hybrid/diagnostics.hpp"
 
 #include <charconv>
 #include <fstream>
@@ -95,6 +96,7 @@ bool read_line(std::istream& input, std::string& line, bool& oversized) {
 }
 
 int run_cli(std::istream& input) {
+    hybrid::emit_diagnostic("health", "", "initialize", "ready", "Supervisor accepting commands");
     std::map<std::string, std::unique_ptr<hybrid::WorkerVm>> vms;
     bool failed = false;
     bool quit = false;
@@ -112,12 +114,12 @@ int run_cli(std::istream& input) {
     std::string line;
     bool oversized = false;
     while (!quit && read_line(input, line, oversized)) {
+        std::vector<std::string> tokens;
         try {
             if (oversized) { throw std::invalid_argument("Command exceeds 4096 bytes"); }
             if (first_line && line.starts_with("\xef\xbb\xbf")) { line.erase(0, 3); }
             first_line = false;
             std::istringstream words(line);
-            std::vector<std::string> tokens;
             for (std::string token; words >> token;) {
                 if (tokens.empty() && token.starts_with('#')) { break; }
                 tokens.push_back(std::move(token));
@@ -170,10 +172,17 @@ int run_cli(std::istream& input) {
             } else { throw std::invalid_argument("Unknown command; use help"); }
         } catch (const std::exception& error) {
             failed = true;
+            const std::string_view command = tokens.empty() ? "initialize" : std::string_view(tokens[0]);
+            const std::string_view name = tokens.size() > 1 ? std::string_view(tokens[1]) : std::string_view{};
+            hybrid::emit_diagnostic("command_failure", name, command, "failed", error.what());
             emit_message("error", error.what());
         }
     }
-    if (input.bad()) { failed = true; emit_message("error", "Command input failed"); }
+    if (input.bad()) {
+        failed = true;
+        hybrid::emit_diagnostic("command_failure", "", "input", "failed", "Command input failed");
+        emit_message("error", "Command input failed");
+    }
     for (const auto& [name, vm] : vms) {
         (void)name;
         vm->shutdown();
@@ -182,6 +191,8 @@ int run_cli(std::istream& input) {
         failed = failed || snapshot.state == hybrid::VmState::failed;
     }
     emit_message(quit ? "quit" : "eof", "All execution workers stopped and joined");
+    hybrid::emit_diagnostic("health", "", "shutdown", failed ? "degraded" : "stopped",
+                            failed ? "Supervisor exited after a failure" : "Supervisor exited cleanly");
     return failed ? 1 : 0;
 }
 } // namespace
@@ -199,6 +210,7 @@ int main(int argc, char** argv) {
         if (!script) { throw std::runtime_error("Cannot open the command script"); }
         return run_cli(script);
     } catch (const std::exception& error) {
+        hybrid::emit_diagnostic("health", "", "initialize", "failed", error.what());
         emit_message("fatal", error.what());
         return 2;
     }
