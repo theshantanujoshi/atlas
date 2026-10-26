@@ -1,0 +1,309 @@
+Start testing: Oct 27 02:57 India Standard Time
+----------------------------------------------------------
+1/13 Testing: policy
+1/13 Test: policy
+Command: "D:/hypervisor/build/Release/policy_tests.exe"
+Directory: D:/hypervisor/build
+"policy" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS accepts documented default VM
+PASS accepts permitted name punctuation
+PASS accepts 32-character name
+PASS rejects empty name
+PASS rejects 33-character name
+PASS rejects space in name
+PASS rejects path separator
+PASS rejects non-ASCII name
+PASS rejects punctuation at start
+PASS rejects unknown payload
+PASS rejects empty payload
+PASS accepts loop payload
+PASS benchmark payload has known 100000000-step checksums
+PASS accepts minimum RAM
+PASS accepts maximum RAM
+PASS rejects zero RAM
+PASS rejects RAM below guest layout
+PASS rejects unaligned RAM
+PASS rejects oversized RAM
+PASS accepts shortest deadline
+PASS accepts longest deadline
+PASS rejects zero deadline
+PASS rejects excessive deadline
+PASS admits first VM
+PASS admits eighth VM at total limit
+PASS rejects ninth VM
+PASS rejects byte beyond total limit
+PASS rejects overflow in budget sum
+PASS rejects empty requested allocation
+PASS accepts range ending at capacity
+PASS accepts full range
+PASS rejects empty range
+PASS rejects range starting at capacity
+PASS rejects range crossing capacity
+PASS rejects unsigned range overflow
+35 passed; 0 failed
+<end of output>
+Test time =   0.32 sec
+----------------------------------------------------------
+Test Passed.
+"policy" end time: Oct 27 02:57 India Standard Time
+"policy" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/13 Testing: wire
+2/13 Test: wire
+Command: "D:/hypervisor/build/Release/wire_tests.exe"
+Directory: D:/hypervisor/build
+"wire" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS literal wire fixtures, bounded lengths, enums, every truncated prefix, trailing data and nonfinite timings
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"wire" end time: Oct 27 02:57 India Standard Time
+"wire" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/13 Testing: workers
+3/13 Test: workers
+Command: "D:/hypervisor/build/Release/worker_tests.exe"
+Directory: D:/hypervisor/build
+"workers" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS distinct real worker partitions/data, restart, concurrent wait/stop, deadline and metrics
+<end of output>
+Test time =   0.81 sec
+----------------------------------------------------------
+Test Passed.
+"workers" end time: Oct 27 02:57 India Standard Time
+"workers" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/13 Testing: worker_faults
+4/13 Test: worker_faults
+Command: "D:/hypervisor/build/Release/worker_tests.exe" "faults"
+Directory: D:/hypervisor/build
+"worker_faults" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+Worker protocol failure: Worker protocol magic/version mismatch
+Worker protocol failure: Worker protocol magic/version mismatch
+Worker protocol failure: Invalid worker command
+Worker protocol failure: Worker frame exceeds its bound
+Worker protocol failure: Truncated or closed worker pipe
+Worker protocol failure: Truncated or closed worker pipe
+PASS worker fault: Worker protocol magic/version mismatch
+PASS worker fault: Worker frame exceeds its bound
+PASS worker fault: Truncated or closed worker pipe
+PASS worker fault: Worker response command mismatch
+PASS worker fault: Worker response VM identity mismatch
+PASS worker fault: Worker response state does not match command
+PASS worker fault: Worker rejected command: injected rejection
+PASS worker fault: Worker closed its response pipe
+PASS worker fault: Worker control transaction timed out
+RESOURCE failed launches handles=107 -> 107
+RESOURCE worker cycles handles=116 -> 116 private_bytes=1359872 -> 1359872
+PASS actual malformed requests, partial launch cleanup, abrupt child death, surviving VM and repeated worker cleanup
+<end of output>
+Test time =   6.77 sec
+----------------------------------------------------------
+Test Passed.
+"worker_faults" end time: Oct 27 02:57 India Standard Time
+"worker_faults" time elapsed: 00:00:06
+----------------------------------------------------------
+
+5/13 Testing: whp_setup
+5/13 Test: whp_setup
+Command: "D:/hypervisor/build/Release/hardware_tests.exe"
+Directory: D:/hypervisor/build
+"whp_setup" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS real setup/cleanup x10, every acquisition failure, and visible cleanup errors
+<end of output>
+Test time =   0.20 sec
+----------------------------------------------------------
+Test Passed.
+"whp_setup" end time: Oct 27 02:57 India Standard Time
+"whp_setup" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/13 Testing: whp_smoke
+6/13 Test: whp_smoke
+Command: "D:/hypervisor/build/Release/hardware_tests.exe" "smoke"
+Directory: D:/hypervisor/build
+"whp_smoke" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS actual guest computes 40+2, emits '*', then halts
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"whp_smoke" end time: Oct 27 02:57 India Standard Time
+"whp_smoke" time elapsed: 00:00:00
+----------------------------------------------------------
+
+7/13 Testing: whp_io
+7/13 Test: whp_io
+Command: "D:/hypervisor/build/Release/hardware_tests.exe" "io"
+Directory: D:/hypervisor/build
+"whp_io" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS invalid I/O, exact 64 KiB output cap, and incorrect halt result
+<end of output>
+Test time =   0.48 sec
+----------------------------------------------------------
+Test Passed.
+"whp_io" end time: Oct 27 02:57 India Standard Time
+"whp_io" time elapsed: 00:00:00
+----------------------------------------------------------
+
+8/13 Testing: whp_lifecycle
+8/13 Test: whp_lifecycle
+Command: "D:/hypervisor/build/Release/hardware_tests.exe" "lifecycle"
+Directory: D:/hypervisor/build
+"whp_lifecycle" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+RESOURCE before handles=71 private_bytes=1257472
+RESOURCE after handles=71 private_bytes=1200128
+PASS lifecycle/restart, real loop cancellation/deadline, 50 stop races and running destruction
+<end of output>
+Test time =   0.61 sec
+----------------------------------------------------------
+Test Passed.
+"whp_lifecycle" end time: Oct 27 02:57 India Standard Time
+"whp_lifecycle" time elapsed: 00:00:00
+----------------------------------------------------------
+
+9/13 Testing: whp_isolation
+9/13 Test: whp_isolation
+Command: "D:/hypervisor/build/Release/hardware_tests.exe" "isolation"
+Directory: D:/hypervisor/build
+"whp_isolation" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS permission write-code gpa=4096 access=1
+PASS permission execute-data gpa=8192 access=2
+PASS permission unmapped-read gpa=16384 access=0
+PASS permission unmapped-write gpa=16384 access=1
+SCALE count=1 guest_commit=1048576 handles=79 supervisor_private_bytes=1163264 ready_worker_private_bytes=1921024 ready_worker_handles=59
+SCALE count=2 guest_commit=2097152 handles=83 supervisor_private_bytes=1171456 ready_worker_private_bytes=3825664 ready_worker_handles=118
+SCALE count=4 guest_commit=4194304 handles=91 supervisor_private_bytes=1241088 ready_worker_private_bytes=7692288 ready_worker_handles=236
+SCALE count=8 guest_commit=8388608 handles=107 supervisor_private_bytes=1318912 ready_worker_private_bytes=15376384 ready_worker_handles=472
+PASS own RAM, cross-partition negative scenario, host sentinel, 1/2/4/8 distinct guests and eight overlapping loops
+<end of output>
+Test time =   2.17 sec
+----------------------------------------------------------
+Test Passed.
+"whp_isolation" end time: Oct 27 02:57 India Standard Time
+"whp_isolation" time elapsed: 00:00:02
+----------------------------------------------------------
+
+10/13 Testing: cli
+10/13 Test: cli
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/cli-tests.ps1" "-Executable" "D:/hypervisor/build/Release/hybrid_vmm.exe" "-FixtureDirectory" "D:/hypervisor/build/cli fixtures"
+Directory: D:/hypervisor/build
+"cli" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS CLI lifecycle
+PASS CLI comments
+PASS CLI two-ready-workers
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-input
+PASS CLI invalid-state
+PASS CLI duplicate
+PASS CLI vm-count
+PASS CLI ram-cap
+PASS CLI deadline
+PASS CLI eof-stops-running
+PASS CLI quit-stops-running
+All CLI scenarios passed.
+<end of output>
+Test time =   3.53 sec
+----------------------------------------------------------
+Test Passed.
+"cli" end time: Oct 27 02:57 India Standard Time
+"cli" time elapsed: 00:00:03
+----------------------------------------------------------
+
+11/13 Testing: supervisor_death
+11/13 Test: supervisor_death
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/supervisor-death.ps1" "-Executable" "D:/hypervisor/build/Release/hybrid_vmm.exe"
+Directory: D:/hypervisor/build
+"supervisor_death" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS killing only the supervisor terminates both live worker jobs
+<end of output>
+Test time =   0.77 sec
+----------------------------------------------------------
+Test Passed.
+"supervisor_death" end time: Oct 27 02:57 India Standard Time
+"supervisor_death" time elapsed: 00:00:00
+----------------------------------------------------------
+
+12/13 Testing: benchmark_schema
+12/13 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build
+"benchmark_schema" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   6.84 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Oct 27 02:57 India Standard Time
+"benchmark_schema" time elapsed: 00:00:06
+----------------------------------------------------------
+
+13/13 Testing: benchmark_acceptance
+13/13 Test: benchmark_acceptance
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-acceptance.ps1" "-Summary" "D:/hypervisor/docs/results/benchmark-summary.json" "-Samples" "D:/hypervisor/docs/results/benchmark-samples.csv"
+Directory: D:/hypervisor/build
+"benchmark_acceptance" start time: Oct 27 02:57 India Standard Time
+Output:
+----------------------------------------------------------
+PASS benchmark acceptance: 30 samples/configuration, saved hash, overlap, CPU/startup/memory/capacity/console thresholds
+<end of output>
+Test time =   1.00 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_acceptance" end time: Oct 27 02:57 India Standard Time
+"benchmark_acceptance" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Oct 27 02:57 India Standard Time
+
+benchmark =   7.84 sec*proc
+
+cli =   3.53 sec*proc
+
+hardware =  22.20 sec*proc
+
+policy =   1.34 sec*proc
+
+process =   8.36 sec*proc
+
