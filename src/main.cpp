@@ -36,6 +36,7 @@ std::string snapshot_fields(const hybrid::VmSnapshot& snapshot) {
            << ",\"deadline_ms\":" << snapshot.config.deadline_ms
            << ",\"worker_pid\":" << snapshot.worker_pid
            << ",\"exit_reason\":" << result.exit_reason << ",\"rax\":" << result.rax
+           << ",\"failure_stage\":" << json_string(hybrid::failure_stage_name(result.failure_stage))
            << ",\"data_word\":" << result.data_word << ",\"memory_gpa\":" << result.memory_gpa
            << ",\"memory_access\":" << result.memory_access
            << ",\"output_hex\":" << json_string(hex.str())

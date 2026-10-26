@@ -48,7 +48,9 @@ $quota = Invoke-Case 'vm-count' $quotaCommands 1
 if (@($quota | Where-Object { $_.event -eq 'create' }).Count -ne 8) { throw 'CLI did not enforce the eight-VM cap' }
 $null = Invoke-Case 'ram-cap' @('create vm smoke 16385', 'quit') 1
 $deadline = Invoke-Case 'deadline' @('create vm loop 1024 20', 'configure vm', 'start vm', 'wait vm', 'quit') 1
-if (@($deadline | Where-Object { $_.event -eq 'wait' -and $_.state -eq 'failed' }).Count -ne 1) {
+if (@($deadline | Where-Object {
+    $_.event -eq 'wait' -and $_.state -eq 'failed' -and $_.failure_stage -eq 'run'
+}).Count -ne 1) {
     throw 'CLI failed to report a guest deadline failure'
 }
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()

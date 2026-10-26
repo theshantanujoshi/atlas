@@ -73,6 +73,27 @@ void fault_tests() {
     require(length > 0 && length < module.size(), "Cannot locate the worker fixture");
     const auto directory = std::filesystem::path(std::wstring(module.data(), length)).parent_path();
     const auto fixture = directory / L"worker_fixture.exe";
+
+    require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"hang") != FALSE,
+            "Cannot select the deadline fixture behavior");
+    {
+        auto child = detail::launch_worker(fixture);
+        const auto body = wire::encode_config(hybrid::VmConfig{"deadline-read"});
+        detail::write_frame(child->input.get(), wire::Command::initialize, body, wire::request_limit);
+        const auto start = std::chrono::steady_clock::now();
+        bool timed_out = false;
+        try {
+            (void)detail::read_frame_until(child->output.get(), child->process.get(),
+                                           start + std::chrono::milliseconds(50), wire::reply_limit);
+        } catch (const std::runtime_error& error) {
+            timed_out = std::string_view(error.what()).find("timed out") != std::string_view::npos;
+        }
+        require(timed_out, "A silent worker did not produce a bounded pipe-read timeout");
+        require(std::chrono::steady_clock::now() - start < std::chrono::seconds(1),
+                "Deadline-aware pipe read exceeded its bound");
+    }
+    SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+
     struct Fault { const wchar_t* mode; const char* message; };
     for (const auto& fault : {
              Fault{L"malformed", "magic/version"}, Fault{L"oversized", "exceeds"},
@@ -93,7 +114,7 @@ void fault_tests() {
     }
 
     // Malformed requests go to the actual production worker, not the fixture.
-    const wire::Bytes valid_header{0x48,0x56,0x50,0x31,2,0,0,0,1,0,0,0,0,0,0,0};
+    const wire::Bytes valid_header{0x48,0x56,0x50,0x31,3,0,0,0,1,0,0,0,0,0,0,0};
     std::vector<wire::Bytes> bad_requests;
     auto bad_magic = valid_header; bad_magic[0] = 0; bad_requests.push_back(bad_magic);
     auto bad_version = valid_header; bad_version[4] = 1; bad_requests.push_back(bad_version);
@@ -131,13 +152,21 @@ void fault_tests() {
     const hybrid::VmConfig loop_config{"survivor", "loop", 1048576, 60000};
     hybrid::WorkerVm survivor(loop_config);
     survivor.configure(loop_config); survivor.start();
-    hybrid::WorkerVm killed(hybrid::VmConfig{"killed"});
+    const hybrid::VmConfig killed_config{"killed", "loop", 1048576, 60000};
+    hybrid::WorkerVm killed(killed_config);
+    killed.configure(killed_config);
+    killed.start();
+    require(killed.inspect().state == hybrid::VmState::running,
+            "Worker selected for abrupt death was not executing its guest");
     detail::Handle killed_process(OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, killed.process_id()));
     require(static_cast<bool>(killed_process), "Cannot open the test-owned child process");
     require(TerminateProcess(killed_process.get(), 77) != FALSE, "Cannot terminate test-owned worker");
     require(WaitForSingleObject(killed_process.get(), 5000) == WAIT_OBJECT_0, "Test-owned worker did not exit");
     const auto failed = killed.inspect();
-    require(failed.state == hybrid::VmState::failed && !failed.result.diagnostic.empty(), "Abrupt child death lost its failed snapshot");
+    require(failed.state == hybrid::VmState::failed &&
+            failed.result.failure_stage == hybrid::FailureStage::worker &&
+            !failed.result.diagnostic.empty(),
+            "Abrupt executing-worker death lost its failed snapshot");
     require(survivor.inspect().state == hybrid::VmState::running, "One worker's death broke another live VM");
     survivor.stop();
     require(survivor.inspect().result.outcome == hybrid::Outcome::canceled, "Surviving worker became unmanageable");

@@ -71,8 +71,16 @@ struct Vm::Impl {
 
     void execute() {
         RunResult result;
-        try { result = backend->run(stop_requested); }
-        catch (const std::exception& error) { result.diagnostic = error.what(); }
+        try {
+            result = backend->run(stop_requested);
+            if (result.outcome == Outcome::failed && result.failure_stage == FailureStage::none) {
+                result.failure_stage = FailureStage::run;
+            }
+        }
+        catch (const std::exception& error) {
+            result.failure_stage = FailureStage::run;
+            result.diagnostic = error.what();
+        }
         {
             std::lock_guard lock(resource_mutex);
             // Cancellation and resource destruction never execute concurrently.
@@ -82,24 +90,29 @@ struct Vm::Impl {
                 result.data_word = backend->read_u32(0x2000);
             } catch (const std::exception& error) {
                 result.outcome = Outcome::failed;
+                result.failure_stage = FailureStage::cleanup;
                 result.diagnostic += " Data inspection: " + std::string(error.what());
             }
             try {
                 for (const auto& error : backend->close()) {
                     result.outcome = Outcome::failed;
+                    result.failure_stage = FailureStage::cleanup;
                     result.diagnostic += " Cleanup: " + error;
                 }
             } catch (const std::exception& error) {
                 result.outcome = Outcome::failed;
+                result.failure_stage = FailureStage::cleanup;
                 result.diagnostic += " Cleanup: " + std::string(error.what());
             }
             result.teardown_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - teardown_start).count();
             if (!control_error.empty()) {
                 result.outcome = Outcome::failed;
+                result.failure_stage = FailureStage::stop;
                 result.diagnostic += " Cancellation: " + control_error;
             }
             if (timed_out.load()) {
                 result.outcome = Outcome::failed;
+                result.failure_stage = FailureStage::run;
                 result.diagnostic = "Execution deadline exceeded" +
                     (result.diagnostic.empty() ? std::string{} : "; " + result.diagnostic);
             }
@@ -164,6 +177,7 @@ void Vm::configure(const VmConfig& config) {
     } catch (const std::exception& error) {
         std::lock_guard lock(impl_->snapshot_mutex);
         impl_->snapshot.result.diagnostic = error.what();
+        impl_->snapshot.result.failure_stage = FailureStage::configure;
         impl_->snapshot.state = VmState::failed;
         throw;
     }
@@ -206,6 +220,7 @@ void Vm::start() {
         }
         std::lock_guard lock(impl_->snapshot_mutex);
         impl_->snapshot.result.diagnostic = error.what();
+        impl_->snapshot.result.failure_stage = FailureStage::start;
         impl_->snapshot.state = VmState::failed;
         throw;
     }
@@ -223,6 +238,7 @@ void Vm::stop() {
         std::lock_guard lock(impl_->snapshot_mutex);
         for (const auto& error : errors) {
             impl_->snapshot.result.outcome = Outcome::failed;
+            impl_->snapshot.result.failure_stage = FailureStage::cleanup;
             impl_->snapshot.result.diagnostic += " Cleanup: " + error;
             impl_->snapshot.state = VmState::failed;
         }

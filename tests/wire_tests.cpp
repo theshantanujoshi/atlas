@@ -14,8 +14,8 @@ template<class Operation> void rejects(Operation operation) {
 int main() {
     try {
         namespace wire = hybrid::wire;
-        const wire::Bytes header{0x48,0x56,0x50,0x31, 2,0,0,0, 5,0,0,0, 0,0,0,0};
-        require(wire::encode_header(wire::Command::inspect, 0, wire::request_limit) == header, "Header differs from literal v2 fixture");
+        const wire::Bytes header{0x48,0x56,0x50,0x31, 3,0,0,0, 5,0,0,0, 0,0,0,0};
+        require(wire::encode_header(wire::Command::inspect, 0, wire::request_limit) == header, "Header differs from literal v3 fixture");
         const auto decoded_header = wire::decode_header(header, wire::request_limit);
         require(decoded_header.command == wire::Command::inspect && decoded_header.body_size == 0, "Header fixture decoded incorrectly");
         for (const std::size_t offset : {0u, 4u, 8u}) {
@@ -41,6 +41,7 @@ int main() {
         reply.snapshot.config = config;
         reply.snapshot.state = hybrid::VmState::stopped;
         reply.snapshot.result.outcome = hybrid::Outcome::halted;
+        reply.snapshot.result.failure_stage = hybrid::FailureStage::run;
         reply.snapshot.result.rax = 42;
         reply.snapshot.result.rip = 0x1008;
         reply.snapshot.result.data_word = 0x12345678;
@@ -55,6 +56,7 @@ int main() {
         const auto encoded = wire::encode_reply(reply);
         const auto decoded = wire::decode_reply(encoded);
         require(decoded.accepted && decoded.snapshot.state == hybrid::VmState::stopped &&
+                decoded.snapshot.result.failure_stage == hybrid::FailureStage::run &&
                 decoded.snapshot.result.rax == 42 && decoded.snapshot.result.data_word == 0x12345678 &&
                 decoded.snapshot.result.output == "*" && decoded.snapshot.result.setup_ms == 1.25 &&
                 decoded.snapshot.result.useful_workload_ms == 1.75 &&
@@ -68,9 +70,11 @@ int main() {
         rejects([&] { wire::decode_reply(invalid_state); });
         auto invalid_outcome = encoded; invalid_outcome[39] = 0xff;
         rejects([&] { wire::decode_reply(invalid_outcome); });
+        auto invalid_stage = encoded; invalid_stage[43] = 0xff;
+        rejects([&] { wire::decode_reply(invalid_stage); });
         auto invalid_time = encoded;
-        for (std::size_t index = 87; index < 95; ++index) { invalid_time[index] = 0; }
-        invalid_time[93] = 0xf8; invalid_time[94] = 0x7f; // IEEE quiet NaN at setup_ms.
+        for (std::size_t index = 91; index < 99; ++index) { invalid_time[index] = 0; }
+        invalid_time[97] = 0xf8; invalid_time[98] = 0x7f; // IEEE quiet NaN at setup_ms.
         rejects([&] { wire::decode_reply(invalid_time); });
         reply.snapshot.result.output.assign(65537, '*');
         rejects([&] { wire::encode_reply(reply); });

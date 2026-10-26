@@ -7,7 +7,7 @@
 namespace hybrid::wire {
 namespace {
 constexpr std::uint32_t magic = 0x31505648;
-constexpr std::uint32_t version = 2;
+constexpr std::uint32_t version = 3;
 
 void valid_command(Command command) {
     const auto value = static_cast<std::uint32_t>(command);
@@ -85,7 +85,8 @@ VmConfig get_config(Reader& reader) {
 
 void valid_enums(const VmSnapshot& snapshot) {
     if (static_cast<std::uint32_t>(snapshot.state) > 5 ||
-        static_cast<std::uint32_t>(snapshot.result.outcome) > 2 || snapshot.result.memory_access > 2) {
+        static_cast<std::uint32_t>(snapshot.result.outcome) > 2 ||
+        static_cast<std::uint32_t>(snapshot.result.failure_stage) > 9 || snapshot.result.memory_access > 2) {
         throw std::invalid_argument("Invalid worker result enum");
     }
 }
@@ -125,6 +126,7 @@ Bytes encode_reply(const Reply& reply) {
     writer.u32(static_cast<std::uint32_t>(reply.snapshot.state));
     const auto& result = reply.snapshot.result;
     writer.u32(static_cast<std::uint32_t>(result.outcome));
+    writer.u32(static_cast<std::uint32_t>(result.failure_stage));
     writer.u32(result.exit_reason);
     writer.u64(result.rax); writer.u64(result.rip); writer.u64(result.memory_gpa);
     writer.u32(result.memory_access); writer.u64(result.exits); writer.u32(result.data_word);
@@ -146,7 +148,9 @@ Reply decode_reply(std::span<const std::uint8_t> bytes) {
     reply.snapshot.config = get_config(reader);
     reply.snapshot.state = static_cast<VmState>(reader.u32());
     auto& result = reply.snapshot.result;
-    result.outcome = static_cast<Outcome>(reader.u32()); result.exit_reason = reader.u32();
+    result.outcome = static_cast<Outcome>(reader.u32());
+    result.failure_stage = static_cast<FailureStage>(reader.u32());
+    result.exit_reason = reader.u32();
     result.rax = reader.u64(); result.rip = reader.u64(); result.memory_gpa = reader.u64();
     result.memory_access = reader.u32(); result.exits = reader.u64(); result.data_word = reader.u32();
     result.setup_ms = reader.time(); result.first_output_ms = reader.time(true); result.useful_workload_ms = reader.time();

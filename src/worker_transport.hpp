@@ -1,6 +1,7 @@
 #pragma once
 #include "hybrid/wire.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <optional>
 #include <utility>
@@ -36,4 +37,7 @@ void win_check(BOOL success, const char* operation);
 struct Frame { wire::Command command; wire::Bytes body; };
 void write_frame(HANDLE output, wire::Command command, std::span<const std::uint8_t> body, std::uint32_t limit);
 std::optional<Frame> read_frame(HANDLE input, std::uint32_t limit);
+std::optional<Frame> read_frame_until(HANDLE input, HANDLE process,
+                                      std::chrono::steady_clock::time_point deadline,
+                                      std::uint32_t limit);
 } // namespace hybrid::detail
