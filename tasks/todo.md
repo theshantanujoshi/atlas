@@ -11,16 +11,21 @@ only after recording evidence for its acceptance criteria.
 ## Day 2 — Boundary review
 
 - [ ] **T2: Review and fix guest execution/cleanup findings.** Inspect WHP exits, GPA checks, quotas, cancellation, and teardown; add a regression test per finding. **Accept:** no open critical/high finding in the release scope. **Verify:** focused hardware tests, full Release CTest, reviewer sign-off. **Depends:** T1. **Files:** `src/backend.cpp`, `src/vm.cpp`, `tests/hardware_tests.cpp`, review record. **Size:** medium.
+  - Progress (2026-10-26): added retry/ownership regressions for unmap, partition deletion, and backing-memory release failures; focused WHP setup tests pass. Independent sign-off and frozen-candidate evidence are still required.
 - [ ] **T3: Review and fix worker IPC/lifetime findings.** Inspect frame validation, inherited handles, timeouts, jobs, and failure snapshots; add regressions. **Accept:** malformed data and child failures cannot become successful guest results or leave live workers. **Verify:** `wire`, `workers`, `worker_faults`, `supervisor_death`, then full Release CTest. **Depends:** T1. **Files:** `src/wire.cpp`, `src/worker_transport.cpp`, `src/worker_vm.cpp`, relevant tests. **Size:** medium.
+  - Progress (2026-10-26): replaced the cancel-and-join pipe timeout with deadline-aware bounded reads, retained job termination on failure, and added silent-worker plus active-worker-death regressions. Independent sign-off and frozen-candidate evidence remain open.
 
 ## Day 3 — Operations
 
 - [ ] **T4: Make failures observable.** Add bounded structured diagnostics and health signals for supervisor start, WHP setup, run, worker exit, and cleanup. **Accept:** each failure has VM identity, stage, outcome, and actionable message without leaking guest output into host diagnostics. **Verify:** inject existing worker/fault cases and inspect emitted records. **Depends:** T2, T3. **Files:** supervisor/worker source, tests, diagnostic schema. **Size:** medium.
+  - Progress (2026-10-26): protocol v3 and CLI snapshots now carry a validated bounded `failure_stage`; deadline and worker-death cases assert stages. Startup health coverage and the complete failure-injection matrix remain open.
 - [ ] **T5: Write and rehearse recovery runbook.** Cover unsupported WHP, failed guest, unresponsive worker, supervisor death, host restart, and rollback. **Accept:** an operator unfamiliar with the code can recover the supported service. **Verify:** timed tabletop plus forced-death/restart drill, recorded results. **Depends:** T4. **Files:** `docs/` runbook and drill record. **Size:** small.
+  - Progress (2026-10-26): [operator runbook](../docs/recovery-runbook.md) drafted. Tabletop, host-restart, and rollback rehearsals have not been performed.
 
 ## Day 4 — Candidate build
 
-- [ ] **T6: Build a traceable artifact.** Add clean Windows Release CI, real-WHP runner gate, toolchain/version record, packaged binary/docs, checksum and commit ID. **Accept:** an immutable candidate can be rebuilt from the recorded commit. **Verify:** clean checkout build and full 12-entry CTest on actual WHP; compare artifact manifest. **Depends:** T2, T3, T4. **Files:** CI configuration, CMake/build scripts, release manifest/docs. **Size:** medium.
+- [ ] **T6: Build a traceable artifact.** Add clean Windows Release CI, real-WHP runner gate, toolchain/version record, packaged binary/docs, checksum and commit ID. **Accept:** an immutable candidate can be rebuilt from the recorded commit. **Verify:** clean checkout build and complete current CTest suite on actual WHP; compare artifact manifest. **Depends:** T2, T3, T4. **Files:** CI configuration, CMake/build scripts, release manifest/docs. **Size:** medium.
+  - Progress (2026-10-26): workflow added for hosted build/policy checks and a labeled self-hosted WHP job, with JUnit/log/artifact uploads and commit/executable hashes. It has not run on GitHub, and no candidate has been frozen.
 
 ## Day 5 — Adversarial and second-host checks
 
@@ -31,6 +36,7 @@ only after recording evidence for its acceptance criteria.
 
 - [ ] **T9: Run soak and recovery drills.** Exercise 1/2/4/8 VMs, repeated lifecycle/fault/cancel cycles, and supervisor/host restart for at least 24 hours on the frozen candidate. **Accept:** no orphan, unhandled crash, or unexplained resource trend; day-1 reliability gates met. **Verify:** raw logs, handle/private-memory series, failure tally, drill record. **Depends:** T5, T6, T7. **Files:** soak harness and result report. **Size:** medium.
 - [ ] **T10: Measure release workload.** Rerun startup, CPU/native, memory, console, and eight-VM capacity measurements. **Accept:** predeclared day-1 thresholds pass with raw data and environment. **Verify:** benchmark schema check and independent summary review. **Depends:** T6, T8. **Files:** benchmark artifacts and release comparison report. **Size:** small.
+  - Progress (2026-10-26): a policy CTest now validates the retained prototype CSV hash, completeness, overlap, and approved thresholds. This does not replace the required rerun on the frozen candidate and second host.
 
 ## Day 7 — Decision and controlled rollout
 
