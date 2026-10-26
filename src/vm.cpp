@@ -29,6 +29,7 @@ struct Vm::Impl {
     std::condition_variable timer_changed;
     VmSnapshot snapshot;
     std::unique_ptr<Backend> backend;
+    WhpApi api;
     std::thread worker;
     std::thread watchdog;
     std::atomic<bool> stop_requested{false};
@@ -36,7 +37,7 @@ struct Vm::Impl {
     std::atomic<bool> timed_out{false};
     std::string control_error; // Protected by resource_mutex.
 
-    explicit Impl(VmConfig config) { snapshot.config = std::move(config); }
+    explicit Impl(VmConfig config, WhpApi functions) : api(functions) { snapshot.config = std::move(config); }
 
     void cancel_once() {
         std::lock_guard lock(resource_mutex);
@@ -145,9 +146,9 @@ struct Vm::Impl {
     }
 };
 
-Vm::Vm(VmConfig config) {
+Vm::Vm(VmConfig config, WhpApi api) {
     validate_config(config);
-    impl_ = std::make_unique<Impl>(std::move(config));
+    impl_ = std::make_unique<Impl>(std::move(config), api);
 }
 
 Vm::~Vm() {
@@ -168,7 +169,7 @@ void Vm::configure(const VmConfig& config) {
     }
     impl_->join_previous();
     try {
-        auto next_backend = std::make_unique<Backend>(config);
+        auto next_backend = std::make_unique<Backend>(config, impl_->api);
         next_backend->load(make_payload(config.payload, config.seed));
         impl_->backend = std::move(next_backend);
         std::lock_guard lock(impl_->snapshot_mutex);
@@ -176,6 +177,7 @@ void Vm::configure(const VmConfig& config) {
         impl_->snapshot.state = VmState::ready;
     } catch (const std::exception& error) {
         std::lock_guard lock(impl_->snapshot_mutex);
+        impl_->snapshot.result.outcome = Outcome::failed;
         impl_->snapshot.result.diagnostic = error.what();
         impl_->snapshot.result.failure_stage = FailureStage::configure;
         impl_->snapshot.state = VmState::failed;
@@ -198,7 +200,7 @@ void Vm::start() {
     impl_->join_previous();
     try {
         if (state == VmState::stopped) {
-            impl_->backend = std::make_unique<Backend>(config);
+            impl_->backend = std::make_unique<Backend>(config, impl_->api);
             impl_->backend->load(make_payload(config.payload, config.seed));
         }
         impl_->control_error.clear();
@@ -219,6 +221,7 @@ void Vm::start() {
             for (const auto& cleanup : impl_->backend->close()) { std::fprintf(stderr, "VM cleanup: %s\n", cleanup.c_str()); }
         }
         std::lock_guard lock(impl_->snapshot_mutex);
+        impl_->snapshot.result.outcome = Outcome::failed;
         impl_->snapshot.result.diagnostic = error.what();
         impl_->snapshot.result.failure_stage = FailureStage::start;
         impl_->snapshot.state = VmState::failed;

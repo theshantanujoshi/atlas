@@ -29,6 +29,12 @@ int deleted_processors = 0;
 int unmapped_ranges = 0;
 int map_calls = 0;
 int fail_map_at = 0;
+int create_calls = 0;
+
+HRESULT WINAPI fail_second_create(WHV_PARTITION_HANDLE* partition) {
+    if (++create_calls == 2) { return E_OUTOFMEMORY; }
+    return WHvCreatePartition(partition);
+}
 
 HRESULT WINAPI counted_delete_partition(WHV_PARTITION_HANDLE partition) {
     ++deleted_partitions;
@@ -257,11 +263,36 @@ void lifecycle_tests() {
     rejects_state([&] { vm.configure(hybrid::VmConfig{"lifecycle"}); });
     const auto stop_start = std::chrono::steady_clock::now();
     vm.stop();
+
     require(std::chrono::steady_clock::now() - stop_start < std::chrono::seconds(2), "Infinite guest did not stop promptly");
     snapshot = vm.inspect();
     require(snapshot.state == hybrid::VmState::stopped && snapshot.result.outcome == hybrid::Outcome::canceled,
             "Host stop did not preserve a canceled terminal result");
     vm.stop();
+
+    // A failed second acquisition must not preserve the previous halted result.
+    for (const bool fail_during_configure : {false, true}) {
+        create_calls = 0;
+        hybrid::WhpApi api;
+        api.create_partition = fail_second_create;
+        hybrid::Vm retry(hybrid::VmConfig{"retry"}, api);
+        retry.configure(hybrid::VmConfig{"retry"});
+        retry.start();
+        require(retry.wait().result.outcome == hybrid::Outcome::halted,
+                "Initial guest run did not establish the prior success fixture");
+        try {
+            if (fail_during_configure) { retry.configure(hybrid::VmConfig{"retry"}); }
+            else { retry.start(); }
+            throw std::runtime_error("Injected second acquisition failure was ignored");
+        } catch (const hybrid::ApiError& error) {
+            require(error.operation == "WHvCreatePartition", "Second acquisition lost its error context");
+        }
+        const auto failed_retry = retry.inspect();
+        require(failed_retry.state == hybrid::VmState::failed &&
+                failed_retry.result.outcome == hybrid::Outcome::failed &&
+                failed_retry.result.diagnostic.find("WHvCreatePartition") != std::string::npos,
+                "Failed repeat acquisition retained a successful guest result");
+    }
 
     hybrid::Vm deadline(hybrid::VmConfig{"deadline", "loop", 1048576, 20});
     deadline.configure(hybrid::VmConfig{"deadline", "loop", 1048576, 20});

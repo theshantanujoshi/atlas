@@ -16,7 +16,7 @@ struct VmSnapshot {
 
 class Vm {
 public:
-    explicit Vm(VmConfig config);
+    explicit Vm(VmConfig config, WhpApi api = {});
     ~Vm();
     Vm(const Vm&) = delete;
     Vm& operator=(const Vm&) = delete;
