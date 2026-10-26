@@ -89,6 +89,13 @@ void valid_enums(const VmSnapshot& snapshot) {
         static_cast<std::uint32_t>(snapshot.result.failure_stage) > 9 || snapshot.result.memory_access > 2) {
         throw std::invalid_argument("Invalid worker result enum");
     }
+    const auto state = snapshot.state;
+    const auto outcome = snapshot.result.outcome;
+    if ((state == VmState::stopped && outcome == Outcome::failed) ||
+        (state == VmState::failed && outcome != Outcome::failed) ||
+        (state != VmState::stopped && state != VmState::failed && outcome != Outcome::failed)) {
+        throw std::invalid_argument("Inconsistent worker result state");
+    }
 }
 } // namespace
 

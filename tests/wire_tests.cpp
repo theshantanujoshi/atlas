@@ -72,6 +72,10 @@ int main() {
         rejects([&] { wire::decode_reply(invalid_outcome); });
         auto invalid_stage = encoded; invalid_stage[43] = 0xff;
         rejects([&] { wire::decode_reply(invalid_stage); });
+        auto inconsistent_state = encoded; inconsistent_state[35] = static_cast<std::uint8_t>(hybrid::VmState::failed);
+        rejects([&] { wire::decode_reply(inconsistent_state); });
+        auto inconsistent_outcome = encoded; inconsistent_outcome[39] = static_cast<std::uint8_t>(hybrid::Outcome::failed);
+        rejects([&] { wire::decode_reply(inconsistent_outcome); });
         auto invalid_time = encoded;
         for (std::size_t index = 91; index < 99; ++index) { invalid_time[index] = 0; }
         invalid_time[97] = 0xf8; invalid_time[98] = 0x7f; // IEEE quiet NaN at setup_ms.

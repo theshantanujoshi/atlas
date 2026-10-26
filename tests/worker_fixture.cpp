@@ -40,7 +40,15 @@ int main() {
         hybrid::wire::Reply reply;
         reply.snapshot.config = config;
         if (mode == L"wrong-identity") { reply.snapshot.config.name = "another"; }
-        else if (mode != L"wrong-command") { return 2; }
+        else if (mode == L"false-success") {
+            reply.snapshot.state = hybrid::VmState::stopped;
+            reply.snapshot.result.outcome = hybrid::Outcome::halted;
+        } else if (mode == L"rejected-success") {
+            reply.accepted = false;
+            reply.error = "injected rejection";
+            reply.snapshot.state = hybrid::VmState::stopped;
+            reply.snapshot.result.outcome = hybrid::Outcome::halted;
+        } else if (mode != L"wrong-command") { return 2; }
         const auto body = hybrid::wire::encode_reply(reply);
         const auto command = mode == L"wrong-command" ? hybrid::wire::Command::inspect : hybrid::wire::Command::initialize;
         hybrid::detail::write_frame(output, command, body, hybrid::wire::reply_limit);

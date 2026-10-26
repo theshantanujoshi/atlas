@@ -47,6 +47,16 @@ struct WorkerVm::Impl {
             if (frame.command != command) { throw std::runtime_error("Worker response command mismatch"); }
             reply = wire::decode_reply(frame.body);
             if (reply.snapshot.config.name != snapshot.config.name) { throw std::runtime_error("Worker response VM identity mismatch"); }
+            if (!reply.accepted) { throw std::runtime_error("Worker rejected command: " + reply.error); }
+            const auto state = reply.snapshot.state;
+            if ((command == wire::Command::initialize && state != VmState::created) ||
+                (command == wire::Command::configure && state != VmState::ready) ||
+                (command == wire::Command::start && state != VmState::running && state != VmState::stopping &&
+                 state != VmState::stopped && state != VmState::failed) ||
+                ((command == wire::Command::stop || command == wire::Command::shutdown) &&
+                 state != VmState::created && state != VmState::stopped && state != VmState::failed)) {
+                throw std::runtime_error("Worker response state does not match command");
+            }
         } catch (const std::exception& error) {
             fail(error.what());
             throw;
@@ -55,7 +65,6 @@ struct WorkerVm::Impl {
         snapshot.worker_pid = child->pid;
         snapshot.result.process_start_ms = startup_ms;
         snapshot.result.control_ms = milliseconds(Clock::now() - start);
-        if (!reply.accepted) { throw std::logic_error(reply.error); }
     }
 };
 

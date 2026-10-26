@@ -98,7 +98,8 @@ void fault_tests() {
     for (const auto& fault : {
              Fault{L"malformed", "magic/version"}, Fault{L"oversized", "exceeds"},
              Fault{L"truncated", "Truncated"}, Fault{L"wrong-command", "command mismatch"},
-             Fault{L"wrong-identity", "identity mismatch"}, Fault{L"exit", ""}, Fault{L"hang", "timed out"}}) {
+             Fault{L"wrong-identity", "identity mismatch"}, Fault{L"false-success", "state does not match"},
+             Fault{L"rejected-success", "rejected command"}, Fault{L"exit", ""}, Fault{L"hang", "timed out"}}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", fault.mode) != FALSE, "Cannot select fixture behavior");
         const auto start = std::chrono::steady_clock::now();
         bool rejected = false;
@@ -132,6 +133,18 @@ void fault_tests() {
         DWORD code = 0;
         require(GetExitCodeProcess(child->process.get(), &code) && code != 0, "Malformed request was accepted by production worker");
     }
+
+    hybrid::WorkerVm rejected(hybrid::VmConfig{"rejected"});
+    bool command_rejected = false;
+    try { rejected.start(); }
+    catch (const std::runtime_error& error) {
+        command_rejected = std::string_view(error.what()).find("Worker rejected command") != std::string_view::npos;
+    }
+    require(command_rejected, "Rejected production command did not fail the supervisor operation");
+    const auto rejected_snapshot = rejected.inspect();
+    require(rejected_snapshot.state == hybrid::VmState::failed &&
+            rejected_snapshot.result.outcome == hybrid::Outcome::failed && !rejected.metrics().alive,
+            "Rejected production command left a successful snapshot or live worker");
 
     // Windows can initialize process-launch bookkeeping on the first failed
     // CreateProcess call. Establish the baseline after that one-time cost.
