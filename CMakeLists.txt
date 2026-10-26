@@ -76,4 +76,9 @@ if(BUILD_TESTING)
     add_test(NAME benchmark_schema COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark-schema.ps1" -Executable "$<TARGET_FILE:hybrid_benchmark>")
     set_tests_properties(benchmark_schema PROPERTIES TIMEOUT 30 LABELS "hardware;benchmark")
+    add_test(NAME benchmark_acceptance COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark-acceptance.ps1"
+        -Summary "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-summary.json"
+        -Samples "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-samples.csv")
+    set_tests_properties(benchmark_acceptance PROPERTIES TIMEOUT 15 LABELS "policy;benchmark")
 endif()
