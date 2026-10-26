@@ -6,6 +6,18 @@ to identify a failure and return a supported `smoke` guest to successful
 execution. The observer should show one card at a time without explaining the
 implementation. The operator may use the runbook and approved local tools.
 
+For a timed self-guided session from the repository root, run:
+
+```powershell
+pwsh -NoProfile -File tools/recovery-tabletop.ps1 -Executable .\build\Release\hybrid_vmm.exe -OutputPath .\docs\results\day-3-t5-operator-tabletop.json
+```
+
+The script reveals one card at a time, records three free-text answers and UTC
+timing, and saves partial progress if interrupted. It never runs Atlas, reboots,
+or replaces files. It refuses to overwrite an existing record. Its JSON output
+is `awaiting_review`, not a pass; the owner or independent observer must score
+the answers against the runbook and the actual recovery drill evidence.
+
 Record operator name, observer name, host, executable SHA-256, UTC detection
 time, first diagnosis, commands/actions selected, smoke verification time,
 elapsed duration, mistakes, and any runbook ambiguity for every card. Do not

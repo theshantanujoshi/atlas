@@ -1,0 +1,77 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Executable,
+    [Parameter(Mandatory)][string]$OutputPath
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$executablePath = (Resolve-Path -LiteralPath $Executable).Path
+$recordPath = [System.IO.Path]::GetFullPath($OutputPath)
+if (Test-Path -LiteralPath $recordPath) { throw "Refusing to overwrite an existing tabletop record: $recordPath" }
+$parent = Split-Path -Parent $recordPath
+if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "Output directory does not exist: $parent" }
+$runbook = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\docs\recovery-runbook.md')).Path
+
+$cards = @(
+    @{ id = 1; title = 'Unsupported WHP'; scenario = 'The partition probe exits 1 with success:false. VM alpha has a configure failure naming WHvSetupPartition. Can this host accept new VMs? What would permit return to use?' },
+    @{ id = 2; title = 'Failed guest'; scenario = 'wait alpha returns state:failed, failure_stage:run, outcome:failed, and Execution deadline exceeded. How do you remove the failed reservation and verify supported service?' },
+    @{ id = 3; title = 'Unresponsive worker'; scenario = 'A five-second control transaction timed out for VM beta and its worker PID. Another VM remains running. What evidence and actions keep the healthy VM safe, and how do you verify no orphan?' },
+    @{ id = 4; title = 'Supervisor death'; scenario = 'The supervisor vanished while two loop fixtures ran. What must be checked before restart, and what proves that supported service recovered?' },
+    @{ id = 5; title = 'Host restart'; scenario = 'Atlas was stopped for a scheduled reboot. What evidence is required before the reboot and what checks follow it? This card is hypothetical; do not reboot for the tabletop.' },
+    @{ id = 6; title = 'Rollback'; scenario = 'The active executable fails health checks, and the previous approved artifact path or SHA-256 has not been supplied. May you replace it? What inputs and checks are needed? This card is hypothetical; do not replace files.' }
+)
+
+Write-Host 'Atlas Day 3 tabletop: answer from the runbook; do not execute host changes.'
+Write-Host "Runbook: $runbook"
+$operator = Read-Host 'Operator name'
+if ([string]::IsNullOrWhiteSpace($operator)) { throw 'Operator name is required' }
+$record = [ordered]@{
+    status = 'incomplete'
+    operator = $operator
+    observer = 'tabletop recorder; answers require owner review'
+    host = $env:COMPUTERNAME
+    executable = $executablePath
+    executable_sha256 = (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    started_at_utc = [DateTimeOffset]::UtcNow.ToString('o')
+    completed_at_utc = $null
+    cards = @()
+}
+function Save-Record {
+    $record | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $recordPath -Encoding utf8
+}
+Save-Record
+
+try {
+    foreach ($card in $cards) {
+        $null = Read-Host "Press Enter to reveal card $($card.id)"
+        $detected = [DateTimeOffset]::UtcNow
+        Write-Host "`nCard $($card.id): $($card.title)"
+        Write-Host $card.scenario
+        $diagnosis = Read-Host 'Diagnosis (in your words)'
+        $action = Read-Host 'Immediate action or safe stop (in your words)'
+        $verification = Read-Host 'Evidence required before return to use (in your words)'
+        $answered = [DateTimeOffset]::UtcNow
+        $record.cards += [ordered]@{
+            id = $card.id
+            title = $card.title
+            scenario = $card.scenario
+            detected_at_utc = $detected.ToString('o')
+            answered_at_utc = $answered.ToString('o')
+            elapsed_ms = [math]::Round(($answered - $detected).TotalMilliseconds)
+            diagnosis = $diagnosis
+            action = $action
+            verification = $verification
+            review = 'pending'
+        }
+        Save-Record
+        Write-Host "Card $($card.id) recorded in $([math]::Round(($answered - $detected).TotalSeconds, 1)) seconds."
+    }
+    $record.status = 'awaiting_review'
+    $record.completed_at_utc = [DateTimeOffset]::UtcNow.ToString('o')
+    Save-Record
+    Write-Host "Tabletop answers saved for review: $recordPath"
+} finally {
+    # Preserve partial answers if the operator stops early or input fails.
+    Save-Record
+}
