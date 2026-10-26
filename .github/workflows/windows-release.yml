@@ -76,6 +76,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Locate Visual Studio CMake
+        shell: pwsh
+        run: |
+          if (Get-Command cmake -ErrorAction SilentlyContinue) { exit 0 }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere)) {
+            throw 'CMake is not on PATH and Visual Studio Installer vswhere.exe is unavailable.'
+          }
+          $installation = & $vswhere -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+          if (-not $installation) { throw 'Visual Studio C++ Build Tools are unavailable.' }
+          $cmakeBin = Join-Path $installation 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin'
+          if (-not (Test-Path -LiteralPath (Join-Path $cmakeBin 'cmake.exe'))) {
+            throw "Visual Studio CMake is unavailable at $cmakeBin"
+          }
+          $cmakeBin >> $env:GITHUB_PATH
+
       - name: Probe WHP
         id: whp
         shell: pwsh
