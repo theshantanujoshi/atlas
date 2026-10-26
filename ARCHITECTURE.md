@@ -99,8 +99,10 @@ hypervisor remain trusted dependencies. The VMM may inspect its own guest RAM;
 it does not provide confidential computing.
 
 The supervisor-worker interface uses inherited anonymous pipes, one serialized
-request/reply at a time, explicit versioned fields, and no pointer or handle
-transfer. Request bodies are limited to 4,096 bytes and replies to 256 KiB.
+request/reply at a time, explicit protocol-v3 fields, and no pointer or handle
+transfer. Version 3 adds a bounded failure-stage enum to each result; both sides
+ship in the same executable and reject any other wire version. Request bodies
+are limited to 4,096 bytes and replies to 256 KiB.
 Each control transaction has a five-second bound, separate from the guest
 deadline. Malformed frames, broken pipes, unexpected worker exit, and timeouts
 become visible failures. Backend cleanup stops and joins execution before

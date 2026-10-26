@@ -9,26 +9,21 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+if(MSVC)
+    add_compile_options(/W4 /permissive- /EHsc)
+else()
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
 add_library(hybrid_policy STATIC src/config.cpp src/payload.cpp)
 target_include_directories(hybrid_policy PUBLIC include)
-if(MSVC)
-    target_compile_options(hybrid_policy PRIVATE /W4 /permissive- /EHsc)
-else()
-    target_compile_options(hybrid_policy PRIVATE -Wall -Wextra -Wpedantic)
-endif()
 
 add_library(hybrid_backend STATIC src/backend.cpp src/vm.cpp)
 target_link_libraries(hybrid_backend PUBLIC hybrid_policy WinHvPlatform)
 target_compile_definitions(hybrid_backend PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
-if(MSVC)
-    target_compile_options(hybrid_backend PRIVATE /W4 /permissive- /EHsc)
-endif()
 
 add_library(hybrid_control STATIC src/wire.cpp src/worker_vm.cpp src/worker_server.cpp src/worker_transport.cpp)
 target_link_libraries(hybrid_control PUBLIC hybrid_backend Psapi)
-if(MSVC)
-    target_compile_options(hybrid_control PRIVATE /W4 /permissive- /EHsc)
-endif()
 add_executable(hybrid_vmm src/main.cpp)
 target_link_libraries(hybrid_vmm PRIVATE hybrid_control)
 add_executable(hybrid_benchmark src/benchmark.cpp)
@@ -81,4 +76,9 @@ if(BUILD_TESTING)
     add_test(NAME benchmark_schema COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark-schema.ps1" -Executable "$<TARGET_FILE:hybrid_benchmark>")
     set_tests_properties(benchmark_schema PROPERTIES TIMEOUT 30 LABELS "hardware;benchmark")
+    add_test(NAME benchmark_acceptance COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark-acceptance.ps1"
+        -Summary "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-summary.json"
+        -Samples "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-samples.csv")
+    set_tests_properties(benchmark_acceptance PROPERTIES TIMEOUT 15 LABELS "policy;benchmark")
 endif()

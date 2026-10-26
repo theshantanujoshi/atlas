@@ -41,13 +41,17 @@ death. These are specified scenarios, not a proof that arbitrary guest code
 cannot exploit the VMM or underlying platform. No fuzzing, independent
 penetration test or production security certification has been performed.
 
-The worker protocol is anonymous-pipe-only and versioned. It transmits explicit
+The worker protocol is anonymous-pipe-only and currently version 3. It transmits explicit
 bounded fields rather than pointers/handles. Requests are at most 4,096 bytes,
 replies at most 256 KiB, output at most 64 KiB and diagnostics at most 4,096
 bytes. A five-second supervisor control transaction bound applies separately
 from each guest's 1–60,000 ms worker watchdog. A WHP call or Windows cleanup
 failure can still affect availability; process-level CTest timeouts and failure
 snapshots make tested cases visible.
+
+The GitHub-hosted Windows build job does not establish WHP availability. The
+complete hardware suite is intentionally assigned to a labeled Windows x64
+self-hosted runner; absence of such a runner leaves the hardware gate pending.
 
 ## Platform and runtime limits
 

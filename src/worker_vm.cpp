@@ -4,7 +4,6 @@
 #include <Psapi.h>
 #include <chrono>
 #include <cstdio>
-#include <future>
 #include <mutex>
 #include <thread>
 
@@ -24,37 +23,27 @@ struct WorkerVm::Impl {
     double startup_ms = 0;
     Clock::time_point execution_bound = Clock::time_point::max();
 
-    void fail(const std::string& diagnostic) {
+    void fail(const std::string& diagnostic, FailureStage stage = FailureStage::protocol) {
         broken = true;
         snapshot.state = VmState::failed;
         snapshot.result.outcome = Outcome::failed;
+        snapshot.result.failure_stage = stage;
         snapshot.result.diagnostic = diagnostic.substr(0, 4000);
         if (!child->terminate()) { snapshot.result.diagnostic += "; worker termination failed"; }
     }
 
-    // Caller owns mutex. A separate I/O thread lets the supervisor cancel a
-    // synchronous pipe operation and terminate its owned job on deadline.
+    // Caller owns mutex. Requests fit within the pipe capacity; replies are
+    // drained incrementally so a silent worker cannot trap a joinable I/O thread.
     void exchange(wire::Command command, const wire::Bytes& body = {}) {
         if (closed || broken) { throw std::logic_error("Worker is no longer available"); }
         const auto start = Clock::now();
         wire::Reply reply;
         try {
-            std::packaged_task<detail::Frame()> operation([&] {
-                detail::write_frame(child->input.get(), command, body, wire::request_limit);
-                auto response = detail::read_frame(child->output.get(), wire::reply_limit);
-                if (!response) { throw std::runtime_error("Worker closed its response pipe"); }
-                return std::move(*response);
-            });
-            auto future = operation.get_future();
-            std::jthread io(std::move(operation));
-            if (future.wait_until(start + std::chrono::seconds(5)) != std::future_status::ready) {
-                CancelSynchronousIo(io.native_handle());
-                const bool terminated = child->terminate();
-                io.join();
-                throw std::runtime_error(terminated ? "Worker control transaction timed out" : "Worker control timeout; termination failed");
-            }
-            io.join();
-            const auto frame = future.get();
+            detail::write_frame(child->input.get(), command, body, wire::request_limit);
+            auto response = detail::read_frame_until(child->output.get(), child->process.get(),
+                                                     start + std::chrono::seconds(5), wire::reply_limit);
+            if (!response) { throw std::runtime_error("Worker closed its response pipe"); }
+            const auto frame = std::move(*response);
             if (frame.command != command) { throw std::runtime_error("Worker response command mismatch"); }
             reply = wire::decode_reply(frame.body);
             if (reply.snapshot.config.name != snapshot.config.name) { throw std::runtime_error("Worker response VM identity mismatch"); }
@@ -108,13 +97,13 @@ void WorkerVm::stop() {
 VmSnapshot WorkerVm::inspect() const {
     std::lock_guard lock(impl_->mutex);
     if (!impl_->closed && !impl_->broken) {
-        if (!impl_->child->alive()) { impl_->fail("Worker process exited unexpectedly"); }
+        if (!impl_->child->alive()) { impl_->fail("Worker process exited unexpectedly", FailureStage::worker); }
         else {
             try { impl_->exchange(wire::Command::inspect); }
             catch (const std::exception&) { if (!impl_->broken) { throw; } }
         }
         if (!terminal(impl_->snapshot.state) && Clock::now() > impl_->execution_bound) {
-            impl_->fail("Worker exceeded its supervisor execution bound");
+            impl_->fail("Worker exceeded its supervisor execution bound", FailureStage::worker);
         }
     }
     return impl_->snapshot;
@@ -137,14 +126,14 @@ VmSnapshot WorkerVm::shutdown() {
         try {
             impl_->exchange(wire::Command::shutdown);
             if (WaitForSingleObject(impl_->child->process.get(), 5000) != WAIT_OBJECT_0) {
-                impl_->fail("Worker did not exit after shutdown");
+                impl_->fail("Worker did not exit after shutdown", FailureStage::shutdown);
             } else {
                 DWORD code = 0;
                 detail::win_check(GetExitCodeProcess(impl_->child->process.get(), &code), "GetExitCodeProcess");
-                if (code != 0) { impl_->fail("Worker exited unsuccessfully during shutdown"); }
+                if (code != 0) { impl_->fail("Worker exited unsuccessfully during shutdown", FailureStage::shutdown); }
             }
         } catch (const std::exception& error) {
-            if (!impl_->broken) { impl_->fail(error.what()); }
+            if (!impl_->broken) { impl_->fail(error.what(), FailureStage::shutdown); }
         }
     }
     impl_->closed = true;

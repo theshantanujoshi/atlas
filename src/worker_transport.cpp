@@ -75,6 +75,43 @@ bool read_exact(HANDLE input, std::span<std::uint8_t> bytes, bool clean_eof) {
     }
     return true;
 }
+
+bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> bytes,
+                      bool clean_eof, std::chrono::steady_clock::time_point deadline) {
+    std::size_t position = 0;
+    while (position < bytes.size()) {
+        DWORD available = 0;
+        if (!PeekNamedPipe(input, nullptr, 0, nullptr, &available, nullptr)) {
+            if (position == 0 && clean_eof && GetLastError() == ERROR_BROKEN_PIPE) { return false; }
+            if (GetLastError() != ERROR_BROKEN_PIPE) { win_check(FALSE, "PeekNamedPipe(worker pipe)"); }
+            throw std::runtime_error("Truncated or closed worker pipe");
+        }
+        if (available != 0) {
+            DWORD count = 0;
+            const auto requested = static_cast<DWORD>((std::min)(bytes.size() - position,
+                                                                  static_cast<std::size_t>(available)));
+            const BOOL success = ReadFile(input, bytes.data() + position, requested, &count, nullptr);
+            if (!success || count == 0) {
+                if (position == 0 && clean_eof && (!success && GetLastError() == ERROR_BROKEN_PIPE)) { return false; }
+                if (!success && GetLastError() != ERROR_BROKEN_PIPE) { win_check(FALSE, "ReadFile(worker pipe)"); }
+                throw std::runtime_error("Truncated or closed worker pipe");
+            }
+            position += count;
+            continue;
+        }
+        const auto process_state = WaitForSingleObject(process, 0);
+        if (process_state == WAIT_FAILED) { win_check(FALSE, "WaitForSingleObject(worker)"); }
+        if (process_state == WAIT_OBJECT_0) {
+            if (position == 0 && clean_eof) { return false; }
+            throw std::runtime_error("Truncated or closed worker pipe");
+        }
+        if (std::chrono::steady_clock::now() >= deadline) {
+            throw std::runtime_error("Worker control transaction timed out");
+        }
+        Sleep(1);
+    }
+    return true;
+}
 } // namespace
 
 std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable) {
@@ -156,6 +193,17 @@ std::optional<Frame> read_frame(HANDLE input, std::uint32_t limit) {
     const auto parsed = wire::decode_header(header, limit);
     Frame frame{parsed.command, wire::Bytes(parsed.body_size)};
     read_exact(input, frame.body, false);
+    return frame;
+}
+
+std::optional<Frame> read_frame_until(HANDLE input, HANDLE process,
+                                      std::chrono::steady_clock::time_point deadline,
+                                      std::uint32_t limit) {
+    wire::Bytes header(wire::header_size);
+    if (!read_exact_until(input, process, header, true, deadline)) { return std::nullopt; }
+    const auto parsed = wire::decode_header(header, limit);
+    Frame frame{parsed.command, wire::Bytes(parsed.body_size)};
+    read_exact_until(input, process, frame.body, false, deadline);
     return frame;
 }
 } // namespace hybrid::detail

@@ -7,7 +7,7 @@ I/O; Microsoft's existing hypervisor supplies privileged virtualization.
 Real freestanding x86 guests run through WHP. Each VM has an owned worker
 process because the target WHP setup rejected a second live partition mapping
 in one process. The local supervisor uses bounded private pipes and owns worker
-jobs. The full Release suite currently passes 12/12 entries, including real
+jobs. The full Release suite currently passes 13/13 entries, including real
 1/2/4/8-VM isolation, malformed protocol and supervisor-death cases. A
 30-sample CPU/native, cold-start and console benchmark is recorded. The owner
 reviewed its workload-specific performance criteria; every limit passes on the
@@ -34,11 +34,11 @@ then `quit`. The guest computes 42, emits `*` and halts. See the
 
 ## Project references
 
-- [Plain-text overview](README.txt).
 - [Problem statement](PROBLEM_STATEMENT.md) and [skill usage](SKILL_USAGE.md).
 - [Approved architecture](docs/architecture-design.md), [process amendment](docs/architecture-process-amendment.md), [decision records](docs/adr/0001-whp.md)
   and [glossary](docs/glossary.md).
 - [Build/setup instructions](docs/build-and-test.md) and [guest execution](docs/guest-execution.md).
+- [Operator recovery runbook](docs/recovery-runbook.md).
 - [Functional evidence](docs/results/functional-results.md),
   [benchmark report](docs/results/benchmark-report.md),
   [requirements ledger](docs/project-status.md) and [implementation progress](docs/implementation-progress.md).

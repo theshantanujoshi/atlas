@@ -34,8 +34,11 @@ struct Capabilities {
 Capabilities probe_capabilities();
 
 enum class Outcome { halted, canceled, failed };
+enum class FailureStage { none, initialize, configure, start, run, stop, worker, protocol, shutdown, cleanup };
+const char* failure_stage_name(FailureStage stage);
 struct RunResult {
     Outcome outcome = Outcome::failed;
+    FailureStage failure_stage = FailureStage::none;
     std::uint32_t exit_reason = 0;
     std::uint64_t rax = 0;
     std::uint64_t rip = 0;

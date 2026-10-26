@@ -9,6 +9,12 @@ with `D:/python.exe tools/summarize-benchmark.py docs/results/benchmark-samples.
 [Failed preliminary overlap methods](benchmark-method-failures.md) are retained
 separately and are not included in the completed sample set.
 
+This report describes the recorded 2026-10-24 binary and dataset. A later
+reliability change dispatches worker starts and overlap inspections concurrently
+to remove serial-observer sensitivity; it does not retroactively change these
+rows. Future candidate results must identify that harness revision and remain a
+separate dataset.
+
 ## Workloads and clocks
 
 - CPU: the same 100,000,000-step 32-bit recurrence
@@ -89,7 +95,10 @@ Windows 11 build 26300, AMD Ryzen 5 5600H (6 cores/12 logical), MSVC
 WHP capability and actual guest execution succeeded. The WMI SLAT flag
 reported false despite that execution; physical versus nested environment
 could not be established, so neither is assumed. The [metadata file](benchmark-metadata.json)
-contains executable SHA-256 hashes and the exact command.
+contains executable SHA-256 hashes and the exact command. It did not record a
+source commit, so those hashes identify the measured binaries but do not prove a
+rebuild from a particular revision. The CI artifact manifest closes that gap for
+future candidates; this historical dataset remains prototype evidence only.
 
 The guest is a 16-bit real-mode shell using 32-bit integer instructions. The
 native function is optimized C++, so instruction counts and memory-access

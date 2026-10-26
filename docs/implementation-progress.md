@@ -207,7 +207,8 @@ retained separately. Fresh-process startup samples now include process
 shutdown, job/pipe handle release and full group lifecycle wall time; a
 failed shutdown invalidates a sample. The reviewer rechecked these fixes and
 found two remaining details (deadline test exact-match assertion and shutdown
-result validation), both corrected before the latest full Release 12/12 run.
+result validation), both corrected before the recorded 2026-10-24 full Release
+12/12 run.
 
 The final 30-sample run completed after the last benchmark code change. Its
 930 raw rows validate; re-running the summarizer produced an identical summary,

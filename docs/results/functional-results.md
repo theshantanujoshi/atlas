@@ -26,7 +26,10 @@ Toolchain: Visual Studio Build Tools 2022 17.14.42, MSVC 19.44.35229, CMake
 | supervisor_death | Kill only test-owned supervisor, verify its two live workers exit through jobs | Pass |
 | benchmark_schema | Real guest/native checksum parity, CSV fields, 1/2/4/8 overlapped CPU, fresh-process startup and supported console | Pass |
 
-The latest complete Release run passed **12/12** entries. The
+The recorded 2026-10-24 complete Release run passed **12/12** entries. The
+[current build guide](../build-and-test.md) records the later 13-entry suite;
+this dated report and its raw log are intentionally not rewritten as evidence
+for source changes made after that run. The
 [raw CTest output](functional-test-output.txt) records actual execution. The
 [benchmark report](benchmark-report.md) separately records 30 samples per
 configuration, native comparisons and measurement limits. The owner approved

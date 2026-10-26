@@ -33,6 +33,22 @@ ApiError::ApiError(std::string operation_value, HRESULT result_value)
     : std::runtime_error(api_message(operation_value, result_value)),
       operation(std::move(operation_value)), result(result_value) {}
 
+const char* failure_stage_name(FailureStage stage) {
+    switch (stage) {
+    case FailureStage::none: return "none";
+    case FailureStage::initialize: return "initialize";
+    case FailureStage::configure: return "configure";
+    case FailureStage::start: return "start";
+    case FailureStage::run: return "run";
+    case FailureStage::stop: return "stop";
+    case FailureStage::worker: return "worker";
+    case FailureStage::protocol: return "protocol";
+    case FailureStage::shutdown: return "shutdown";
+    case FailureStage::cleanup: return "cleanup";
+    }
+    return "unknown";
+}
+
 Capabilities probe_capabilities() {
     WHV_CAPABILITY capability{};
     UINT32 written = 0;

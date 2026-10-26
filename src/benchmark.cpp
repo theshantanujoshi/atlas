@@ -6,11 +6,14 @@
 #include <charconv>
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <iomanip>
 #include <iostream>
+#include <latch>
 #include <memory>
 #include <stdexcept>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -56,6 +59,62 @@ struct Unit {
     hybrid::WorkerMetrics ready_resources;
 };
 
+void start_group(std::vector<Unit>& units) {
+    std::latch ready(static_cast<std::ptrdiff_t>(units.size()));
+    std::latch release(1);
+    std::vector<std::exception_ptr> failures(units.size());
+    std::vector<std::jthread> starters;
+    starters.reserve(units.size());
+    try {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            starters.emplace_back([&, index] {
+                ready.count_down();
+                release.wait();
+                try { units[index].worker->start(); }
+                catch (...) { failures[index] = std::current_exception(); }
+            });
+        }
+    } catch (...) {
+        release.count_down();
+        throw;
+    }
+    ready.wait();
+    release.count_down();
+    for (auto& starter : starters) { starter.join(); }
+    for (const auto& failure : failures) {
+        if (failure) { std::rethrow_exception(failure); }
+    }
+}
+
+std::vector<hybrid::VmSnapshot> inspect_group(std::vector<Unit>& units) {
+    std::latch ready(static_cast<std::ptrdiff_t>(units.size()));
+    std::latch release(1);
+    std::vector<hybrid::VmSnapshot> snapshots(units.size());
+    std::vector<std::exception_ptr> failures(units.size());
+    std::vector<std::jthread> inspectors;
+    inspectors.reserve(units.size());
+    try {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            inspectors.emplace_back([&, index] {
+                ready.count_down();
+                release.wait();
+                try { snapshots[index] = units[index].worker->inspect(); }
+                catch (...) { failures[index] = std::current_exception(); }
+            });
+        }
+    } catch (...) {
+        release.count_down();
+        throw;
+    }
+    ready.wait();
+    release.count_down();
+    for (auto& inspector : inspectors) { inspector.join(); }
+    for (const auto& failure : failures) {
+        if (failure) { std::rethrow_exception(failure); }
+    }
+    return snapshots;
+}
+
 void sample_group(std::string_view workload, unsigned count, unsigned warmups, unsigned samples) {
     std::vector<Unit> units;
     units.reserve(count);
@@ -91,14 +150,17 @@ void sample_group(std::string_view workload, unsigned count, unsigned warmups, u
             }
         }
         const auto batch_start = Clock::now();
-        for (auto& unit : units) { unit.worker->start(); }
+        start_group(units);
         if (workload == "cpu") {
+            const auto overlap_snapshots = inspect_group(units);
             for (unsigned index = 0; index < count; ++index) {
-                const auto state = units[index].worker->inspect().state;
-                if (state != hybrid::VmState::running) {
+                const auto& overlap = overlap_snapshots[index];
+                if (overlap.state != hybrid::VmState::running) {
                     throw std::runtime_error("CPU guests did not overlap at count " + std::to_string(count) +
                                              ", worker " + std::to_string(index) +
-                                             ", state " + hybrid::state_name(state));
+                                             ", state " + hybrid::state_name(overlap.state) +
+                                             ", starts_ms " + std::to_string(milliseconds(Clock::now() - batch_start)) +
+                                             ", guest_execution_ms " + std::to_string(overlap.result.execution_ms));
                 }
             }
         }

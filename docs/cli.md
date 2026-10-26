@@ -65,6 +65,8 @@ deadline expiry is a failed guest outcome with a diagnostic.
 
 Stdout contains one JSON object per event. Snapshots expose name, state, payload,
 RAM bytes, deadline, exit reason, RAX, byte output encoded as hex, diagnostic,
+failure stage (`none`, `initialize`, `configure`, `start`, `run`, `stop`,
+`worker`, `protocol`, `shutdown`, or `cleanup`),
 process ID, final guest data word, memory-fault GPA/access, setup time,
 first-output time, useful-workload marker interval, host-observed execution,
 teardown, process startup and last control-transaction time in milliseconds.
@@ -89,7 +91,7 @@ an executing loop and file paths with spaces. They run under a CTest timeout.
 
 Payload names include `smoke`, `memory`, `loop`, `benchmark`, `console-burst`
 and the negative I/O/memory cases documented in [guest execution](guest-execution.md).
-`benchmark` runs a fixed 100,000-step integer workload and emits two marker
+`benchmark` runs a fixed 100,000,000-step integer workload and emits two marker
 bytes; `console-burst` emits 4,096 bytes. The dedicated
 [benchmark tool](results/benchmark-report.md) collects reproducible samples.
 `--worker` is an internal pipe protocol entry point and is not a user CLI mode.

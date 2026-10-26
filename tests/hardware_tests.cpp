@@ -58,6 +58,25 @@ void* WINAPI fail_allocate(void*, SIZE_T, DWORD, DWORD) {
     return nullptr;
 }
 HRESULT WINAPI fail_delete_processor(WHV_PARTITION_HANDLE, UINT32) { return E_FAIL; }
+bool fail_unmap_once_pending = false;
+bool fail_delete_partition_once_pending = false;
+bool fail_release_once_pending = false;
+HRESULT WINAPI fail_unmap_once(WHV_PARTITION_HANDLE partition, WHV_GUEST_PHYSICAL_ADDRESS gpa, UINT64 size) {
+    if (fail_unmap_once_pending) { fail_unmap_once_pending = false; return E_FAIL; }
+    return WHvUnmapGpaRange(partition, gpa, size);
+}
+HRESULT WINAPI fail_delete_partition_once(WHV_PARTITION_HANDLE partition) {
+    if (fail_delete_partition_once_pending) { fail_delete_partition_once_pending = false; return E_FAIL; }
+    return WHvDeletePartition(partition);
+}
+BOOL WINAPI fail_release_once(void* address, SIZE_T size, DWORD type) {
+    if (fail_release_once_pending) {
+        fail_release_once_pending = false;
+        SetLastError(ERROR_ACCESS_DENIED);
+        return FALSE;
+    }
+    return VirtualFree(address, size, type);
+}
 
 hybrid::WhpApi counted_api() {
     deleted_partitions = deleted_processors = unmapped_ranges = map_calls = 0;
@@ -136,6 +155,37 @@ void setup_tests() {
             "Cleanup failure was silently hidden");
     require(cleanup_failure.committed_bytes() == 0 && cleanup_failure.close().empty(),
             "Partition deletion did not safely finish cleanup after a vCPU deletion error");
+
+    api = counted_api();
+    fail_unmap_once_pending = true;
+    api.unmap_range = fail_unmap_once;
+    hybrid::Backend unmap_failure(hybrid::VmConfig{"unmap-cleanup"}, api);
+    const auto unmap_errors = unmap_failure.close();
+    require(unmap_errors.size() == 1 && unmap_errors.front().find("WHvUnmapGpaRange") != std::string::npos &&
+            unmap_failure.committed_bytes() == 0 && unmap_failure.close().empty(),
+            "An unmap failure was hidden or prevented safe partition cleanup");
+
+    api = counted_api();
+    fail_delete_partition_once_pending = true;
+    api.delete_partition = fail_delete_partition_once;
+    hybrid::Backend partition_failure(hybrid::VmConfig{"partition-cleanup"}, api);
+    const auto partition_errors = partition_failure.close();
+    require(partition_errors.size() == 1 && partition_errors.front().find("WHvDeletePartition") != std::string::npos &&
+            partition_failure.committed_bytes() == 1048576,
+            "Partition deletion failure did not retain backing RAM for retry");
+    require(partition_failure.close().empty() && partition_failure.committed_bytes() == 0,
+            "Partition deletion retry did not release retained backing RAM");
+
+    api = counted_api();
+    fail_release_once_pending = true;
+    api.release = fail_release_once;
+    hybrid::Backend release_failure(hybrid::VmConfig{"release-cleanup"}, api);
+    const auto release_errors = release_failure.close();
+    require(release_errors.size() == 1 && release_errors.front().find("VirtualFree") != std::string::npos &&
+            release_failure.committed_bytes() == 1048576,
+            "Backing release failure was hidden or lost retry ownership");
+    require(release_failure.close().empty() && release_failure.committed_bytes() == 0,
+            "Backing release retry did not complete cleanup");
     std::cout << "PASS real setup/cleanup x10, every acquisition failure, and visible cleanup errors\n";
 }
 

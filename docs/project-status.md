@@ -6,11 +6,12 @@ and [skill usage guide](../SKILL_USAGE.md).
 ## Current state
 
 The workspace began with only the two source documents. It is now a Git
-repository on `feature/whp-vmm` with an approved design, implementation plan,
+repository with an approved design, implementation plan,
 working C++ WHP backend, lifecycle, process-per-VM supervisor and CLI. Actual
 arithmetic, memory, I/O and benchmark guests execute. The approved
 [process amendment](architecture-process-amendment.md) resolved the tested WHP
-same-process mapping constraint. The latest full Release CTest passes 12/12;
+same-process mapping constraint. The current full Release CTest passes 13/13 on
+the recorded WHP host; the retained 2026-10-24 raw log is the earlier 12/12 run.
 30-sample benchmarks and a native baseline are recorded. The owner approved the
 workload-specific performance criteria after baseline review; the measured
 results pass every criterion. The [final acceptance audit](results/acceptance-audit.md)
