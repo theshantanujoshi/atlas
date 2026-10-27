@@ -17,6 +17,12 @@ not a changed executable. This is not frozen-candidate evidence for Day 6/7.
 | `pwsh -NoProfile -File tools/recovery-smoke.ps1 -Executable build/Release/hybrid_vmm.exe` | Passed; supported smoke guest returned RAX 42 and output byte `2a`, elapsed 210 ms. |
 | `ctest --test-dir build -C Release --output-on-failure` | Initial run passed 15/15; after adding `recovery_timeout`, passed 16/16 with zero failed or skipped ([latest raw output](day-3-t5-16-ctest.log)). |
 
+After commit `22867f4` was pushed, [GitHub Actions run 40464152973](https://github.com/theshantanujoshi/atlas/actions/runs/40464152973)
+completed successfully. Its self-hosted real WHP job ran `recovery_timeout`
+and the full Release suite: **16/16 passed, 0 failed**. The hosted build/policy
+job also succeeded. The labeled WHP runner was offline when the job queued;
+the already registered runner was restarted, came online, and executed the job.
+
 The drill killed only test-owned processes. It checked that both workers exited
 after supervisor death, started a fresh supervisor, completed a supported smoke
 guest, and checked no new worker remained. The second scenario killed one
