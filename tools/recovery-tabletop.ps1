@@ -26,10 +26,12 @@ Write-Host 'Atlas Day 3 tabletop: answer from the runbook; do not execute host c
 Write-Host "Runbook: $runbook"
 $operator = Read-Host 'Operator name'
 if ([string]::IsNullOrWhiteSpace($operator)) { throw 'Operator name is required' }
+$observer = Read-Host 'Observer/reviewer name (or unassigned for later review)'
+if ([string]::IsNullOrWhiteSpace($observer)) { $observer = 'unassigned' }
 $record = [ordered]@{
     status = 'incomplete'
     operator = $operator
-    observer = 'tabletop recorder; answers require owner review'
+    observer = $observer
     host = $env:COMPUTERNAME
     executable = $executablePath
     executable_sha256 = (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash.ToLowerInvariant()

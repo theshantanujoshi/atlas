@@ -12,16 +12,21 @@ For a timed self-guided session from the repository root, run:
 pwsh -NoProfile -File tools/recovery-tabletop.ps1 -Executable .\build\Release\hybrid_vmm.exe -OutputPath .\docs\results\day-3-t5-operator-tabletop.json
 ```
 
-The script reveals one card at a time, records three free-text answers and UTC
-timing, and saves partial progress if interrupted. It never runs Atlas, reboots,
-or replaces files. It refuses to overwrite an existing record. Its JSON output
-is `awaiting_review`, not a pass; the owner or independent observer must score
-the answers against the runbook and the actual recovery drill evidence.
+The script reveals one card at a time, records the operator and observer names,
+three free-text answers, and UTC time from card reveal to completed answer. It
+saves partial progress if interrupted. It never runs Atlas, reboots, or replaces
+files. It refuses to overwrite an existing record. Its JSON output is
+`awaiting_review`, not a pass; the owner or independent observer must score the
+answers using the [observer guide](recovery-tabletop-observer.md), the runbook,
+and the actual recovery drill evidence. Keep the observer guide out of the
+operator's view until all cards are answered.
 
-Record operator name, observer name, host, executable SHA-256, UTC detection
-time, first diagnosis, commands/actions selected, smoke verification time,
-elapsed duration, mistakes, and any runbook ambiguity for every card. Do not
-mark a simulated step as executed. Use synthetic names and no sensitive data.
+Record operator name, observer name, host, executable SHA-256, UTC card reveal
+and answer times, first diagnosis, commands/actions selected, mistakes, and any
+runbook ambiguity for every card. The timed tabletop measures how quickly the
+operator finds a recovery route. Actual detection-to-smoke time comes from the
+separate forced-death/restart drills; do not mark a simulated step as executed.
+Use synthetic names and no sensitive data.
 The [contract](release-contract.md) allows 10 minutes for worker failure,
 control timeout, supervisor death, and host restart, and 15 minutes for
 rollback. A successful verbal route does not replace a real reboot or artifact
@@ -52,7 +57,7 @@ replacement rehearsal.
 
 ## Observer record
 
-| Card | Detection UTC | Diagnosis/action and exact commands | Smoke verified UTC | Elapsed | Result/ambiguity |
+| Card | Revealed UTC | Diagnosis/action and exact commands | Answered UTC | Elapsed | Observer result/ambiguity |
 |---|---|---|---|---|---|
 | 1 | Pending | Pending | Pending | Pending | Not run |
 | 2 | Pending | Pending | Pending | Pending | Not run |

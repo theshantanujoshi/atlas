@@ -63,7 +63,9 @@ either stream itself.
 
 - Do not run or mark hardware tests passed.
 - Confirm Windows x64 and WHP prerequisites from `docs/build-and-test.md`.
-- Move the workload to an approved WHP-capable host or escalate the host issue.
+- The approved version 0.1 matrix has only reference host A. If A fails, there
+  is currently no approved alternate; stop use and escalate. Move work only if
+  the release owner has since approved another exact host matrix row.
 - Re-run the probe and full hardware suite; never convert unsupported to success.
 - If the probe passes but `configure` failed, inspect the recorded WHP operation
   and HRESULT, then run `ctest --test-dir build -C Release -R '^whp_setup$' --output-on-failure`.
@@ -93,6 +95,8 @@ either stream itself.
   verify the PID against the failed snapshot and process command line before
   terminating only that confirmed orphan. Inspect with
   `Get-CimInstance Win32_Process -Filter "name='hybrid_vmm.exe'" | Select-Object ProcessId,ParentProcessId,CommandLine`.
+  If process inspection is denied, do not infer that no orphan exists; escalate
+  to the incident owner for an authorized check.
   Do not report recovery until the orphan is removed,
   `ctest --test-dir build -C Release -R '^worker_faults$' --output-on-failure` passes,
   and the recovery smoke check passes within 10 minutes of detection.
