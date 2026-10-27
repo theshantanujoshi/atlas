@@ -1,6 +1,7 @@
 # T5 six-card operator tabletop worksheet
 
-**Exercise status: Not run.** This is a hypothetical, nondestructive exercise.
+**Human response status: Awaiting human review. Timed qualification: Not run.**
+This is a hypothetical, nondestructive exercise.
 The operator may consult the [recovery runbook](recovery-runbook.md) and must
 answer in words. Do not terminate processes, reboot, change host configuration,
 deploy, or replace an executable. The [observer guide](recovery-tabletop-observer.md)
@@ -165,3 +166,31 @@ separate owner authorization and evidence. A real rollback is presently
 | Practical drills authorized/performed separately | |
 | Operator unfamiliarity and ability to follow procedure | |
 | Human project owner acceptance decision, name, UTC timestamp | Awaiting human review |
+
+## Human six-card response received 2026-10-27
+
+Shantanu Joshi supplied answers to all six cards in the task conversation
+after the questions were presented together. The responses were prepared from
+the reported implementation and documented limitations. This table is a
+faithful **summary**, not a raw transcript; the original user message in the
+task conversation is the raw record. It has not been exported to an immutable
+file or assigned a SHA-256. No per-card reveal/answer timestamps or elapsed
+times were captured, and the operator's unfamiliarity with the Atlas codebase
+has not been established. Thus this is human decision evidence, not a timed
+qualification or practical recovery result.
+
+| Card | Operator response recorded | Operator's own assessment | Reviewer result |
+|---|---|---|---|
+| 1 — WHP | Classified `WHvSetupPartition` as host/backend initialization failure; closes admission, preserves probe/alpha and host configuration, avoids blind retries, and requires partition setup plus full 42/`*` smoke and cleanup before reuse. | Passed, self-assessed | Awaiting human review |
+| 2 — guest | Keeps alpha failed after deadline; preserves snapshot/time/diagnostics, investigates slow/stuck/broader cause, uses supported cleanup, checks peers, and requires an independent 42/`*` smoke with teardown. | Passed, self-assessed | Awaiting human review |
+| 3 — worker | Initially isolates beta, preserves PID/timeout/snapshots/peer evidence, uses supported cleanup, avoids supervisor/unrelated-worker termination, and requires peer completion, smoke and authoritative no-orphan proof. Calls process-only inventory inconclusive without ownership evidence. | Awaiting human review; operator conditioned result on ownership proof | Awaiting human review |
+| 4 — supervisor | Treats both loop fixtures as unproven, preserves crash/IDs/PIDs, reconciles surviving workers/job ownership, outstanding transactions and other supervisor instances before restart, then requires WHP, fresh smoke and teardown. Notes missing durable registry/job query. | Awaiting human review; operator conditioned result on ownership evidence | Awaiting human review |
+| 5 — reboot | States no reboot occurred; preserves artifact/build/VM/PID/log records, gives the required ordered post-boot host/WHP/artifact/supervisor/smoke checks, and measures from service interruption to verified smoke and cleanup within 10 minutes. | Passed, hypothetical self-assessment | Awaiting human review |
+| 6 — rollback | Refuses replacement without approved prior path/hash; lists the nine required artifact, compatibility, health, owner and procedure inputs; measures 15 minutes from active health-failure detection to verified supported service, not file replacement. States no replacement occurred. | Passed, self-assessed; practical rollback Blocked | Awaiting human review |
+
+The operator recommended leaving T5 unchecked and identified worker ownership
+and supervisor reconciliation as operational evidence gaps. The operator's
+self-assessment is **not** reviewer sign-off. The timed tabletop, independent
+review, codebase-unfamiliarity check, and project-owner acceptance remain
+`Awaiting human review` or `Not run` as specified above. No incident action
+was executed from these answers.

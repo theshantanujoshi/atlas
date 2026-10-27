@@ -17,6 +17,18 @@
 
 ## Decision and later gates
 
+**T5 evidence note (2026-10-27; owner disposition awaiting review):** R7 also
+includes a worker-ownership observability gap exposed by the human six-card
+response: CLI snapshots show worker PIDs, but Atlas exposes no operator
+job-membership query, durable VM registry, or post-death pipe/transaction
+inventory. A process list alone may be inconclusive for orphan-free recovery
+or reconciliation after supervisor death. Keep admission closed and escalate
+when authoritative ownership/cleanup evidence is unavailable. Closing this
+aspect of R7 requires an approved evidence method or an explicitly accepted
+limitation, plus a reviewed operator drill; this note does not change the
+Day 1 approved thresholds or claim the risk is closed. See the
+[T5 response record](recovery-tabletop-worksheet.md#human-six-card-response-received-2026-10-27).
+
 1. Day 1 approves row A as the sole current supported host. Host B is an unselected second Windows x64 machine, not a person. Shantanu Joshi will provide its specifications on Day 5; it must be approved by contract revision before T8. If that cannot be done, the Day 7 decision is no-go.
 2. Record any revised threshold before the candidate's measurements and bump the version; do not backdate approval.
 3. Shantanu Joshi holds deployment, incident, rollback, security-review, and evidence-review roles by instruction in this task conversation. At Day 7, record who collected each evidence item and how the evidence review was conducted independently of its production.
