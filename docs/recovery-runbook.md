@@ -1,169 +1,278 @@
-# Atlas operator recovery runbook
+# Atlas restricted-release recovery runbook
 
-Status: DRAFT. The local supervisor death/restart drill passed on reference
-host A. An unfamiliar-operator tabletop, actual host reboot, and artifact
-rollback remain UNTESTED. This runbook does not authorize a rollout.
+**Status: awaiting human review.** This procedure covers the approved local
+Windows x64/WHP host and built-in workloads only. It does not qualify Atlas as
+a production hypervisor or general-purpose OS launcher. The
+[release contract](release-contract.md) approves reference host A only and
+names Shantanu Joshi as incident, deployment, rollback, and release owner.
+No second host, release installation path, previous approved artifact, or
+automated service manager is established here.
 
-Shantanu Joshi is the deployment, incident/recovery, and rollback owner under
-the [release contract](release-contract.md). Only that owner may restart the
-host, terminate a confirmed orphan, or replace an installation. Commands below
-assume PowerShell 7 in the repository root; the release package path is pending
-T6. The approved recovery limit is 10 minutes from detection to successful
-`smoke` for worker failure, control timeout, supervisor death, and host restart;
-rollback has a 15-minute limit.
+This runbook describes decisions and evidence. It does not authorize process
+termination, host reboot, executable replacement, deployment, or host
+configuration changes. Those require a separately authorized practical drill
+or owner operation. Stop and escalate rather than improvise a destructive step.
 
-## Safety boundary
+## What Atlas actually exposes
 
-Operate Atlas only as the trusted local account and only with built-in payloads.
-Do not enable Windows features, alter firmware/boot settings, attach arbitrary
-guest images, or treat worker processes as an OS security sandbox. Preserve the
-JSON-lines output and the exact executable SHA-256 when collecting evidence.
+The supervisor is a local `hybrid_vmm.exe` CLI, interactive or `--script PATH`.
+It owns one child worker and one kill-on-close Windows job per VM; the worker
+owns one WHP partition/vCPU. VM configurations and results are not persisted
+across supervisor processes. `--worker` is internal, not an operator command.
+Supported CLI verbs are `create`, `configure`, `start`, `wait`, `stop`,
+`inspect`, `list`, `delete`, and `quit` ([CLI contract](cli.md)).
 
-## Initial checks
+Capture **both** stdout JSON snapshots and stderr JSON diagnostics from the
+same supervisor invocation, plus its exit code and UTC timestamps. Atlas does
+not save or ship these streams. Snapshot fields include `name`, `state`,
+`worker_pid`, `deadline_ms`, `failure_stage`, `diagnostic`, `rax`, and
+`output_hex`. Stderr has `event`, `vm`, `stage`, `outcome`, and `message`
+([schema](diagnostic-schema.md)). A `health/initialize/ready` record means
+that process accepted commands then; it is not a live health endpoint. There
+is no exposed transaction sequence/correlation ID, job ID or membership
+query, pipe-state query, durable VM registry, or automatic restart. Use the
+command type, VM name, and timestamps for best-effort correlation; label an
+unresolved association **inconclusive**, never verified.
 
-1. Stop submitting commands and retain stdout snapshots, stderr host diagnostic
-   JSON lines, and the CLI exit code. Record detection time in UTC. Stdout may
-   contain guest output and must be handled as approved nonsensitive data.
-2. Record host identity, Windows build, Atlas commit/artifact hash, and time.
-   From the repository root, use `git rev-parse HEAD` and
-   `Get-FileHash -LiteralPath .\build\Release\hybrid_vmm.exe -Algorithm SHA256`.
-   A missing or mismatched artifact hash is an escalation condition.
-3. Run `pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition`. Exit 0 with
-   `success: true` establishes only that partition/vCPU setup and cleanup work.
-4. If supported, run the clean Release suite with
-   `ctest --test-dir build -C Release --output-on-failure`. A skip or unsupported
-   host is not a pass.
+Preserve the exact active executable path and SHA-256, Git commit and approved
+manifest when available. `Get-FileHash -LiteralPath <approved-executable-path>
+-Algorithm SHA256` is a read-only identity check; a hash without comparison
+to an approved manifest does not make an executable approved. Capture OS
+version/build, host identity, CPU, firmware virtualization setting, WHP
+Windows-feature state, relevant Windows event/crash diagnostics, process
+inventory, and incident log. No Atlas command reports firmware setting or
+Windows-feature state; obtain those from the owner-approved host inventory/
+Windows administration checks and record the method. Do not change settings
+as part of diagnosis.
 
-Snapshot fields identify the VM and outcome. Use `failure_stage` to route the
-incident: `configure`/`start` indicate setup or lifecycle failure; `run` covers
-guest execution/deadline failure; `stop` covers cancellation; `worker` covers
-abnormal child exit or the supervisor execution bound; `protocol` covers pipe or
-frame failure; `shutdown` covers worker exit; and `cleanup` covers WHP or memory
-teardown. Retain the bounded `diagnostic`; do not substitute guest console output
-for host diagnostics.
+For process inventory, `Get-CimInstance Win32_Process -Filter
+"name='hybrid_vmm.exe'" | Select-Object ProcessId,ParentProcessId,CommandLine`
+can show candidate PIDs and parentage. Verify process start time, executable
+path/hash, command line, and the incident's recorded PID before attribution.
+Parent PID alone does **not** prove job membership or rule out PID reuse.
+Atlas exposes no operator job-membership query. If the inventory is
+inaccessible or ownership is ambiguous, record that no-orphan verification
+is **inconclusive** and escalate. Never terminate by image name or guess a PID.
 
-The [diagnostic schema](diagnostic-schema.md) defines stderr fields. Its
-`health` record says whether the supervisor accepted commands or exited after
-a failure. `vm_failure` gives the VM, stage, outcome, and bounded host reason.
-An empty VM means identity was not known before initialization. Correlate
-stderr and stdout from the same process invocation; Atlas does not retain
-either stream itself.
+## Common return-to-service gate
 
-| Observation | Procedure below |
-|---|---|
-| Probe fails or `configure` names a WHP operation | WHP unsupported/preflight |
-| `run` failure stage | Failed guest |
-| `worker`/`protocol` failure stage or timeout | Unresponsive/crashed worker |
-| Supervisor vanished | Supervisor termination |
-| `cleanup`/`shutdown` failure stage | Cleanup/shutdown failure |
+Before admitting new VMs on a host held by an incident, establish the approved
+host/artifact identity, reconcile affected workers/VMs, and prove no unexplained
+Atlas worker remains. Where WHP availability is in question, run the documented
+`pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition` on the authorized
+host: exit 0, `success:true`, `partition_probe:passed`, successful
+`WHvSetupPartition`/vCPU creation and cleanup are required. The probe creates
+and deletes an **empty** partition; it does not execute a guest.
 
-## Recovery procedures
+An approved smoke check is
+`pwsh -NoProfile -File tools/recovery-smoke.ps1 -Executable <approved-executable-path>`.
+It creates/configures/starts/waits/deletes the built-in `smoke` guest and
+requires exit 0, a `wait` snapshot with `state:stopped`, `rax:42`, and
+`output_hex:2a` (the byte `*`), then reports `outcome:passed` and the
+executable hash. Preserve its output and stderr. The script verifies the wait
+result but does not independently prove OS-wide absence of orphans, every
+intermediate transition, or stable resource use; inspect the retained CLI
+events and inventory as additional evidence. Do not call a failed original VM
+successful merely because a separate smoke guest passed. If a focused or full
+Release CTest is required by the release gate, run it on real WHP and record
+pass/fail/skip separately; a skip is not success.
 
-### WHP unsupported or preflight failure
+The [release contract](release-contract.md) requires zero unresolved
+critical/high release-scope findings. Any failed cleanup, orphan, cross-VM
+effect, unknown artifact, unqualified host, or missing evidence blocks
+admission and goes to the named incident/release owner. There is no documented
+paging channel or duty rotation.
 
-- Do not run or mark hardware tests passed.
-- Confirm Windows x64 and WHP prerequisites from `docs/build-and-test.md`.
-- The approved version 0.1 matrix has only reference host A. If A fails, there
-  is currently no approved alternate; stop use and escalate. Move work only if
-  the release owner has since approved another exact host matrix row.
-- Re-run the probe and full hardware suite; never convert unsupported to success.
-- If the probe passes but `configure` failed, inspect the recorded WHP operation
-  and HRESULT, then run `ctest --test-dir build -C Release -R '^whp_setup$' --output-on-failure`.
-  Probe success does not erase the prior failure.
+## Incident decision matrix
 
-### Failed guest
+| Card | Classification | Immediate service decision | Preserve first | Recovery proof before admission |
+|---|---|---|---|---|
+| 1. Unsupported WHP | Host qualification / backend setup | Hold new VMs on affected host | Probe JSON/exit, alpha configure/HRESULT, host configuration | Successful capability/partition probe, real setup, approved smoke/teardown, no critical/high finding; owner clears host |
+| 2. Failed guest | VM guest execution deadline | Alpha stays failed; assess host and peers | Alpha ID, deadline, failure snapshot, stdout/stderr/time | Alpha cleanup, unaffected peers, separate smoke lifecycle and resources; owner clears any host hold |
+| 3. Unresponsive worker | Beta worker control plane, initially VM-specific | Fail beta operation; keep healthy VM separate; hold broader admission until ownership resolved | Beta PID, transaction/time, snapshots, process/job/peer evidence | Beta failed/removed, no orphan, supervisor and peer complete, smoke and resources |
+| 4. Supervisor death | Supervisor-level | Hold all new VMs; no second supervisor until reconciliation | Crash/logs, two fixture IDs/PIDs, process/pipe/transaction state | Old fixtures reconciled, no orphan, verified new supervisor/WHP, smoke/teardown |
+| 5. Host restart | Planned host recovery/qualification | Hold admission from service interruption until all gates pass | Artifact/commit/manifest, VM/PID inventory, logs/incidents | Ordered post-reboot host, WHP, supervisor, smoke and resource checks within 10 min |
+| 6. Rollback | Artifact/health failure | Hold admission; **do not replace active executable** without approved target | Failed artifact identity and diagnostics, approved manifest if available | Only approved prior artifact, exact hash, compatible host, restored health/WHP/smoke/teardown within 15 min |
 
-- Save the failed snapshot, especially name, payload, `failure_stage`, outcome,
-  exit reason, memory GPA/access, and diagnostic.
-- Issue `delete NAME`. Failed VMs are not restarted in place.
-- Recreate only after correcting input or confirming the failure is understood.
-- If the same built-in workload repeats, stop service use and run the focused
-  lifecycle/I/O tests before returning the host to use.
-- Confirm recovery with
-  `pwsh -NoProfile -File tools/recovery-smoke.ps1 -Executable .\build\Release\hybrid_vmm.exe`.
-  It must emit `outcome: passed`; a failed delete or remaining worker routes to
-  cleanup recovery below.
+### Card 1 — WHP partition setup failure
 
-### Unresponsive or crashed worker
+**Recognize.** Probe exit 1 and `success:false`, with alpha's configure
+record naming `WHvSetupPartition`, mean partition setup failed. This is
+backend initialization during configuration, not a guest execution result.
+Inspect the probe's `checks`/`error` and alpha's operation/HRESULT; neither
+alone identifies whether Windows feature state, firmware, host policy, or
+another cause is responsible.
 
-- Allow the five-second control bound to expire. Atlas terminates only that
-  worker's owned job and records a failed snapshot.
-- Verify other VMs remain inspectable/stoppable; do not kill unrelated workers.
-- Issue `delete NAME`, retain logs, and recreate the VM if policy allows.
-- If the worker remains alive after supervisor cleanup, treat that as an orphan:
-  stop Atlas use, record PID/process details, and escalate. The owner must
-  verify the PID against the failed snapshot and process command line before
-  terminating only that confirmed orphan. Inspect with
-  `Get-CimInstance Win32_Process -Filter "name='hybrid_vmm.exe'" | Select-Object ProcessId,ParentProcessId,CommandLine`.
-  If process inspection is denied, do not infer that no orphan exists; escalate
-  to the incident owner for an authorized check.
-  Do not report recovery until the orphan is removed,
-  `ctest --test-dir build -C Release -R '^worker_faults$' --output-on-failure` passes,
-  and the recovery smoke check passes within 10 minutes of detection.
-  For an unresponsive control transaction, also run
-  `ctest --test-dir build -C Release -R '^recovery_timeout$' -V`; it injects a
-  silent worker and verifies a fresh `smoke` guest after the timeout.
+**Act.** Stop accepting new VMs on this host. Preserve exact probe JSON,
+exit code, alpha configure snapshot and stderr, timestamps, host diagnostics,
+OS/build/CPU, firmware virtualization configuration and WHP feature state.
+Escalate host configuration questions to the named owner/appropriate host
+administrator. Do not report alpha configured, blindly repeat the probe, or
+change firmware/Windows features in this exercise. There is no approved
+alternate host in the current matrix.
 
-### Supervisor termination
+**Restore/verify.** After an owner-approved correction, repeat the partition
+probe and inspect every setup and cleanup result. Require successful real
+`WHvSetupPartition`, approved smoke create/configure/start/wait with 42 and
+`*`, successful exit and delete/teardown, preserved host configuration/
+diagnostic records, and no unresolved critical/high finding. The failed alpha
+record remains failure evidence. Admission resumes only when the owner
+confirms the host is the approved matrix row and all these checks pass; a
+passing capability query alone is insufficient. Failed probe, guest or
+teardown, changed host identity, or unknown cause is an escalation.
 
-- The supervisor-owned kill-on-close jobs should terminate all workers.
-- Verify no process launched from the affected Atlas executable remains. Preserve
-  evidence before terminating an orphan manually.
-- Restart the supervisor; VM state is intentionally not persisted. Recreate only
-  the known intended reservations and run
-  `ctest --test-dir build -C Release -R '^supervisor_death$' --output-on-failure`
-  before restoring use.
-  Check the artifact hash again and run the recovery smoke check. The repeatable
-  test-owned forced-death/restart drill is
-  `ctest --test-dir build -C Release -R '^recovery_drill$' -V`.
-  An orphan, changed hash, or failed smoke requires escalation. Record elapsed
-  time from detection; the limit is 10 minutes.
+### Card 2 — Alpha execution deadline
 
-### Cleanup or shutdown failure
+**Recognize.** `wait alpha` returning `state:failed`,
+`failure_stage:run`, `outcome:failed`, and `Execution deadline exceeded`
+is a guest execution deadline failure. `deadline_ms` is the guest bound;
+it differs from the five-second worker control bound. Partial guest output
+does not change the failed outcome.
 
-- Treat `cleanup` or `shutdown` as service failure even if guest work completed.
-- Stop creating VMs, request normal quit/EOF cleanup, and retain every shutdown
-  snapshot. Confirm no worker remains.
-- Run `ctest --test-dir build -C Release -R '^(whp_setup|worker_faults)$' --output-on-failure`.
-  Repeated cleanup failure requires host
-  restart and investigation before reuse; a restart is not evidence of a fix.
-- Run the recovery smoke check and full Release suite after the cause is
-  understood. Completed guest output is not completed cleanup.
+**Act.** Preserve alpha's name/PID, payload, deadline, UTC start/failure
+times, complete wait/inspect/failure snapshots, stdout/stderr diagnostics and
+exit status. Compare deadline to observed execution and relevant host/peer
+records to assess slow, stuck, or wider failure; the diagnostic does not prove
+which. Use the supported `delete alpha` cleanup path (and `stop alpha` first
+only if it is still running). Record delete/shutdown snapshot and check the
+associated worker has exited and resources returned. Do not restart alpha in
+place, convert it to success, or increase the deadline blindly. A failed VM
+must be deleted and recreated for a new attempt.
 
-### Host restart — UNTESTED
+**Restore/verify.** A **separate** approved smoke guest must create and
+configure, start, emit 42 and `*`, exit successfully, reach `stopped`, and
+delete/teardown. Check other VMs' state/output and that their work can finish.
+Alpha remains failed in the incident record. Escalate repeated deadlines,
+cleanup failure, peer impact, or unexplained resource growth. No separate
+10-minute contract gate was predeclared for this isolated guest deadline.
 
-Only the incident owner may schedule a host reboot after requesting `quit`,
-preserving both output streams and hash, and checking for unrelated workloads.
-After restart, confirm no stale worker exists, run the WHP probe, recovery
-smoke check, then full Release suite. Abort on unsupported WHP, changed hash,
-or failed smoke. Record elapsed time from UTC detection to smoke; limit 10
-minutes. An actual host reboot has not been rehearsed for T5. The Day 6
-frozen-candidate soak also requires a host restart drill.
+### Card 3 — Beta five-second control timeout
 
-### Artifact rollback — UNTESTED
+**Recognize.** A five-second transaction timeout identifies an initial
+worker-specific control-plane failure, usually `failure_stage:protocol`;
+if the child has exited, Atlas may report `worker`. This alone does not
+establish a supervisor-wide failure. Preserve beta VM ID, recorded worker PID,
+command type, timeout UTC and duration, snapshot and `vm_failure` stderr,
+worker exit/failure state, process tree and available job evidence, other VM
+states, and pipe/control diagnostics. No sequence ID or pipe-state record is
+currently exposed; mark them unavailable.
 
-Only the rollback owner may replace an installation. Stop Atlas, preserve the
-current hash, verify no worker remains, and locate the *previously approved*
-artifact and expected SHA-256. Compare its actual hash with that approved
-value. If either artifact or hash is missing, stop and escalate; do not select
-an arbitrary earlier build. After restoration, run the WHP probe, recovery
-smoke check, then full Release suite. Record old/new hashes and UTC detection
-and successful smoke times; limit 15 minutes. No previously approved artifact
-or exact installation path exists yet in this repository, so a real rollback
-rehearsal cannot be claimed at Day 3. T6/T12 supply those inputs and perform
-the final install/rollback gate.
+**Act.** Mark beta's operation failed/timed out. Inspect beta and the other
+VM separately. `WorkerVm::fail` attempts to terminate beta's owned child/job
+on a failed exchange; `delete beta` is the supported reservation cleanup
+path. Record whether it succeeds. If beta remains alive/unresponsive, hold
+admission and escalate to the owner for a separately authorized, ownership-
+verified action. Do not terminate the supervisor or unrelated workers and do
+not invent a manual kill command.
 
-## Escalation and return-to-service criteria
+**Restore/verify.** Require beta's failed/terminated snapshot, beta worker
+exit, no beta-owned orphan, no unexplained Atlas worker, responsive supervisor,
+the other VM still running and subsequently completing its expected workload,
+no unexplained resource growth, and a fresh approved smoke guest passing
+through teardown. A process list with missing path/start/job evidence is
+**inconclusive**, not proof of no orphan. The contract clock is detection of
+the timeout to full verified supported service, at most 10 minutes. Failure
+of cleanup, peer completion, inventory, smoke, or the clock escalates.
 
-Escalate any orphan, repeated worker/protocol failure, cleanup failure, cross-VM
-effect, malformed-input success, missing evidence, or unexpected host difference
-to the incident/release owner in `docs/release-contract.md`. Return the host only
-when the cause is understood, affected focused tests and the full Release suite
-pass on real WHP, artifact identity is recorded, and no worker remains from the
-incident. The second-host, fuzz, 24-hour soak, recovery rehearsal, and signed
-go/no-go gates remain mandatory and open until their evidence exists.
+### Card 4 — Supervisor disappears with two loop fixtures
 
-No paging channel or duty rotation is defined by the contract. Direct contact
-with Shantanu Joshi is the current escalation path and an operational gap.
-Provide host identity, UTC detection time, executable hash/commit, affected
-VM/PID, both JSON streams, steps and results, and elapsed recovery time.
+**Recognize.** The supervisor process disappearing is a supervisor-level
+failure. `loop` is a controlled fault/cancellation fixture, not a supported
+completed workload. Neither fixture may be reported successful.
+
+**Before restart.** Preserve both stdout/stderr streams, crash/event records,
+supervisor PID and exit information, both fixture IDs and worker PIDs,
+outstanding commands/transactions and any available pipe status. Inspect
+surviving `hybrid_vmm.exe` processes, parentage and available job evidence;
+record orphans and lingering resources. Check whether any other supervisor is
+active and verify host/WHP availability. The implementation's kill-on-close
+jobs should release children when the owning handles close, but this must be
+verified for this incident. The CLI cannot query job membership or live pipe
+state after supervisor death; use approved host tooling or mark inconclusive.
+**Do not start a second supervisor** until the previous instance and surviving
+worker ownership are reconciled.
+
+**Restore/verify.** With owner authorization and no unresolved orphan or
+second instance, start the verified approved executable using its documented
+interactive CLI or `--script`; record `health/initialize/ready` and an
+accepted command as startup evidence. VM state is ephemeral: reconcile both
+old fixtures as interrupted/unknown, not resumed or passed. Verify WHP
+partition setup, run a **fresh** approved smoke guest with 42 and `*`,
+successful exit/delete, and check process/resource inventory. A health line
+alone is insufficient. The contract clock is detection of supervisor death to
+all recovery evidence, at most 10 minutes. Missing ownership proof, crash
+cause, WHP, smoke, teardown, or deadline requires escalation.
+
+### Card 5 — Scheduled Windows host restart (hypothetical here)
+
+**Before interruption.** The owner must arrange the scheduled operation
+separately. Preserve active executable path/hash, Git commit SHA, build and
+toolchain metadata, approved release artifact manifest, supervisor and each VM
+state, worker PID inventory, active/failed VM records, both streams, open
+incidents, and approved recovery instructions. Request normal `quit` and
+retain final shutdown/exit evidence when the real operation is authorized.
+Do not reboot in this tabletop.
+
+**Clock.** Record UTC (t0) when Atlas stops accepting VM requests for the
+scheduled service interruption; this is the formal recovery start/detection
+event and is not reset at Windows boot. Record milestones for Atlas stop, OS
+shutdown/boot, host checks, WHP probe, supervisor ready, smoke wait, and
+teardown. Recovery end (t1) is the first time the approved host identity,
+WHP, healthy supervisor, successful smoke and cleanup/resource checks have
+**all** been verified. `recovery_time = t1 - t0 <= 10 minutes`. Boot completion
+or executable launch alone is not recovery. A missing timestamp or elapsed
+time above 10 minutes is a **failed recovery gate** to record and escalate.
+
+**Post-reboot order.** (1) Verify host identity and Windows version/build
+against the approved matrix; (2) CPU and recorded firmware virtualization
+configuration; (3) WHP feature availability; (4) successful partition probe;
+(5) executable path/hash/commit/manifest identity; (6) start the approved
+supervisor and check `health/initialize/ready` plus CLI response; (7)
+inventory workers/processes and reconcile prior records; (8) run a fresh
+approved smoke lifecycle; (9) verify 42/`*`, successful exit/`stopped`;
+(10) verify delete/teardown and resource state. Hold VM admission until the
+entire sequence passes. A host difference, orphan, missing manifest, failed
+probe/smoke/cleanup, or missed deadline goes to the owner. Actual reboot and
+post-reboot recovery remain untested.
+
+### Card 6 — Unhealthy active artifact, rollback target missing
+
+**Decision now: DO NOT REPLACE THE ACTIVE EXECUTABLE.** Preserve its path,
+SHA-256, health failure, logs, host/VM state and UTC detection time; hold new
+VM admission and escalate. No previous approved artifact path or SHA-256 has
+been supplied. An arbitrary older binary or guessed backup path has no
+verified identity, compatibility, or approval. There is no Atlas rollback
+command and no approved installation/replacement procedure yet.
+
+**Inputs before any separately authorized rollback:** previous approved
+artifact path and SHA-256; previous release commit SHA; build/toolchain
+manifest; approved host compatibility; previous release health evidence;
+current active artifact identity; named rollback owner; and approved
+restoration procedure. Missing any required identity or approval keeps
+rollback **blocked**. Do not replace files in this assignment.
+
+**Qualification sequence when inputs and authorization exist:** (1) identify
+the previous approved artifact; (2) compare its SHA-256 with the approved
+manifest; (3) verify host compatibility; (4) preserve failed active executable
+and diagnostics; (5) execute only the approved replacement procedure; (6)
+hash the restored executable; (7) start supervisor and verify CLI health;
+(8) verify WHP partition capability/setup; (9) run approved smoke;
+(10) verify 42/`*`, successful exit and teardown plus no orphan; (11) record
+UTC timestamps, hashes, outcomes, and operator sign-off. The clock starts at
+first recorded detection of the active artifact health failure (t0), not
+when a replacement starts. It ends at full verified supported service (t1),
+not file copy: `rollback_time = t1 - t0 <= 15 minutes`. Missing evidence,
+failed check, or an over-limit elapsed time is a failed rollback gate and
+escalates. A tabletop answer cannot satisfy the practical rollback gate.
+
+## Evidence and limits of this qualification
+
+The earlier [Day 3 drill record](results/day-3-t5-drill.md) reports test-owned
+supervisor death/restart, worker death, and control timeout recovery on real
+WHP, with a 16/16 Release CTest run. Those results do not prove a human
+operator can follow this runbook, a real scheduled host reboot, rollback of an
+approved artifact, or a frozen-candidate release. The
+[tabletop worksheet](recovery-tabletop-worksheet.md) must preserve actual
+operator answers and review. A process termination, host reboot, binary
+replacement, or direct job-membership validation is a separately authorized
+practical drill. Until the human review and missing evidence exist, T5 is open.
