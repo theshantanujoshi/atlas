@@ -1,6 +1,8 @@
 # Atlas restricted-release recovery runbook
 
-**Status: awaiting human review.** This procedure covers the approved local
+**Review status: Passed — Shantanu Joshi, 2026-10-27 08:20 UTC, by explicit
+instruction in the task conversation. T5 operational qualification remains
+open.** This procedure covers the approved local
 Windows x64/WHP host and built-in workloads only. It does not qualify Atlas as
 a production hypervisor or general-purpose OS launcher. The
 [release contract](release-contract.md) approves reference host A only and

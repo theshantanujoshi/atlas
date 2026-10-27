@@ -1,6 +1,7 @@
 # T5 six-card operator tabletop worksheet
 
-**Human response status: Awaiting human review. Timed qualification: Not run.**
+**Human response review: Passed — Shantanu Joshi, 2026-10-27 08:20 UTC.
+Timed qualification: Not run.**
 This is a hypothetical, nondestructive exercise.
 The operator may consult the [recovery runbook](recovery-runbook.md) and must
 answer in words. Do not terminate processes, reboot, change host configuration,
@@ -15,12 +16,12 @@ does not qualify an unfamiliar human operator.
 | Field | Entry |
 |---|---|
 | UTC date; host/matrix row; approved executable path/SHA-256 | |
-| Operator name and basis for unfamiliarity with Atlas code | |
-| Observer/reviewer name | |
-| Runbook revision/commit SHA | |
-| Raw answer record path and SHA-256; recording method | |
-| Prior forced-death/restart drill evidence reviewed | |
-| Overall result; owner approval/date | Pending |
+| Operator name and basis for unfamiliarity with Atlas code | Shantanu Joshi; unfamiliarity basis not established |
+| Observer/reviewer name | Shantanu Joshi; same person as operator, by explicit sign-off instruction |
+| Runbook revision/commit SHA | Reviewed version at `5449e6d`; this sign-off update follows that commit |
+| Raw answer record path and SHA-256; recording method | User message in task conversation; no exported file/hash |
+| Prior forced-death/restart drill evidence reviewed | Existing [Day 3 record](results/day-3-t5-drill.md) referenced; no new drill |
+| Overall result; owner approval/date | Six decision responses reviewed by Shantanu Joshi, 2026-10-27 08:20 UTC; T5 acceptance remains Blocked by untimed/unverified qualification |
 
 For every card, record the **actual words** before reviewer notes. Reveal all
 six questions together if the operator prefers; still record each answer's
@@ -160,12 +161,12 @@ separate owner authorization and evidence. A real rollback is presently
 
 | Final review item | Record |
 |---|---|
-| Cards 1–6 results and answer record hash | |
-| Deficiencies, runbook revisions, repeat-card evidence | |
-| Forced-death/restart evidence and limits reviewed | |
-| Practical drills authorized/performed separately | |
-| Operator unfamiliarity and ability to follow procedure | |
-| Human project owner acceptance decision, name, UTC timestamp | Awaiting human review |
+| Cards 1–6 results and answer record hash | Decision answers Passed under owner review; original user message has no exported file/hash |
+| Deficiencies, runbook revisions, repeat-card evidence | Ownership/reconciliation evidence remains unresolved for cards 3–4; no repeat card |
+| Forced-death/restart evidence and limits reviewed | Historical [test-owned record](results/day-3-t5-drill.md) retained; not a human practical drill |
+| Practical drills authorized/performed separately | None in this tabletop; host restart Not run; actual rollback Blocked |
+| Operator unfamiliarity and ability to follow procedure | Not established by this record; operator and reviewer are the same person |
+| Human project owner acceptance decision, name, UTC timestamp | Shantanu Joshi signed off these reviews at 2026-10-27 08:20 UTC; T5 acceptance remains Blocked pending timed qualification |
 
 ## Human six-card response received 2026-10-27
 
@@ -181,16 +182,16 @@ qualification or practical recovery result.
 
 | Card | Operator response recorded | Operator's own assessment | Reviewer result |
 |---|---|---|---|
-| 1 — WHP | Classified `WHvSetupPartition` as host/backend initialization failure; closes admission, preserves probe/alpha and host configuration, avoids blind retries, and requires partition setup plus full 42/`*` smoke and cleanup before reuse. | Passed, self-assessed | Awaiting human review |
-| 2 — guest | Keeps alpha failed after deadline; preserves snapshot/time/diagnostics, investigates slow/stuck/broader cause, uses supported cleanup, checks peers, and requires an independent 42/`*` smoke with teardown. | Passed, self-assessed | Awaiting human review |
-| 3 — worker | Initially isolates beta, preserves PID/timeout/snapshots/peer evidence, uses supported cleanup, avoids supervisor/unrelated-worker termination, and requires peer completion, smoke and authoritative no-orphan proof. Calls process-only inventory inconclusive without ownership evidence. | Awaiting human review; operator conditioned result on ownership proof | Awaiting human review |
-| 4 — supervisor | Treats both loop fixtures as unproven, preserves crash/IDs/PIDs, reconciles surviving workers/job ownership, outstanding transactions and other supervisor instances before restart, then requires WHP, fresh smoke and teardown. Notes missing durable registry/job query. | Awaiting human review; operator conditioned result on ownership evidence | Awaiting human review |
-| 5 — reboot | States no reboot occurred; preserves artifact/build/VM/PID/log records, gives the required ordered post-boot host/WHP/artifact/supervisor/smoke checks, and measures from service interruption to verified smoke and cleanup within 10 minutes. | Passed, hypothetical self-assessment | Awaiting human review |
-| 6 — rollback | Refuses replacement without approved prior path/hash; lists the nine required artifact, compatibility, health, owner and procedure inputs; measures 15 minutes from active health-failure detection to verified supported service, not file replacement. States no replacement occurred. | Passed, self-assessed; practical rollback Blocked | Awaiting human review |
+| 1 — WHP | Classified `WHvSetupPartition` as host/backend initialization failure; closes admission, preserves probe/alpha and host configuration, avoids blind retries, and requires partition setup plus full 42/`*` smoke and cleanup before reuse. | Passed, self-assessed | Passed — Shantanu Joshi, 08:20 UTC |
+| 2 — guest | Keeps alpha failed after deadline; preserves snapshot/time/diagnostics, investigates slow/stuck/broader cause, uses supported cleanup, checks peers, and requires an independent 42/`*` smoke with teardown. | Passed, self-assessed | Passed — Shantanu Joshi, 08:20 UTC |
+| 3 — worker | Initially isolates beta, preserves PID/timeout/snapshots/peer evidence, uses supported cleanup, avoids supervisor/unrelated-worker termination, and requires peer completion, smoke and authoritative no-orphan proof. Calls process-only inventory inconclusive without ownership evidence. | Awaiting human review; operator conditioned result on ownership proof | Passed for safe decision — Shantanu Joshi, 08:20 UTC; practical no-orphan proof Blocked |
+| 4 — supervisor | Treats both loop fixtures as unproven, preserves crash/IDs/PIDs, reconciles surviving workers/job ownership, outstanding transactions and other supervisor instances before restart, then requires WHP, fresh smoke and teardown. Notes missing durable registry/job query. | Awaiting human review; operator conditioned result on ownership evidence | Passed for safe decision — Shantanu Joshi, 08:20 UTC; practical reconciliation proof Blocked |
+| 5 — reboot | States no reboot occurred; preserves artifact/build/VM/PID/log records, gives the required ordered post-boot host/WHP/artifact/supervisor/smoke checks, and measures from service interruption to verified smoke and cleanup within 10 minutes. | Passed, hypothetical self-assessment | Passed for hypothetical decision — Shantanu Joshi, 08:20 UTC; practical drill Not run |
+| 6 — rollback | Refuses replacement without approved prior path/hash; lists the nine required artifact, compatibility, health, owner and procedure inputs; measures 15 minutes from active health-failure detection to verified supported service, not file replacement. States no replacement occurred. | Passed, self-assessed; practical rollback Blocked | Passed for refusal decision — Shantanu Joshi, 08:20 UTC; practical rollback Blocked |
 
 The operator recommended leaving T5 unchecked and identified worker ownership
-and supervisor reconciliation as operational evidence gaps. The operator's
-self-assessment is **not** reviewer sign-off. The timed tabletop, independent
-review, codebase-unfamiliarity check, and project-owner acceptance remain
-`Awaiting human review` or `Not run` as specified above. No incident action
-was executed from these answers.
+and supervisor reconciliation as operational evidence gaps. His later explicit
+instruction to sign off all reviews is recorded as sign-off of the runbook and
+six **decision responses** in his name. It does not supply missing per-card
+timing, demonstrate unfamiliarity, independently review his own answers, or
+authorize practical host/process actions. T5 acceptance remains Blocked.

@@ -35,16 +35,17 @@ correct any ambiguous instructions before repeating a failed card.
 
 | Field | Value |
 |---|---|
-| Raw JSON path and SHA-256 | Pending |
-| Operator and basis for being unfamiliar with implementation | Pending |
-| Observer/reviewer and date | Pending |
-| Executable SHA-256 and host | Pending |
-| Cards 1–6 results, decision times, and deficiencies | Pending |
-| Forced-death/restart drill evidence reviewed | Pending |
-| Runbook corrections required and rerun evidence | Pending |
-| Owner T5 acceptance decision | Pending |
+| Raw JSON path and SHA-256 | Human answers are in the task conversation; no exported file/hash |
+| Operator and basis for being unfamiliar with implementation | Shantanu Joshi; unfamiliarity basis not established |
+| Observer/reviewer and date | Shantanu Joshi, signed off by explicit instruction, 2026-10-27 08:20 UTC; same person as operator |
+| Executable SHA-256 and host | No practical exercise in this review |
+| Cards 1–6 results, decision times, and deficiencies | Six safe decision answers Passed under owner sign-off; per-card decision times missing; cards 3–4 retain ownership-evidence gaps ([worksheet](recovery-tabletop-worksheet.md#human-six-card-response-received-2026-10-27)) |
+| Forced-death/restart drill evidence reviewed | Historical [test-owned drill](results/day-3-t5-drill.md) retained; no new drill |
+| Runbook corrections required and rerun evidence | Ownership/reconciliation limitation documented in runbook and R7; no repeat drill |
+| Owner T5 acceptance decision | Runbook and response reviews signed off; T5 acceptance Blocked pending timed qualification and missing evidence |
 
-T5 remains unchecked until a real operator record is scored and the owner
-reviews both it and the forced-death/restart evidence. Actual host reboot,
-artifact rollback, frozen-candidate soak, and second-host qualification remain
-separate release gates until their own evidence exists.
+The six decision responses are signed off, but T5 remains unchecked until
+the timed unfamiliar-operator qualification and owner acceptance have
+recorded evidence. Actual host reboot, artifact rollback, frozen-candidate
+soak, and second-host qualification remain separate release gates until
+their own evidence exists.
