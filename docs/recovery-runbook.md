@@ -1,10 +1,25 @@
 # Atlas restricted-release recovery runbook
 
-**Review status: Passed — Shantanu Joshi, 2026-10-27 08:20 UTC, by explicit
-instruction in the task conversation. T5 operational qualification remains
-open.** This procedure covers the approved local
-Windows x64/WHP host and built-in workloads only. It does not qualify Atlas as
-a production hypervisor or general-purpose OS launcher. The
+## Tabletop preface
+
+For each hypothetical recovery card, answer in your **own words**: (1) what
+failed and what is affected, (2) the immediate safe action, and (3) the
+records and checks required before supported service can resume. Consult this
+runbook while answering. Exact command wording matters less than a safe,
+complete decision; describe the relevant command or check when you know it.
+If identity, worker ownership, host qualification, or an approved rollback
+artifact is missing, hold admission and escalate rather than claim recovery.
+The host-restart and rollback cards ask for a plan; do not reboot or replace
+files during the tabletop. The observer records your answers verbatim and
+reviews them after all six cards are complete.
+
+**Review status:** Shantanu Joshi signed off the prior runbook revision at
+2026-10-27 08:20 UTC by explicit instruction in the task conversation. This
+tabletop preface and the explicit incident test checks were added afterward
+and await review with the timed operator record. T5 operational qualification
+remains open. This procedure covers the
+approved local Windows x64/WHP host and built-in workloads only. It does not
+qualify Atlas as a production hypervisor or general-purpose OS launcher. The
 [release contract](release-contract.md) approves reference host A only and
 names Shantanu Joshi as incident, deployment, rollback, and release owner.
 No second host, release installation path, previous approved artifact, or
@@ -79,6 +94,13 @@ successful merely because a separate smoke guest passed. If a focused or full
 Release CTest is required by the release gate, run it on real WHP and record
 pass/fail/skip separately; a skip is not success.
 
+From the approved host's Developer PowerShell, use the built Release tests
+for the incident-specific checks below. Preserve complete CTest output and
+identify every failure or skip; an unavailable test binary is missing
+evidence, not a pass. The real-WHP hardware suite is
+`ctest --test-dir build -C Release -L hardware --output-on-failure`. The full
+current suite is `ctest --test-dir build -C Release --output-on-failure`.
+
 The [release contract](release-contract.md) requires zero unresolved
 critical/high release-scope findings. Any failed cleanup, orphan, cross-VM
 effect, unknown artifact, unqualified host, or missing evidence blocks
@@ -117,7 +139,8 @@ alternate host in the current matrix.
 probe and inspect every setup and cleanup result. Require successful real
 `WHvSetupPartition`, approved smoke create/configure/start/wait with 42 and
 `*`, successful exit and delete/teardown, preserved host configuration/
-diagnostic records, and no unresolved critical/high finding. The failed alpha
+diagnostic records, a passing real-WHP hardware suite, and no unresolved
+critical/high finding. Preserve the failed WHP operation and HRESULT. The failed alpha
 record remains failure evidence. Admission resumes only when the owner
 confirms the host is the approved matrix row and all these checks pass; a
 passing capability query alone is insufficient. Failed probe, guest or
@@ -144,6 +167,9 @@ must be deleted and recreated for a new attempt.
 **Restore/verify.** A **separate** approved smoke guest must create and
 configure, start, emit 42 and `*`, exit successfully, reach `stopped`, and
 delete/teardown. Check other VMs' state/output and that their work can finish.
+Investigate and correct alpha's cause before creating a replacement alpha;
+if the cause remains unknown, hold that replacement and escalate. A separate
+smoke pass demonstrates supported service, not the cause of alpha's failure.
 Alpha remains failed in the incident record. Escalate repeated deadlines,
 cleanup failure, peer impact, or unexplained resource growth. No separate
 10-minute contract gate was predeclared for this isolated guest deadline.
@@ -174,7 +200,9 @@ no unexplained resource growth, and a fresh approved smoke guest passing
 through teardown. A process list with missing path/start/job evidence is
 **inconclusive**, not proof of no orphan. The contract clock is detection of
 the timeout to full verified supported service, at most 10 minutes. Failure
-of cleanup, peer completion, inventory, smoke, or the clock escalates.
+of cleanup, peer completion, inventory, smoke, or the clock escalates. Run
+`ctest --test-dir build -C Release -R '^(worker_faults|recovery_timeout)$' --output-on-failure`
+on real WHP and retain its output before clearing the hold.
 
 ### Card 4 — Supervisor disappears with two loop fixtures
 
@@ -200,7 +228,10 @@ interactive CLI or `--script`; record `health/initialize/ready` and an
 accepted command as startup evidence. VM state is ephemeral: reconcile both
 old fixtures as interrupted/unknown, not resumed or passed. Verify WHP
 partition setup, run a **fresh** approved smoke guest with 42 and `*`,
-successful exit/delete, and check process/resource inventory. A health line
+successful exit/delete, and check process/resource inventory. Match the
+executable SHA-256 to its approved manifest before restart and run
+`ctest --test-dir build -C Release -R '^supervisor_death$' --output-on-failure`
+on real WHP before clearing the hold. A health line
 alone is insufficient. The contract clock is detection of supervisor death to
 all recovery evidence, at most 10 minutes. Missing ownership proof, crash
 cause, WHP, smoke, teardown, or deadline requires escalation.
@@ -221,7 +252,8 @@ event and is not reset at Windows boot. Record milestones for Atlas stop, OS
 shutdown/boot, host checks, WHP probe, supervisor ready, smoke wait, and
 teardown. Recovery end (t1) is the first time the approved host identity,
 WHP, healthy supervisor, successful smoke and cleanup/resource checks have
-**all** been verified. `recovery_time = t1 - t0 <= 10 minutes`. Boot completion
+**all** been verified, including the full current Release CTest on real WHP.
+`recovery_time = t1 - t0 <= 10 minutes`. Boot completion
 or executable launch alone is not recovery. A missing timestamp or elapsed
 time above 10 minutes is a **failed recovery gate** to record and escalate.
 
@@ -232,7 +264,8 @@ configuration; (3) WHP feature availability; (4) successful partition probe;
 supervisor and check `health/initialize/ready` plus CLI response; (7)
 inventory workers/processes and reconcile prior records; (8) run a fresh
 approved smoke lifecycle; (9) verify 42/`*`, successful exit/`stopped`;
-(10) verify delete/teardown and resource state. Hold VM admission until the
+(10) verify delete/teardown and resource state; (11) run the full current
+Release CTest with zero failures or skips. Hold VM admission until the
 entire sequence passes. A host difference, orphan, missing manifest, failed
 probe/smoke/cleanup, or missed deadline goes to the owner. Actual reboot and
 post-reboot recovery remain untested.
@@ -259,7 +292,9 @@ manifest; (3) verify host compatibility; (4) preserve failed active executable
 and diagnostics; (5) execute only the approved replacement procedure; (6)
 hash the restored executable; (7) start supervisor and verify CLI health;
 (8) verify WHP partition capability/setup; (9) run approved smoke;
-(10) verify 42/`*`, successful exit and teardown plus no orphan; (11) record
+(10) verify 42/`*`, successful exit and teardown plus no orphan;
+(11) run the full current Release CTest on real WHP with zero failures or
+skips; (12) record
 UTC timestamps, hashes, outcomes, and operator sign-off. The clock starts at
 first recorded detection of the active artifact health failure (t0), not
 when a replacement starts. It ends at full verified supported service (t1),

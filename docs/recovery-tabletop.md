@@ -5,6 +5,16 @@ operator unfamiliar with the code can use the [recovery runbook](recovery-runboo
 to identify a failure and return a supported `smoke` guest to successful
 execution. The observer should show one card at a time without explaining the
 implementation. The operator may use the runbook and approved local tools.
+The operator does not need repository or source-code access: an observer may
+operate the recorder and enter the operator's answers verbatim while the
+operator reads the runbook. Record that method and the operator's actual basis
+for unfamiliarity; do not attribute an agent- or observer-written answer to the
+operator.
+For a remote operator, the observer can share the runbook and recorder screen
+over a call. Reveal each card on screen, let the operator consult the runbook,
+and type the operator's exact spoken words into the three prompts. The elapsed
+time then includes call and transcription delay; record that method in the
+review. Do not share the observer guide before the session ends.
 
 For a timed self-guided session from the repository root, run:
 
@@ -13,7 +23,8 @@ pwsh -NoProfile -File tools/recovery-tabletop.ps1 -Executable .\build\Release\hy
 ```
 
 The script reveals one card at a time, records the operator and observer names,
-three free-text answers, and UTC time from card reveal to completed answer. It
+the operator's basis for unfamiliarity with the implementation, the executable
+and runbook SHA-256 hashes, three free-text answers, and UTC time from card reveal to completed answer. It
 saves partial progress if interrupted. It never runs Atlas, reboots, or replaces
 files. It refuses to overwrite an existing record. Its JSON output is
 `awaiting_review`, not a pass; the owner or independent observer must score the

@@ -26,15 +26,19 @@ Write-Host 'Atlas Day 3 tabletop: answer from the runbook; do not execute host c
 Write-Host "Runbook: $runbook"
 $operator = Read-Host 'Operator name'
 if ([string]::IsNullOrWhiteSpace($operator)) { throw 'Operator name is required' }
+$unfamiliarityBasis = Read-Host 'How are you unfamiliar with the Atlas implementation?'
+if ([string]::IsNullOrWhiteSpace($unfamiliarityBasis)) { throw 'Operator unfamiliarity basis is required' }
 $observer = Read-Host 'Observer/reviewer name (or unassigned for later review)'
 if ([string]::IsNullOrWhiteSpace($observer)) { $observer = 'unassigned' }
 $record = [ordered]@{
     status = 'incomplete'
     operator = $operator
+    operator_unfamiliarity_basis = $unfamiliarityBasis
     observer = $observer
     host = $env:COMPUTERNAME
     executable = $executablePath
     executable_sha256 = (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    runbook_sha256 = (Get-FileHash -LiteralPath $runbook -Algorithm SHA256).Hash.ToLowerInvariant()
     started_at_utc = [DateTimeOffset]::UtcNow.ToString('o')
     completed_at_utc = $null
     cards = @()

@@ -49,3 +49,12 @@ the timed unfamiliar-operator qualification and owner acceptance have
 recorded evidence. Actual host reboot, artifact rollback, frozen-candidate
 soak, and second-host qualification remain separate release gates until
 their own evidence exists.
+
+## Later operator submission
+
+The [Devaansh submission and provisional review](results/day-3-t5-devaansh-tabletop-review.md)
+are a later, separate attempt. Shantanu Joshi reported six verbatim answers
+from an operator unfamiliar with the code and an overall ten-minute session
+window. No per-card times were captured; the first-pass answers also omit
+checks named in this guide. The runbook was corrected for a fresh timed pass.
+This earlier review record is not a sign-off of Devaansh's attempt or T5.

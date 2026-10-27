@@ -7,12 +7,18 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 env:
   CMAKE_GENERATOR: Visual Studio 17 2022
   CMAKE_PLATFORM: x64
+  ATLAS_BUILD_DIR: build/ci-${{ github.run_id }}-${{ github.run_attempt }}
+  ATLAS_PACKAGE_DIR: build/package-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
   hosted-build:
@@ -20,47 +26,50 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Configure Release build
         shell: pwsh
-        run: cmake -S . -B build -G "$env:CMAKE_GENERATOR" -A $env:CMAKE_PLATFORM
+        run: cmake -S . -B $env:ATLAS_BUILD_DIR -G "$env:CMAKE_GENERATOR" -A $env:CMAKE_PLATFORM
 
       - name: Build Release
         shell: pwsh
-        run: cmake --build build --config Release
+        run: cmake --build $env:ATLAS_BUILD_DIR --config Release
 
       - name: Run policy and wire tests
         shell: pwsh
-        run: >-
-          ctest --test-dir build -C Release -L policy --output-on-failure
-          --output-junit build/policy-results.xml
+        run: |
+          $buildPath = (Resolve-Path -LiteralPath $env:ATLAS_BUILD_DIR).Path
+          ctest --test-dir $buildPath -C Release -L policy --output-on-failure `
+            --output-junit (Join-Path $buildPath 'policy-results.xml')
 
       - name: Write artifact manifest
         shell: pwsh
         run: |
-          $files = Get-ChildItem build/Release -Filter '*.exe' | Sort-Object Name
+          $files = Get-ChildItem "$env:ATLAS_BUILD_DIR/Release" -Filter '*.exe' | Sort-Object Name
           [ordered]@{
-            commit = '${{ github.sha }}'
+            commit = $env:GITHUB_SHA
             runner_os = '${{ runner.os }}'
             runner_arch = '${{ runner.arch }}'
             cmake = (cmake --version | Select-Object -First 1)
             files = @($files | ForEach-Object {
               [ordered]@{ name = $_.Name; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() }
             })
-          } | ConvertTo-Json -Depth 5 | Set-Content build/artifact-manifest.json -Encoding utf8
+          } | ConvertTo-Json -Depth 5 | Set-Content "$env:ATLAS_BUILD_DIR/artifact-manifest.json" -Encoding utf8
 
       - name: Upload hosted build evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: atlas-hosted-build-${{ github.run_id }}
+          name: atlas-hosted-build-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: error
           path: |
-            build/Release/*.exe
-            build/artifact-manifest.json
-            build/policy-results.xml
-            build/Testing/Temporary/LastTest.log
+            ${{ env.ATLAS_BUILD_DIR }}/Release/*.exe
+            ${{ env.ATLAS_BUILD_DIR }}/artifact-manifest.json
+            ${{ env.ATLAS_BUILD_DIR }}/policy-results.xml
+            ${{ env.ATLAS_BUILD_DIR }}/Testing/Temporary/LastTest.log
             README.md
             ARCHITECTURE.md
             PROBLEM_STATEMENT.md
@@ -71,10 +80,15 @@ jobs:
 
   whp-hardware:
     name: Real WHP hardware tests
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Windows, X64, whp]
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Locate Visual Studio CMake
         shell: pwsh
@@ -98,13 +112,16 @@ jobs:
         id: whp
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path build -Force | Out-Null
+          if (Test-Path -LiteralPath $env:ATLAS_BUILD_DIR) {
+            throw "Build directory already exists; refusing an incremental candidate: $env:ATLAS_BUILD_DIR"
+          }
+          New-Item -ItemType Directory -Path $env:ATLAS_BUILD_DIR | Out-Null
           & pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition 2>&1 |
-            Tee-Object -FilePath build/whp-preflight.json | Out-Host
+            Tee-Object -FilePath "$env:ATLAS_BUILD_DIR/whp-preflight.json" | Out-Host
           $probeExit = $LASTEXITCODE
           $status = 'preflight-failed'
           try {
-            $report = Get-Content -Raw build/whp-preflight.json | ConvertFrom-Json
+            $report = Get-Content -Raw "$env:ATLAS_BUILD_DIR/whp-preflight.json" | ConvertFrom-Json
             if ($report.success -and $probeExit -eq 0) { $status = 'supported' }
             elseif ($report.error -match 'hypervisor absent|no hypervisor present|Windows x64') { $status = 'unsupported' }
           } catch {
@@ -130,47 +147,81 @@ jobs:
       - name: Configure Release build
         if: steps.whp.outputs.status == 'supported'
         shell: pwsh
-        run: cmake -S . -B build -G "$env:CMAKE_GENERATOR" -A $env:CMAKE_PLATFORM
+        run: cmake -S . -B $env:ATLAS_BUILD_DIR -G "$env:CMAKE_GENERATOR" -A $env:CMAKE_PLATFORM
 
       - name: Build Release
         if: steps.whp.outputs.status == 'supported'
         shell: pwsh
-        run: cmake --build build --config Release
+        run: cmake --build $env:ATLAS_BUILD_DIR --config Release
 
       - name: Run complete Release suite on WHP
         if: steps.whp.outputs.status == 'supported'
         shell: pwsh
-        run: >-
-          ctest --test-dir build -C Release --output-on-failure
-          --output-junit build/ctest-results.xml
+        run: |
+          $buildPath = (Resolve-Path -LiteralPath $env:ATLAS_BUILD_DIR).Path
+          ctest --test-dir $buildPath -C Release --output-on-failure `
+            --output-junit (Join-Path $buildPath 'ctest-results.xml')
 
       - name: Write hardware artifact manifest
         if: steps.whp.outputs.status == 'supported'
         shell: pwsh
+        env:
+          ATLAS_RUNNER_NAME: ${{ runner.name }}
         run: |
-          $files = Get-ChildItem build/Release -Filter '*.exe' | Sort-Object Name
+          $files = Get-ChildItem "$env:ATLAS_BUILD_DIR/Release" -Filter '*.exe' | Sort-Object Name
           [ordered]@{
-            commit = '${{ github.sha }}'
-            runner_name = '${{ runner.name }}'
+            commit = $env:GITHUB_SHA
+            runner_name = $env:ATLAS_RUNNER_NAME
             runner_os = '${{ runner.os }}'
             runner_arch = '${{ runner.arch }}'
             files = @($files | ForEach-Object {
               [ordered]@{ name = $_.Name; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() }
             })
-          } | ConvertTo-Json -Depth 5 | Set-Content build/hardware-artifact-manifest.json -Encoding utf8
+          } | ConvertTo-Json -Depth 5 | Set-Content "$env:ATLAS_BUILD_DIR/hardware-artifact-manifest.json" -Encoding utf8
+
+      - name: Package traceable candidate
+        if: steps.whp.outputs.status == 'supported'
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File tools/package-release.ps1 `
+            -BuildDirectory $env:ATLAS_BUILD_DIR `
+            -OutputDirectory $env:ATLAS_PACKAGE_DIR `
+            -Commit $env:GITHUB_SHA `
+            -PreflightJson "$env:ATLAS_BUILD_DIR/whp-preflight.json" `
+            -CtestJunit "$env:ATLAS_BUILD_DIR/ctest-results.xml"
+
+      - name: Verify candidate archive and manifest
+        if: steps.whp.outputs.status == 'supported'
+        shell: pwsh
+        run: |
+          $archives = @(Get-ChildItem -LiteralPath $env:ATLAS_PACKAGE_DIR -Filter '*.zip' -File)
+          if ($archives.Count -ne 1) { throw 'Expected exactly one candidate archive.' }
+          & pwsh -NoProfile -File tools/verify-release-package.ps1 `
+            -Archive $archives[0].FullName `
+            -ChecksumFile "$($archives[0].FullName).sha256" `
+            -ExpectedCommit $env:GITHUB_SHA
+
+      - name: Upload immutable candidate
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: atlas-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            ${{ env.ATLAS_PACKAGE_DIR }}/*.zip
+            ${{ env.ATLAS_PACKAGE_DIR }}/*.sha256
 
       - name: Upload WHP evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: atlas-whp-${{ github.run_id }}
+          name: atlas-whp-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
           path: |
-            build/whp-preflight.json
-            build/ctest-results.xml
-            build/Testing/Temporary/LastTest.log
-            build/hardware-artifact-manifest.json
-            build/Release/*.exe
+            ${{ env.ATLAS_BUILD_DIR }}/whp-preflight.json
+            ${{ env.ATLAS_BUILD_DIR }}/ctest-results.xml
+            ${{ env.ATLAS_BUILD_DIR }}/Testing/Temporary/LastTest.log
+            ${{ env.ATLAS_BUILD_DIR }}/hardware-artifact-manifest.json
             README.md
             ARCHITECTURE.md
             PROBLEM_STATEMENT.md
@@ -178,3 +229,27 @@ jobs:
             tasks/plan.md
             tasks/todo.md
             docs/**/*.md
+
+  required-checks:
+    name: Required checks
+    needs: [hosted-build, whp-hardware]
+    if: always()
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - name: Require hosted and eligible WHP jobs
+        shell: pwsh
+        env:
+          HOSTED_RESULT: ${{ needs.hosted-build.result }}
+          WHP_RESULT: ${{ needs.whp-hardware.result }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if ($env:HOSTED_RESULT -ne 'success') {
+            throw 'Hosted build/policy job did not succeed.'
+          }
+          $forkPr = $env:GITHUB_EVENT_NAME -eq 'pull_request' -and
+            $env:PR_HEAD_REPO -ne $env:GITHUB_REPOSITORY
+          $hardwareResult = $env:WHP_RESULT
+          if ($hardwareResult -ne 'success' -and -not ($forkPr -and $hardwareResult -eq 'skipped')) {
+            throw "Real-WHP job did not succeed: $hardwareResult"
+          }

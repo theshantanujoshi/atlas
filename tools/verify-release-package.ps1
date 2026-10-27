@@ -1,0 +1,115 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Archive,
+    [Parameter(Mandatory)][string]$ChecksumFile,
+    [string]$ExpectedCommit,
+    [string]$ReferenceManifest
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$archivePath = (Resolve-Path -LiteralPath $Archive).Path
+$checksumPath = (Resolve-Path -LiteralPath $ChecksumFile).Path
+$line = (Get-Content -LiteralPath $checksumPath -Raw).Trim()
+if ($line -notmatch '^([0-9a-f]{64})  ([^\\/]+\.zip)$') { throw 'Checksum sidecar format is invalid.' }
+$expectedHash = $Matches[1]
+$expectedName = $Matches[2]
+if ([System.IO.Path]::GetFileName($archivePath) -ne $expectedName) { throw 'Archive filename differs from checksum sidecar.' }
+$actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actualHash -ne $expectedHash) { throw 'Archive SHA-256 differs from checksum sidecar.' }
+
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+try {
+    foreach ($entry in $zip.Entries) {
+        $path = $entry.FullName
+        if ($path.StartsWith('/') -or $path.Contains('\') -or $path.Contains(':') -or
+            @($path.Split('/') | Where-Object { $_ -eq '..' -or $_ -eq '.' }).Count -ne 0) {
+            throw "Unsafe archive entry: $path"
+        }
+    }
+} finally { $zip.Dispose() }
+
+$tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\')
+$extract = [System.IO.Path]::GetFullPath((Join-Path $tempRoot "atlas-verify-$([guid]::NewGuid().ToString('N'))"))
+if (-not $extract.StartsWith($tempRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Temporary extraction path escaped the temporary directory.'
+}
+try {
+    Expand-Archive -LiteralPath $archivePath -DestinationPath $extract
+    $manifestPath = Join-Path $extract 'manifest.json'
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw 'Package manifest is missing.' }
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if ($manifest.schema_version -ne 1 -or $manifest.commit -notmatch '^[0-9a-f]{40}$' -or
+        $manifest.ctest.tests -lt 1 -or $manifest.ctest.failures -ne 0 -or
+        $manifest.ctest.errors -ne 0 -or $manifest.ctest.skipped -ne 0 -or
+        $manifest.whp_preflight.success -ne $true) { throw 'Package manifest has invalid candidate evidence.' }
+    if ($ExpectedCommit -and $manifest.commit -ne $ExpectedCommit.ToLowerInvariant()) { throw 'Package commit differs from expected commit.' }
+    [xml]$junit = Get-Content -LiteralPath (Join-Path $extract 'verification/ctest-results.xml') -Raw
+    $suite = $junit.testsuite
+    if ($null -eq $suite -or [int]$suite.tests -ne [int]$manifest.ctest.tests -or
+        [int]$suite.failures -ne 0 -or [int]$suite.skipped -ne 0 -or
+        @($suite.testcase).Count -ne [int]$suite.tests) {
+        throw 'Bundled CTest JUnit contradicts the manifest or omits test cases.'
+    }
+    if ($suite.HasAttribute('errors') -and [int]$suite.GetAttribute('errors') -ne 0) {
+        throw 'Bundled CTest JUnit contains errors.'
+    }
+    $preflight = Get-Content -LiteralPath (Join-Path $extract 'verification/whp-preflight.json') -Raw | ConvertFrom-Json
+    if ($preflight.success -ne $true -or $preflight.partition_probe -ne 'passed' -or
+        @($preflight.checks | Where-Object { $_.hresult -ne '0x00000000' }).Count -ne 0) {
+        throw 'Bundled WHP preflight contradicts the manifest or contains a failed operation.'
+    }
+
+    $expectedPaths = @{}
+    foreach ($file in $manifest.files) {
+        $relative = [string]$file.path
+        if ($relative -notmatch '^[A-Za-z0-9_./-]+$' -or $relative.StartsWith('/') -or
+            @($relative.Split('/') | Where-Object { $_ -eq '..' -or $_ -eq '.' }).Count -ne 0 -or
+            $expectedPaths.ContainsKey($relative)) { throw "Invalid or duplicate manifest path: $relative" }
+        $path = Join-Path $extract $relative
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Manifest file is missing: $relative" }
+        if ((Get-Item -LiteralPath $path).Length -ne [long]$file.bytes -or
+            (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $file.sha256) {
+            throw "Manifest size/hash mismatch: $relative"
+        }
+        $expectedPaths[$relative] = $file.sha256
+    }
+    $actualPaths = @(Get-ChildItem -LiteralPath $extract -Recurse -File | ForEach-Object {
+        [System.IO.Path]::GetRelativePath($extract, $_.FullName).Replace('\', '/')
+    })
+    if ($actualPaths.Count -ne $expectedPaths.Count + 1 -or
+        @($actualPaths | Where-Object { $_ -ne 'manifest.json' -and -not $expectedPaths.ContainsKey($_) }).Count -ne 0) {
+        throw 'Archive contains an unmanifested file or a manifest entry is missing.'
+    }
+    if ($ReferenceManifest) {
+        $reference = Get-Content -LiteralPath (Resolve-Path -LiteralPath $ReferenceManifest).Path -Raw | ConvertFrom-Json
+        if ($reference.commit -ne $manifest.commit -or
+            ($reference.toolchain | ConvertTo-Json -Compress) -ne ($manifest.toolchain | ConvertTo-Json -Compress)) {
+            throw 'Rebuild commit or toolchain differs from reference manifest.'
+        }
+        $referencePayload = @{}
+        foreach ($file in $reference.files) {
+            if (-not $file.path.StartsWith('verification/')) { $referencePayload[$file.path] = $file.sha256 }
+        }
+        foreach ($path in $expectedPaths.Keys) {
+            if ($path.StartsWith('verification/')) { continue }
+            if (-not $referencePayload.ContainsKey($path) -or $referencePayload[$path] -ne $expectedPaths[$path]) {
+                throw "Rebuilt payload differs from reference manifest: $path"
+            }
+            $null = $referencePayload.Remove($path)
+        }
+        if ($referencePayload.Count -ne 0) { throw 'Reference manifest contains unmatched payload files.' }
+    }
+    Write-Output "verified_commit=$($manifest.commit)"
+    Write-Output "verified_sha256=$actualHash"
+    Write-Output "verified_files=$($expectedPaths.Count)"
+} finally {
+    if (Test-Path -LiteralPath $extract) {
+        $resolved = [System.IO.Path]::GetFullPath($extract)
+        if (-not $resolved.StartsWith($tempRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Refusing to remove extraction path outside temporary directory.'
+        }
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+}
