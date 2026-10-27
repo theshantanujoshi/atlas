@@ -96,6 +96,9 @@ either stream itself.
   Do not report recovery until the orphan is removed,
   `ctest --test-dir build -C Release -R '^worker_faults$' --output-on-failure` passes,
   and the recovery smoke check passes within 10 minutes of detection.
+  For an unresponsive control transaction, also run
+  `ctest --test-dir build -C Release -R '^recovery_timeout$' -V`; it injects a
+  silent worker and verifies a fresh `smoke` guest after the timeout.
 
 ### Supervisor termination
 

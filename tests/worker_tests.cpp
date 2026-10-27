@@ -209,12 +209,53 @@ void fault_tests() {
               << " private_bytes=" << private_before << " -> " << private_after << '\n';
     std::cout << "PASS actual malformed requests, partial launch cleanup, abrupt child death, surviving VM and repeated worker cleanup\n";
 }
+
+void control_timeout_recovery() {
+    std::vector<wchar_t> module(32768);
+    const auto length = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
+    require(length > 0 && length < module.size(), "Cannot locate the worker fixture for recovery");
+    const auto fixture = std::filesystem::path(std::wstring(module.data(), length)).parent_path() / L"worker_fixture.exe";
+    require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"hang") != FALSE,
+            "Cannot select the unresponsive-worker fixture");
+    std::string failure;
+    try { hybrid::WorkerVm unresponsive(hybrid::VmConfig{"timed-out"}, fixture); }
+    catch (const std::exception& error) { failure = error.what(); }
+    SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    require(failure.find("timed out") != std::string::npos,
+            "Control timeout was not observed before recovery");
+
+    const auto detected_utc = std::chrono::system_clock::now();
+    const auto start = std::chrono::steady_clock::now();
+    const hybrid::VmConfig config{"recovered", "smoke", 1048576, 2000};
+    hybrid::WorkerVm recovered(config);
+    recovered.configure(config);
+    recovered.start();
+    const auto snapshot = recovered.wait();
+    require(snapshot.state == hybrid::VmState::stopped &&
+            snapshot.result.outcome == hybrid::Outcome::halted &&
+            snapshot.result.rax == 42 && snapshot.result.output == "*",
+            "Supported smoke guest did not recover after control timeout");
+    recovered.shutdown();
+    require(!recovered.metrics().alive, "Recovered worker remained alive after shutdown");
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    require(elapsed < std::chrono::minutes(10), "Control-timeout recovery exceeded the contract limit");
+    const auto verified_utc = std::chrono::system_clock::now();
+    const auto unix_ms = [](std::chrono::system_clock::time_point time) {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count();
+    };
+    std::cout << "{\"scenario\":\"control-timeout-and-smoke-recovery\",\"detected_unix_ms\":"
+              << unix_ms(detected_utc) << ",\"verified_unix_ms\":" << unix_ms(verified_utc)
+              << ",\"elapsed_ms\":"
+              << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()
+              << ",\"outcome\":\"passed\"}\n";
+}
 } // namespace
 
 int main(int argc, char** argv) {
     try {
         if (argc == 1) { real_workers(); }
         else if (argc == 2 && std::string_view(argv[1]) == "faults") { fault_tests(); }
+        else if (argc == 2 && std::string_view(argv[1]) == "recovery-timeout") { control_timeout_recovery(); }
         else { throw std::invalid_argument("Unknown worker test scenario"); }
         return 0;
     }

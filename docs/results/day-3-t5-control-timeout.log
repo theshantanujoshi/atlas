@@ -1,0 +1,33 @@
+Internal ctest changing into directory: D:/hypervisor/build
+UpdateCTestConfiguration  from :D:/hypervisor/build/DartConfiguration.tcl
+Parse Config file:D:/hypervisor/build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :D:/hypervisor/build/DartConfiguration.tcl
+Parse Config file:D:/hypervisor/build/DartConfiguration.tcl
+Test project D:/hypervisor/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 5
+    Start 5: recovery_timeout
+
+5: Test command: D:\hypervisor\build\Release\worker_tests.exe "recovery-timeout"
+5: Working Directory: D:/hypervisor/build
+5: Test timeout computed to be: 20
+5: {"event":"vm_failure","vm":"timed-out","stage":"protocol","outcome":"failed","message":"Worker control transaction timed out"}
+5: {"scenario":"control-timeout-and-smoke-recovery","detected_unix_ms":1793053535137,"verified_unix_ms":1793053535244,"elapsed_ms":107,"outcome":"passed"}
+1/1 Test #5: recovery_timeout .................   Passed    5.19 sec
+
+The following tests passed:
+	recovery_timeout
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+hardware    =   5.19 sec*proc (1 test)
+process     =   5.19 sec*proc (1 test)
+recovery    =   5.19 sec*proc (1 test)
+
+Total Test time (real) =   5.21 sec
