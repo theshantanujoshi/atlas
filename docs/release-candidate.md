@@ -18,6 +18,11 @@ and SHA-256 and byte count of every other archive file. An adjacent
 sidecar, manifest, bundled evidence, and extracted file hashes. A reference
 manifest may be supplied to compare a later clean rebuild's payload hashes;
 run-specific preflight and JUnit bytes are excluded from that comparison.
+Release executables use MSVC `/Brepro` so clean builds of the same source and
+toolchain produce identical PE bytes. Packaged Markdown is normalized to LF
+and UTF-8 without BOM before hashing, regardless of the checkout's line
+ending policy. These rules apply to the archive payload; source files remain
+unchanged.
 
 ## Rebuild on reference host A
 

@@ -29,6 +29,11 @@ target_link_libraries(hybrid_vmm PRIVATE hybrid_control)
 add_executable(hybrid_benchmark src/benchmark.cpp)
 target_link_libraries(hybrid_benchmark PRIVATE hybrid_control)
 add_dependencies(hybrid_benchmark hybrid_vmm)
+if(MSVC)
+    # Release candidates must compare byte-for-byte across clean rebuilds.
+    target_link_options(hybrid_vmm PRIVATE $<$<CONFIG:Release>:/Brepro>)
+    target_link_options(hybrid_benchmark PRIVATE $<$<CONFIG:Release>:/Brepro>)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)

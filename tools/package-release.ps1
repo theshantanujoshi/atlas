@@ -120,7 +120,13 @@ foreach ($relative in $payload.Keys) {
     $destination = Join-Path $stage $relative
     $parent = Split-Path -Parent $destination
     if (-not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent -Force }
-    Copy-Item -LiteralPath $source -Destination $destination
+    if ($relative.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase)) {
+        # Git checkouts may use LF or CRLF on Windows; package one canonical form.
+        $content = [System.IO.File]::ReadAllText($source).Replace("`r`n", "`n").Replace("`r", "`n")
+        [System.IO.File]::WriteAllText($destination, $content, [System.Text.UTF8Encoding]::new($false))
+    } else {
+        Copy-Item -LiteralPath $source -Destination $destination
+    }
     $files += [ordered]@{
         path = $relative
         bytes = (Get-Item -LiteralPath $destination).Length
