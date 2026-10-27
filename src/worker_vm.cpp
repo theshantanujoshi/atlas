@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdio>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 namespace hybrid {
@@ -13,6 +14,20 @@ namespace {
 using Clock = std::chrono::steady_clock;
 double milliseconds(Clock::duration duration) { return std::chrono::duration<double, std::milli>(duration).count(); }
 bool terminal(VmState state) { return state == VmState::stopped || state == VmState::failed; }
+struct HaltExpectation {
+    bool allowed = false;
+    std::uint64_t rax = 0;
+    std::uint32_t data_word = 0;
+    std::string output;
+};
+HaltExpectation halt_expectation(const VmConfig& config) {
+    const auto payload = make_payload(config.payload, config.seed);
+    const bool allowed = config.payload == "smoke" || config.payload == "memory" ||
+                         config.payload == "benchmark" || config.payload == "console-burst";
+    const bool writes_result = config.payload == "memory" || config.payload == "benchmark";
+    return {allowed, payload.expected_rax, writes_result ? static_cast<std::uint32_t>(payload.expected_rax)
+                                                          : payload.initial_data, payload.expected_output};
+}
 FailureStage command_stage(wire::Command command) {
     switch (command) {
     case wire::Command::initialize: return FailureStage::initialize;
@@ -34,6 +49,8 @@ struct WorkerVm::Impl {
     bool closed = false;
     double startup_ms = 0;
     Clock::time_point execution_bound = Clock::time_point::max();
+    std::optional<HaltExpectation> expected_halt;
+    bool started = false;
 
     void fail(const std::string& diagnostic, FailureStage stage = FailureStage::protocol) {
         broken = true;
@@ -62,6 +79,12 @@ struct WorkerVm::Impl {
             if (frame.command != command) { throw std::runtime_error("Worker response command mismatch"); }
             reply = wire::decode_reply(frame.body);
             if (reply.snapshot.config.name != snapshot.config.name) { throw std::runtime_error("Worker response VM identity mismatch"); }
+            const auto expected_config = command == wire::Command::configure ? wire::decode_config(body) : snapshot.config;
+            const auto& received_config = reply.snapshot.config;
+            if (received_config.payload != expected_config.payload || received_config.ram_bytes != expected_config.ram_bytes ||
+                received_config.deadline_ms != expected_config.deadline_ms || received_config.seed != expected_config.seed) {
+                throw std::runtime_error("Worker response VM configuration mismatch");
+            }
             if (!reply.accepted) {
                 stage = command_stage(command);
                 throw std::runtime_error("Worker rejected command: " + reply.error);
@@ -74,6 +97,16 @@ struct WorkerVm::Impl {
                 ((command == wire::Command::stop || command == wire::Command::shutdown) &&
                  state != VmState::created && state != VmState::stopped && state != VmState::failed)) {
                 throw std::runtime_error("Worker response state does not match command");
+            }
+            if (state == VmState::stopped && reply.snapshot.result.outcome == Outcome::halted) {
+                const auto& result = reply.snapshot.result;
+                if ((command != wire::Command::start && !started) || !expected_halt || !expected_halt->allowed ||
+                    result.failure_stage != FailureStage::none || !result.diagnostic.empty() ||
+                    result.exit_reason != WHvRunVpExitReasonX64Halt || result.rax != expected_halt->rax ||
+                    result.output != expected_halt->output || result.data_word != expected_halt->data_word ||
+                    result.exits != expected_halt->output.size() + 1) {
+                    throw std::runtime_error("Worker terminal guest result mismatch");
+                }
             }
         } catch (const std::exception& error) {
             fail(error.what(), child->alive() ? stage : FailureStage::worker);
@@ -113,14 +146,18 @@ WorkerVm::~WorkerVm() {
 
 void WorkerVm::configure(const VmConfig& config) {
     validate_config(config);
+    auto expectation = halt_expectation(config);
     std::lock_guard lock(impl_->mutex);
     if (config.name != impl_->snapshot.config.name) { throw std::invalid_argument("VM name cannot change"); }
     impl_->exchange(wire::Command::configure, wire::encode_config(config));
+    impl_->expected_halt = std::move(expectation);
+    impl_->started = false;
 }
 
 void WorkerVm::start() {
     std::lock_guard lock(impl_->mutex);
     impl_->exchange(wire::Command::start);
+    impl_->started = true;
     impl_->execution_bound = Clock::now() + std::chrono::milliseconds(impl_->snapshot.config.deadline_ms) + std::chrono::seconds(5);
 }
 

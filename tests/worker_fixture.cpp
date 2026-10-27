@@ -21,6 +21,54 @@ int main() {
         if (!GetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode_buffer, 64)) { return 2; }
         const std::wstring mode(mode_buffer);
         const auto output = GetStdHandle(STD_OUTPUT_HANDLE);
+        const bool terminal_fixture = mode == L"false-terminal-start" || mode == L"false-terminal-inspect" ||
+                                      mode == L"false-terminal-config" || mode == L"false-terminal-stage" ||
+                                      mode == L"false-prestart-inspect" || mode == L"valid-terminal-start" ||
+                                      mode == L"valid-terminal-inspect";
+        if (terminal_fixture) {
+            auto current = config;
+            const auto send = [&](hybrid::wire::Command command, hybrid::VmState state, bool terminal) {
+                hybrid::wire::Reply reply;
+                reply.snapshot.config = current;
+                reply.snapshot.state = state;
+                if (terminal) {
+                    auto& result = reply.snapshot.result;
+                    result.outcome = hybrid::Outcome::halted;
+                    result.exit_reason = WHvRunVpExitReasonX64Halt;
+                    result.exits = 2;
+                    result.rax = mode == L"false-terminal-start" || mode == L"false-terminal-inspect" ? 41 : 42;
+                    result.output = "*";
+                    result.data_word = current.seed;
+                    if (mode == L"false-terminal-config") { reply.snapshot.config.payload = "memory"; }
+                    if (mode == L"false-terminal-stage") { result.failure_stage = hybrid::FailureStage::run; }
+                }
+                hybrid::detail::write_frame(output, command, hybrid::wire::encode_reply(reply),
+                                            hybrid::wire::reply_limit);
+            };
+            send(hybrid::wire::Command::initialize, hybrid::VmState::created, false);
+            while (const auto next = hybrid::detail::read_frame(GetStdHandle(STD_INPUT_HANDLE),
+                                                                 hybrid::wire::request_limit)) {
+                switch (next->command) {
+                case hybrid::wire::Command::configure:
+                    current = hybrid::wire::decode_config(next->body);
+                    send(next->command, hybrid::VmState::ready, false);
+                    break;
+                case hybrid::wire::Command::start:
+                    send(next->command, mode.ends_with(L"-start") ? hybrid::VmState::stopped
+                                                                     : hybrid::VmState::running,
+                         mode.ends_with(L"-start"));
+                    break;
+                case hybrid::wire::Command::inspect:
+                    send(next->command, hybrid::VmState::stopped, true);
+                    break;
+                case hybrid::wire::Command::shutdown:
+                    send(next->command, hybrid::VmState::stopped, true);
+                    return 0;
+                default: return 2;
+                }
+            }
+            return 0;
+        }
         if (mode == L"exit") { return 77; }
         if (mode == L"hang") { Sleep(30000); return 0; }
         if (mode == L"malformed" || mode == L"oversized") {

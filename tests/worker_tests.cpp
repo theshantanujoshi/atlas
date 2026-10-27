@@ -210,6 +210,70 @@ void fault_tests() {
     std::cout << "PASS actual malformed requests, partial launch cleanup, abrupt child death, surviving VM and repeated worker cleanup\n";
 }
 
+void terminal_reply_tests() {
+    std::vector<wchar_t> module(32768);
+    const auto length = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
+    require(length > 0 && length < module.size(), "Cannot locate the terminal-reply fixture");
+    const auto fixture = std::filesystem::path(std::wstring(module.data(), length)).parent_path() / L"worker_fixture.exe";
+    const hybrid::VmConfig config{"terminal", "smoke"};
+
+    for (const auto* mode : {L"false-terminal-start", L"false-terminal-inspect", L"false-terminal-config",
+                             L"false-terminal-stage", L"false-prestart-inspect"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select false terminal reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            if (std::wstring_view(mode) != L"false-prestart-inspect") {
+                try { worker.start(); } catch (const std::runtime_error&) {}
+            }
+            const auto snapshot = worker.inspect();
+            const auto expected_reason = std::wstring_view(mode) == L"false-terminal-config"
+                ? "configuration" : "terminal";
+            require(snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.outcome == hybrid::Outcome::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    snapshot.result.diagnostic.find(expected_reason) != std::string::npos &&
+                    !worker.metrics().alive,
+                    "False terminal reply became a successful guest result or left its worker alive");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
+
+    for (const auto* mode : {L"valid-terminal-start", L"valid-terminal-inspect"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select valid terminal reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            worker.start();
+            const auto snapshot = worker.wait();
+            require(snapshot.state == hybrid::VmState::stopped &&
+                    snapshot.result.outcome == hybrid::Outcome::halted &&
+                    snapshot.result.rax == 42 && snapshot.result.output == "*" &&
+                    snapshot.result.data_word == 0,
+                    "Valid immediate or inspected guest completion was rejected");
+            worker.shutdown();
+            require(!worker.metrics().alive, "Valid terminal fixture worker survived shutdown");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
+    require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"valid-terminal-start") != FALSE,
+            "Cannot select false fault-fixture completion");
+    {
+        const hybrid::VmConfig fault_config{"terminal", "loop"};
+        hybrid::WorkerVm worker(fault_config, fixture);
+        worker.configure(fault_config);
+        try { worker.start(); } catch (const std::runtime_error&) {}
+        const auto snapshot = worker.inspect();
+        require(snapshot.state == hybrid::VmState::failed &&
+                snapshot.result.outcome == hybrid::Outcome::failed &&
+                snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                !worker.metrics().alive,
+                "Fault fixture claimed a successful guest result");
+    }
+    SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    std::cout << "PASS false terminal start/inspect replies fail closed; valid terminal lifecycle survives\n";
+}
+
 void control_timeout_recovery() {
     std::vector<wchar_t> module(32768);
     const auto length = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
@@ -256,6 +320,7 @@ int main(int argc, char** argv) {
         if (argc == 1) { real_workers(); }
         else if (argc == 2 && std::string_view(argv[1]) == "faults") { fault_tests(); }
         else if (argc == 2 && std::string_view(argv[1]) == "recovery-timeout") { control_timeout_recovery(); }
+        else if (argc == 2 && std::string_view(argv[1]) == "terminal-replies") { terminal_reply_tests(); }
         else { throw std::invalid_argument("Unknown worker test scenario"); }
         return 0;
     }
