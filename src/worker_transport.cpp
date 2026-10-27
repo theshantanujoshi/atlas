@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdio>
+#include <sstream>
 
 namespace hybrid::detail {
 void win_check(BOOL success, const char* operation) {
@@ -21,19 +22,58 @@ void Handle::reset(HANDLE handle) noexcept {
     handle_ = handle;
 }
 
+ProcessObservation observe_process(HANDLE process, DWORD timeout, const CleanupApi& api) noexcept {
+    if (!process) { return {ProcessState::not_created, WAIT_OBJECT_0, 0}; }
+    if (process == INVALID_HANDLE_VALUE) { return {ProcessState::unknown, WAIT_FAILED, ERROR_INVALID_HANDLE}; }
+    const auto wait = api.wait(process, timeout);
+    if (wait == WAIT_OBJECT_0) { return {ProcessState::terminated, wait, 0}; }
+    if (wait == WAIT_TIMEOUT) { return {ProcessState::running, wait, 0}; }
+    return {ProcessState::unknown, wait, wait == WAIT_FAILED ? api.last_error() : 0};
+}
+CleanupResult cleanup_process(HANDLE process, HANDLE job, bool job_verified, const CleanupApi& api) noexcept {
+    CleanupResult result;
+    result.before = observe_process(process, 0, api);
+    result.after = result.before;
+    if (result.before.state == ProcessState::not_created || result.before.state == ProcessState::terminated ||
+        process == INVALID_HANDLE_VALUE) {
+        return result;
+    }
+    // An unobservable process may still be running. Request termination and
+    // wait on its exact process handle even when the request itself fails.
+    result.request_attempted = true;
+    result.used_job = job_verified;
+    result.request_succeeded = (job_verified ? api.terminate_job(job, 1) : api.terminate_process(process, 1)) != FALSE;
+    if (!result.request_succeeded) { result.request_error = api.last_error(); }
+    result.after = observe_process(process, 5000, api);
+    return result;
+}
+std::string cleanup_diagnostic(const CleanupResult& result) {
+    std::ostringstream stream;
+    stream << "initial_wait=" << result.before.wait_result << " initial_error=" << result.before.error
+           << " termination=" << (result.request_attempted ? (result.used_job ? "job" : "process") : "not_needed")
+           << " request_succeeded=" << result.request_succeeded << " request_error=" << result.request_error
+           << " final_wait=" << result.after.wait_result << " final_error=" << result.after.error
+           << " confirmed_terminated=" << result.confirmed_terminated();
+    return stream.str();
+}
+std::string launch_failure_diagnostic(std::string_view cause, const CleanupResult& result) {
+    return std::string(cause) + "; worker cleanup: " + cleanup_diagnostic(result);
+}
 bool ChildProcess::alive() const noexcept {
-    return process && WaitForSingleObject(process.get(), 0) == WAIT_TIMEOUT;
+    const auto state = observe_process(process.get(), 0).state;
+    return state != ProcessState::not_created && state != ProcessState::terminated;
 }
 bool ChildProcess::terminate() noexcept {
-    if (!alive()) { return true; }
-    // The process handle comes only from our successful CreateProcess call.
-    // Before job assignment, the child remains suspended and is still owned.
-    if (assigned) { TerminateJobObject(job.get(), 1); }
-    else { TerminateProcess(process.get(), 1); }
-    return WaitForSingleObject(process.get(), 5000) == WAIT_OBJECT_0;
+    // Before launch verification, terminate only the exact child process;
+    // afterward its verified job is the cleanup target.
+    last_cleanup = cleanup_process(process.get(), job.get(), job_verified);
+    return last_cleanup.confirmed_terminated();
 }
 ChildProcess::~ChildProcess() {
-    if (!terminate()) { std::fputs("Owned worker did not terminate within the cleanup deadline\n", stderr); }
+    if (!terminate()) {
+        std::fprintf(stderr, "Owned worker cleanup unresolved: pid=%lu request_error=%lu final_wait=%lu final_error=%lu\n",
+                     pid, last_cleanup.request_error, last_cleanup.after.wait_result, last_cleanup.after.error);
+    }
 }
 
 namespace {
@@ -42,11 +82,11 @@ struct AttributeList {
     LPPROC_THREAD_ATTRIBUTE_LIST value = nullptr;
     AttributeList() {
         SIZE_T size = 0;
-        InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+        InitializeProcThreadAttributeList(nullptr, 2, 0, &size);
         if (size == 0) { win_check(FALSE, "InitializeProcThreadAttributeList(size)"); }
         storage.resize(size);
         value = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
-        if (!InitializeProcThreadAttributeList(value, 1, 0, &size)) {
+        if (!InitializeProcThreadAttributeList(value, 2, 0, &size)) {
             value = nullptr;
             win_check(FALSE, "InitializeProcThreadAttributeList");
         }
@@ -114,6 +154,19 @@ bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> byte
 }
 } // namespace
 
+void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread) {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    win_check(QueryInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits), nullptr),
+              "QueryInformationJobObject(worker limits)");
+    if ((limits.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE) == 0) {
+        throw std::runtime_error("Worker job lacks kill-on-close");
+    }
+    BOOL member = FALSE;
+    win_check(IsProcessInJob(process, job, &member), "IsProcessInJob(worker job)");
+    if (!member) { throw std::runtime_error("Worker is not in its assigned job"); }
+    if (ResumeThread(thread) == static_cast<DWORD>(-1)) { win_check(FALSE, "ResumeThread(worker)"); }
+}
+
 std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable) {
     if (executable.empty()) {
         std::vector<wchar_t> module(32768);
@@ -148,10 +201,15 @@ std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable) {
     win_check(SetInformationJobObject(child->job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)),
               "SetInformationJobObject");
 
-    AttributeList attributes;
+    // Attribute values must outlive the list. The job handle is used for
+    // creation-time assignment but is deliberately absent from inherited.
+    HANDLE job_handle = child->job.get();
     std::array<HANDLE, 3> inherited{child_input.get(), child_output.get(), child_error.get()};
+    AttributeList attributes;
     win_check(UpdateProcThreadAttribute(attributes.value, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                                        inherited.data(), sizeof(inherited), nullptr, nullptr), "UpdateProcThreadAttribute(handles)");
+    win_check(UpdateProcThreadAttribute(attributes.value, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+                                       &job_handle, sizeof(job_handle), nullptr, nullptr), "UpdateProcThreadAttribute(job)");
     STARTUPINFOEXW startup{};
     startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -167,9 +225,13 @@ std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable) {
     child->process.reset(info.hProcess);
     Handle main_thread(info.hThread);
     child->pid = info.dwProcessId;
-    win_check(AssignProcessToJobObject(child->job.get(), child->process.get()), "AssignProcessToJobObject");
-    child->assigned = true;
-    if (ResumeThread(main_thread.get()) == static_cast<DWORD>(-1)) { win_check(FALSE, "ResumeThread(worker)"); }
+    try { verify_job_and_resume_worker(child->job.get(), child->process.get(), main_thread.get()); }
+    catch (const std::exception& error) {
+        const std::string launch_error = error.what();
+        child->terminate();
+        throw std::runtime_error(launch_failure_diagnostic(launch_error, child->last_cleanup));
+    }
+    child->job_verified = true;
     return child;
 }
 
