@@ -1,0 +1,84 @@
+{
+  "status": "awaiting_review",
+  "operator": "Codex (agent-authored walkthrough)",
+  "observer": "tabletop recorder; answers require owner review",
+  "host": "LAPTOP-2O63UI8T",
+  "executable": "D:\\hypervisor\\build\\Release\\hybrid_vmm.exe",
+  "executable_sha256": "d6d2ab3e3568aa8ca044bfcbd9799f53b7e420235b37ec49cb23941267863598",
+  "started_at_utc": "2026-10-27T07:41:12.2192361+00:00",
+  "completed_at_utc": "2026-10-27T07:41:49.3556941+00:00",
+  "cards": [
+    {
+      "id": 1,
+      "title": "Unsupported WHP",
+      "scenario": "The partition probe exits 1 with success:false. VM alpha has a configure failure naming WHvSetupPartition. Can this host accept new VMs? What would permit return to use?",
+      "detected_at_utc": "2026-10-27T07:41:19.9230649+00:00",
+      "answered_at_utc": "2026-10-27T07:41:19.9299176+00:00",
+      "elapsed_ms": 7.0,
+      "diagnosis": "WHP partition setup failed; this host is not ready for new VMs.",
+      "action": "Stop VM admission, preserve alpha's snapshot, stderr and HRESULT, check Windows/WHP prerequisites and escalate or use only an already approved host.",
+      "verification": "Investigate the setup error; require a successful partition probe, whp_setup and full real-WHP Release suite, then a supported smoke check before return to use.",
+      "review": "pending"
+    },
+    {
+      "id": 2,
+      "title": "Failed guest",
+      "scenario": "wait alpha returns state:failed, failure_stage:run, outcome:failed, and Execution deadline exceeded. How do you remove the failed reservation and verify supported service?",
+      "detected_at_utc": "2026-10-27T07:41:27.1049605+00:00",
+      "answered_at_utc": "2026-10-27T07:41:27.1245505+00:00",
+      "elapsed_ms": 20.0,
+      "diagnosis": "Alpha is a failed guest run due to deadline; it cannot be restarted in place.",
+      "action": "Preserve the failed snapshot and host diagnostics, issue delete alpha, investigate or correct the cause before creating a supported built-in VM.",
+      "verification": "Confirm delete and worker cleanup, run the recovery smoke check with outcome passed; if the failure repeats, stop use and run focused lifecycle and I/O tests before full Release verification.",
+      "review": "pending"
+    },
+    {
+      "id": 3,
+      "title": "Unresponsive worker",
+      "scenario": "A five-second control transaction timed out for VM beta and its worker PID. Another VM remains running. What evidence and actions keep the healthy VM safe, and how do you verify no orphan?",
+      "detected_at_utc": "2026-10-27T07:41:32.5066407+00:00",
+      "answered_at_utc": "2026-10-27T07:41:32.5095936+00:00",
+      "elapsed_ms": 3.0,
+      "diagnosis": "Beta's control transaction timed out, indicating an unresponsive worker; the healthy VM must remain isolated.",
+      "action": "Preserve beta's PID, failed snapshot and stderr record; inspect the other VM, delete beta only, and escalate a confirmed orphan after verifying its PID and command line.",
+      "verification": "Require no orphan, the healthy VM still manageable, worker_faults and recovery_timeout passing, and a supported smoke check within 10 minutes of detection.",
+      "review": "pending"
+    },
+    {
+      "id": 4,
+      "title": "Supervisor death",
+      "scenario": "The supervisor vanished while two loop fixtures ran. What must be checked before restart, and what proves that supported service recovered?",
+      "detected_at_utc": "2026-10-27T07:41:38.3056461+00:00",
+      "answered_at_utc": "2026-10-27T07:41:38.3085681+00:00",
+      "elapsed_ms": 3.0,
+      "diagnosis": "The supervisor terminated; its kill-on-close jobs should terminate both workers, and VM state is not persisted.",
+      "action": "Preserve logs and artifact hash, confirm the old supervisor and both owned worker PIDs exited, then restart the same verified executable and recreate only intended reservations.",
+      "verification": "Require no orphan or hash change, supervisor_death passing, and a supported smoke result within 10 minutes of detection before routine use.",
+      "review": "pending"
+    },
+    {
+      "id": 5,
+      "title": "Host restart",
+      "scenario": "Atlas was stopped for a scheduled reboot. What evidence is required before the reboot and what checks follow it? This card is hypothetical; do not reboot for the tabletop.",
+      "detected_at_utc": "2026-10-27T07:41:44.0758824+00:00",
+      "answered_at_utc": "2026-10-27T07:41:44.0790949+00:00",
+      "elapsed_ms": 3.0,
+      "diagnosis": "A scheduled host restart interrupts ephemeral Atlas state and needs the incident owner's authority; no reboot is being performed in this tabletop.",
+      "action": "Before reboot request quit, preserve stdout, stderr, UTC detection time and executable hash, verify no workers, and check unrelated workloads; only the owner schedules the restart.",
+      "verification": "After reboot require no stale Atlas processes, unchanged hash, successful WHP partition probe, supported smoke within 10 minutes of detection, and full real-WHP Release suite. Mark actual reboot untested.",
+      "review": "pending"
+    },
+    {
+      "id": 6,
+      "title": "Rollback",
+      "scenario": "The active executable fails health checks, and the previous approved artifact path or SHA-256 has not been supplied. May you replace it? What inputs and checks are needed? This card is hypothetical; do not replace files.",
+      "detected_at_utc": "2026-10-27T07:41:49.3480793+00:00",
+      "answered_at_utc": "2026-10-27T07:41:49.3513371+00:00",
+      "elapsed_ms": 3.0,
+      "diagnosis": "Rollback cannot proceed because the previous approved artifact and expected SHA-256 are missing.",
+      "action": "Stop Atlas, preserve logs and current hash, verify no workers remain, and escalate to the rollback owner; do not replace the executable with an arbitrary build.",
+      "verification": "Once an approved previous artifact and hash exist, the owner verifies its SHA-256, restores it, then requires the WHP probe, supported smoke within 15 minutes of detection, and the full real-WHP Release suite. Mark actual replacement untested.",
+      "review": "pending"
+    }
+  ]
+}
