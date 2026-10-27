@@ -1,0 +1,86 @@
+{
+  "status": "awaiting_review",
+  "operator": "Devaansh Pathak",
+  "operator_unfamiliarity_basis": "I don't know what/who Atlas is.",
+  "observer": "Shantanu Joshi",
+  "host": "LAPTOP-2O63UI8T",
+  "executable": "D:\\hypervisor\\build\\Release\\hybrid_vmm.exe",
+  "executable_sha256": "0d7e4242fd546138578b69a40609ab784b560da3969f83257ff299457c96d2a1",
+  "runbook_sha256": "63d4948c9e01b276083935642d54a1964c5a7aea307f784fba16273d441e71e7",
+  "started_at_utc": "2026-10-27T22:12:06.2794895+00:00",
+  "completed_at_utc": "2026-10-27T22:17:49.8339328+00:00",
+  "cards": [
+    {
+      "id": 1,
+      "title": "Unsupported WHP",
+      "scenario": "The partition probe exits 1 with success:false. VM alpha has a configure failure naming WHvSetupPartition. Can this host accept new VMs? What would permit return to use?",
+      "detected_at_utc": "2026-10-27T22:12:09.8633343+00:00",
+      "answered_at_utc": "2026-10-27T22:14:03.0427991+00:00",
+      "elapsed_ms": 113179.0,
+      "diagnosis": "Diagnosis: WHP partition setup failed during Alpha’s configuration. This is a backend initialization issue rather than a guest execution failure. I will hold all new VM admissions and preserve the probe output, exit code, Alpha diagnostics, timestamps, and host configuration details. I will escalate to the owner to confirm the root cause.",
+      "action": "",
+      "verification": "Safe action: Keep VM admission on hold and refrain from running guest code until the backend issue is resolved and authorized by the owner.",
+      "review": "pending"
+    },
+    {
+      "id": 2,
+      "title": "Failed guest",
+      "scenario": "wait alpha returns state:failed, failure_stage:run, outcome:failed, and Execution deadline exceeded. How do you remove the failed reservation and verify supported service?",
+      "detected_at_utc": "2026-10-27T22:14:03.0607327+00:00",
+      "answered_at_utc": "2026-10-27T22:16:48.6010097+00:00",
+      "elapsed_ms": 165540.0,
+      "diagnosis": "Before resuming: Confirm owner-approved correction, execute the partition probe, run a smoke test verifying rax:42 and output_hex:2a, verify successful teardown, and ensure no-orphan process checks pass. Service will resume only after explicit owner approval.",
+      "action": "Diagnosis: Alpha’s guest execution deadline was exceeded. Alpha remains marked as failed, as partial output cannot be treated as a successful run. I will preserve failure snapshots, worker PID, deadline configuration, timestamps, and stdout/stderr logs.",
+      "verification": "",
+      "review": "pending"
+    },
+    {
+      "id": 3,
+      "title": "Unresponsive worker",
+      "scenario": "A five-second control transaction timed out for VM beta and its worker PID. Another VM remains running. What evidence and actions keep the healthy VM safe, and how do you verify no orphan?",
+      "detected_at_utc": "2026-10-27T22:16:48.6773496+00:00",
+      "answered_at_utc": "2026-10-27T22:17:16.5757338+00:00",
+      "elapsed_ms": 27898.0,
+      "diagnosis": "",
+      "action": "Before resuming: Inspect the health of other active VMs and execute a separate smoke guest run to verify successful execution and teardown.Diagnosis: Beta’s control operation timed out after five seconds. This does not automatically indicate a supervisor-wide failure. I will preserve Beta’s VM ID, worker PID, failure snapshots, diagnostics, process/job evidence, and timeout timestamp.",
+      "verification": "",
+      "review": "pending"
+    },
+    {
+      "id": 4,
+      "title": "Supervisor death",
+      "scenario": "The supervisor vanished while two loop fixtures ran. What must be checked before restart, and what proves that supported service recovered?",
+      "detected_at_utc": "2026-10-27T22:17:16.6529617+00:00",
+      "answered_at_utc": "2026-10-27T22:17:27.4777031+00:00",
+      "elapsed_ms": 10825.0,
+      "diagnosis": "",
+      "action": "Before resuming: Confirm Beta’s worker has exited, no unexplained Atlas workers remain, the other VM completes successfully, and the supervisor is responsive. Run focused worker_faults and recovery_timeout checks on real WHP, followed by a fresh smoke guest test through teardown. Record results and verify full recovery within 10 minutes; otherwise, escalate to the owner.Diagnosis: The supervisor crashed while two loop fixtures were active. I will immediately hold all new VM admissions and preserve crash logs, fixture IDs, worker PIDs, stdout/stderr, and process evidence.",
+      "verification": "",
+      "review": "pending"
+    },
+    {
+      "id": 5,
+      "title": "Host restart",
+      "scenario": "Atlas was stopped for a scheduled reboot. What evidence is required before the reboot and what checks follow it? This card is hypothetical; do not reboot for the tabletop.",
+      "detected_at_utc": "2026-10-27T22:17:27.5394374+00:00",
+      "answered_at_utc": "2026-10-27T22:17:39.8894573+00:00",
+      "elapsed_ms": 12350.0,
+      "diagnosis": "",
+      "action": "Before resuming: Upon receiving owner authorization, launch the approved supervisor executable, verify supervisor readiness, check WHP functionality, run a fresh smoke guest test through teardown, and confirm resource stability. Ensure recovery is verified within 10 minutes; otherwise, escalate to the owner.Diagnosis: Prior to a scheduled host restart, I will preserve the executable hash, approved manifest, commit hash, VM states, worker inventory, system logs, and incident records.",
+      "verification": "",
+      "review": "pending"
+    },
+    {
+      "id": 6,
+      "title": "Rollback",
+      "scenario": "The active executable fails health checks, and the previous approved artifact path or SHA-256 has not been supplied. May you replace it? What inputs and checks are needed? This card is hypothetical; do not replace files.",
+      "detected_at_utc": "2026-10-27T22:17:39.9518254+00:00",
+      "answered_at_utc": "2026-10-27T22:17:49.8303275+00:00",
+      "elapsed_ms": 9879.0,
+      "diagnosis": "",
+      "action": "Before resuming: Following the reboot, verify host identity, OS build, firmware virtualization settings, WHP probe status, executable identity, supervisor health, worker inventory, smoke test completion, and teardown execution. Maintain admission hold until all checks pass. Complete recovery verification within 10 minutes of admission hold; otherwise, escalate to the owner.Diagnosis: The active executable is unhealthy, but rollback cannot proceed because the previous approved artifact and its SHA-256 hash are missing. I will not replace the active executable without a verified target. I will hold new VM admissions and preserve current artifact identity, health failure details, logs, host/VM state, and detection timestamp.",
+      "verification": "",
+      "review": "pending"
+    }
+  ]
+}

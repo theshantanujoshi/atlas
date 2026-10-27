@@ -47,6 +47,8 @@ only after recording evidence for its acceptance criteria.
 
   - Evidence removal (2026-10-28): at Shantanu Joshi's request, all seven tracked `docs/results/day-3-t5-*.log` files were deleted from the local workspace and removed from the current Git tree. Historical summaries, hashes, and the linked CI run remain, but local raw-log verification is no longer available from this checkout. T5 acceptance is still open.
 
+  - Timed recorder review (2026-10-28): [raw Devaansh JSON](../docs/results/day-3-t5-operator-tabletop.json) contains six measured card intervals and matching local executable/runbook hashes. The [review](../docs/results/day-3-t5-operator-tabletop-review.md) finds one empty action and five empty verification fields, with answer text shifted into later cards. Timestamps cannot be reassigned to reconstructed answers; no six-card pass is established. T5 remains unchecked.
+
 ## Day 4 — Candidate build
 
 - [x] **T6: Build a traceable artifact.** Add clean Windows Release CI, real-WHP runner gate, toolchain/version record, packaged binary/docs, checksum and commit ID. **Accept:** an immutable candidate can be rebuilt from the recorded commit. **Verify:** clean checkout build and complete current CTest suite on actual WHP; compare artifact manifest. **Depends:** T2, T3, T4. **Files:** CI configuration, CMake/build scripts, release manifest/docs. **Size:** medium.
