@@ -38,6 +38,7 @@ then `quit`. The guest computes 42, emits `*` and halts. See the
 - [Approved architecture](docs/architecture-design.md), [process amendment](docs/architecture-process-amendment.md), [decision records](docs/adr/0001-whp.md)
   and [glossary](docs/glossary.md).
 - [Build/setup instructions](docs/build-and-test.md) and [guest execution](docs/guest-execution.md).
+- [Benchmark and full-test host specifications](BENCH_SPECS.md).
 - [Operator recovery runbook](docs/recovery-runbook.md).
 - [Functional evidence](docs/results/functional-results.md),
   [benchmark report](docs/results/benchmark-report.md),
