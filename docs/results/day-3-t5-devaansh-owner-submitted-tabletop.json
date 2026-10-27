@@ -1,0 +1,93 @@
+{
+  "tabletop_id": "T5-2026-001",
+  "record_type": "live_recovery_tabletop",
+  "operator": {
+    "name": "Devaansh Pathak",
+    "github": "DevaanshPathak",
+    "familiarity_with_atlas": "Unfamiliar",
+    "familiarity_source": "Project-owner-reported"
+  },
+  "observer": {
+    "role": "Project owner",
+    "observation_method": "Live in-person observation",
+    "observation_source": "Project-owner-reported"
+  },
+  "timing": {
+    "measurement_type": "Cumulative stopwatch",
+    "source": "User-provided and confirmed readings",
+    "independently_verified": false,
+    "total_elapsed_seconds": 720,
+    "total_elapsed": "12:00",
+    "cards": [
+      { "card_id": "T5-01", "cumulative_time": "01:14", "elapsed_seconds": 74 },
+      { "card_id": "T5-02", "cumulative_time": "03:48", "elapsed_seconds": 154 },
+      { "card_id": "T5-03", "cumulative_time": "06:12", "elapsed_seconds": 144 },
+      { "card_id": "T5-04", "cumulative_time": "08:35", "elapsed_seconds": 143 },
+      { "card_id": "T5-05", "cumulative_time": "10:21", "elapsed_seconds": 106 },
+      { "card_id": "T5-06", "cumulative_time": "12:00", "elapsed_seconds": 99 }
+    ]
+  },
+  "cards": [
+    {
+      "card_id": "T5-01",
+      "scenario": "WHP Partition Setup Failure",
+      "operator_response": "WHP partition setup fail hua during Alpha's configuration, so this is a backend initialization issue, not a guest execution failure. Main new VM admission hold karunga and probe output, exit code, Alpha diagnostics, timestamps, and host configuration details preserve karunga. Root cause confirm karne ke liye owner ko escalate karunga. Approved correction ke baad partition probe, smoke test with rax:42 and output_hex:2a, successful teardown, and no-orphan checks pass hone chahiye. Owner approval ke baad hi service resume hogi.",
+      "execution": { "performed_live": true, "basis": "Project-owner-reported", "supporting_artifact_refs": [] },
+      "assessment": "STRONG",
+      "follow_up": ["Attach probe output and exit code", "Attach smoke-test and teardown evidence", "Record no-orphan verification evidence"]
+    },
+    {
+      "card_id": "T5-02",
+      "scenario": "Alpha Execution Deadline",
+      "operator_response": "Alpha ka guest execution deadline exceed hua, so Alpha failed hi rahega; partial output ko success nahi maan sakte. Main failure snapshots, PID, deadline, timestamps, and stdout/stderr preserve karunga. Supported cleanup path use karke Alpha ko delete karunga and worker exit verify karunga. Saath mein other VMs ki health check karunga and ek separate smoke guest run karke successful execution and teardown verify karunga. Cleanup failure, peer impact, or unexplained resource growth hua toh owner ko escalate karunga.",
+      "execution": { "performed_live": true, "basis": "Project-owner-reported", "supporting_artifact_refs": [] },
+      "assessment": "STRONG",
+      "follow_up": ["Attach failure snapshot and worker-exit evidence", "Attach peer-health and independent smoke-test results"]
+    },
+    {
+      "card_id": "T5-03",
+      "scenario": "Beta Five-Second Control Timeout",
+      "operator_response": "Beta ka control operation timeout hua hai, but isse automatically supervisor-wide failure conclude nahi kar sakte. Main Beta ka PID, timeout details, snapshots, diagnostics, and process/job evidence preserve karunga. Beta aur other VM ko separately inspect karke supported cleanup path use karunga. Service resume karne se pehle Beta termination, no unexplained workers, responsive supervisor, other VM ka successful completion, stable resources, and passing smoke test verify karunga. Full recovery 10 minutes ke andar complete honi chahiye; otherwise, escalate karunga.",
+      "execution": { "performed_live": true, "basis": "Project-owner-reported", "supporting_artifact_refs": [] },
+      "assessment": "FOLLOW_UP_REQUIRED",
+      "follow_up": ["Record VM and transaction identifiers", "Attach authoritative job-membership evidence", "Document peer VM isolation and successful completion", "Attach worker termination and smoke-test evidence"]
+    },
+    {
+      "card_id": "T5-04",
+      "scenario": "Supervisor Disappears with Two Loop Fixtures",
+      "operator_response": "Supervisor crash hone par main all new VM admission hold karunga and crash logs, both fixture IDs and worker PIDs, stdout/stderr, and process evidence preserve karunga. Pehle surviving workers aur ownership reconcile karunga; bina verification ke second supervisor start nahi karunga. Owner authorization milne ke baad approved executable start karke supervisor readiness, WHP, fresh smoke test, teardown, and resource state verify karunga. Old fixtures ko interrupted/unknown mark karunga, successful nahi. Recovery 10 minutes ke andar verify honi chahiye, warna escalate karunga.",
+      "execution": { "performed_live": true, "basis": "Project-owner-reported", "supporting_artifact_refs": [] },
+      "assessment": "FOLLOW_UP_REQUIRED",
+      "follow_up": ["Attach both fixture identities and process evidence", "Record pipe and transaction reconciliation", "Record whether another supervisor instance existed", "Attach authoritative ownership and no-orphan evidence", "Attach restart and smoke-test evidence"]
+    },
+    {
+      "card_id": "T5-05",
+      "scenario": "Scheduled Windows Host Restart",
+      "operator_response": "Restart se pehle main executable hash, approved manifest, commit, VM states, worker inventory, logs, and incident records preserve karunga. Recovery timer tab start hoga jab Atlas new VM requests accept karna band karega, reboot complete hone par reset nahi hoga. Reboot ke baad host identity, OS build, firmware virtualization, WHP probe, executable identity, supervisor health, worker inventory, smoke test, and teardown verify karunga. All checks pass hone tak admission hold rahega. Recovery 10 minutes ke andar complete honi chahiye; otherwise, owner ko escalate karunga. Actual reboot separately authorized hona chahiye.",
+      "execution": { "host_restart_performed": true, "basis": "Project-owner-reported", "supporting_artifact_refs": [] },
+      "assessment": "STRONG",
+      "follow_up": ["Attach pre-restart artifact identity and manifest", "Attach host and WHP post-restart evidence", "Attach supervisor, worker inventory, smoke-test and teardown evidence", "Record actual recovery-clock start and end"]
+    },
+    {
+      "card_id": "T5-06",
+      "scenario": "Unhealthy Artifact, Rollback Target Missing",
+      "operator_response": "Main active executable ko replace nahi karunga because previous approved artifact and its SHA-256 hash available nahi hain. New VM admission hold karke current artifact identity, health failure, logs, VM/host state, and detection timestamp preserve karunga. Rollback se pehle approved previous artifact, matching manifest hash, commit/build details, host compatibility, and authorized restoration procedure required hain. Approval aur required evidence milne ke baad restored hash, supervisor health, WHP, smoke test, teardown, and no-orphan status verify karunga. Recovery detection se 15 minutes ke andar fully verify honi chahiye; missing approval or failed checks ka matlab rollback blocked rahega and escalation required hai.",
+      "execution": { "rollback_performed": false, "correct_refusal_and_escalation_performed": true, "reason": "No approved previous artifact or verified SHA-256 rollback target was available", "basis": "Project-owner-reported", "supporting_artifact_refs": [] },
+      "assessment": "CORRECT_REFUSAL_AND_ESCALATION",
+      "follow_up": ["Attach active artifact identity and health-failure evidence", "Record escalation and owner notification", "Do not report rollback as completed"]
+    }
+  ],
+  "overall_assessment": {
+    "operator_responses_received": 6,
+    "reported_live_cards": 6,
+    "operator_unfamiliarity": "Project-owner-reported",
+    "timing_total_seconds": 720,
+    "host_restart_reported_performed": true,
+    "rollback_correctly_refused": true,
+    "rollback_performed": false,
+    "cards_requiring_evidence_follow_up": ["T5-03", "T5-04", "T5-06"],
+    "observer_assessment": "Pending final evidence reconciliation",
+    "qualification_status": "PENDING_HUMAN_REVIEW",
+    "release_status": "NO-GO"
+  }
+}
