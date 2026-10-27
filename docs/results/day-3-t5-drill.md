@@ -12,10 +12,10 @@ not a changed executable. This is not frozen-candidate evidence for Day 6/7.
 | Command | Result |
 |---|---|
 | `cmake --build build --config Release` | Passed, Release binaries built after adding the drill CTest entry. |
-| `ctest --test-dir build -C Release -R '^recovery_drill$' -V` | Passed 1/1; [raw output](day-3-t5-recovery-drill.log). |
-| `ctest --test-dir build -C Release -R '^recovery_timeout$' -V` | Passed 1/1; a silent worker hit the five-second bound, then a fresh real-WHP `smoke` guest succeeded 107 ms after detection ([raw output](day-3-t5-control-timeout.log)). |
+| `ctest --test-dir build -C Release -R '^recovery_drill$' -V` | Passed 1/1; raw output removed from the current tree at the owner's request. |
+| `ctest --test-dir build -C Release -R '^recovery_timeout$' -V` | Passed 1/1; a silent worker hit the five-second bound, then a fresh real-WHP `smoke` guest succeeded 107 ms after detection. Raw output removed from the current tree. |
 | `pwsh -NoProfile -File tools/recovery-smoke.ps1 -Executable build/Release/hybrid_vmm.exe` | Passed; supported smoke guest returned RAX 42 and output byte `2a`, elapsed 210 ms. |
-| `ctest --test-dir build -C Release --output-on-failure` | Initial run passed 15/15; after adding `recovery_timeout`, passed 16/16 with zero failed or skipped ([latest raw output](day-3-t5-16-ctest.log)). |
+| `ctest --test-dir build -C Release --output-on-failure` | Initial run passed 15/15; after adding `recovery_timeout`, passed 16/16 with zero failed or skipped. Local raw output removed from the current tree; the linked CI run below remains available. |
 
 After commit `22867f4` was pushed, [GitHub Actions run 40464152973](https://github.com/theshantanujoshi/atlas/actions/runs/40464152973)
 completed successfully. Its self-hosted real WHP job ran `recovery_timeout`
@@ -52,3 +52,7 @@ retains the earlier failure.
   the `hybrid_vmm.exe` SHA-256 remained the one recorded above. This test was
   run from the current worktree before the T5 update commit, not a frozen
   release candidate.
+- The seven Day 3 T5 `.log` files were removed from the current Git tree and
+  local workspace at the owner's request on 2026-10-28. The measurements in
+  this record are historical summaries; the linked CI run is separate retained
+  evidence.

@@ -3,3 +3,4 @@
 /.superpowers/
 *.user
 *.pdb
+/docs/results/day-3-t5-*.log
