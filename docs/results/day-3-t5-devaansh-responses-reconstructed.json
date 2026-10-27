@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "record_type": "reconstructed_from_prior_submission",
+  "status": "untimed_incomplete",
+  "operator": "Devaansh",
+  "operator_unfamiliarity_basis": "Reported by Shantanu Joshi: had not read or written Atlas code",
+  "observer": "Shantanu Joshi",
+  "observer_guide_seen_before_answers": false,
+  "source_path": "docs/results/day-3-t5-devaansh-submission-raw.md",
+  "source_sha256": "9a1ce8a152c9c9d6e131c84a97a439ea9920f18d204aa2a4ecb248ea16b1460f",
+  "reported_session_window": {
+    "date": "2026-10-27",
+    "start_local": "22:00",
+    "end_local": "22:10",
+    "timezone": "Asia/Kolkata",
+    "precision": "approximate overall window reported by observer; no per-card timestamps captured"
+  },
+  "executable_sha256": null,
+  "runbook_sha256_at_session": null,
+  "cards": [
+    {
+      "id": 1,
+      "title": "WHP Partition Setup Failure",
+      "response_verbatim": "WHP partition setup failed during Alpha's configuration, indicating a backend initialization issue rather than a guest execution failure. I will hold admission of new VMs and preserve the probe output, exit code, Alpha diagnostics, timestamps, and host configuration details. I will escalate the issue to the owner to confirm the root cause. Following an approved correction, the partition probe, smoke test with rax:42 and output_hex:2a, successful teardown, and no-orphan checks must all pass. The service will resume only after owner approval.",
+      "revealed_at_utc": null,
+      "answered_at_utc": null,
+      "elapsed_ms": null
+    },
+    {
+      "id": 2,
+      "title": "Alpha Execution Deadline",
+      "response_verbatim": "Alpha exceeded its guest execution deadline and will therefore remain classified as failed; partial output cannot be considered a success. I will preserve failure snapshots, PID, deadline, timestamps, and stdout/stderr. I will delete Alpha using the supported cleanup procedure and verify that its worker has exited. I will also check the health of other VMs and run a separate smoke guest to verify successful execution and teardown. Any cleanup failure, impact on peer VMs, or unexplained resource growth will be escalated to the owner.",
+      "revealed_at_utc": null,
+      "answered_at_utc": null,
+      "elapsed_ms": null
+    },
+    {
+      "id": 3,
+      "title": "Beta Five-Second Control Timeout",
+      "response_verbatim": "Beta's control operation timed out, but this does not automatically indicate a supervisor-wide failure. I will preserve Beta's PID, timeout details, snapshots, diagnostics, and process/job evidence. I will inspect Beta and the other VM separately and use the supported cleanup procedure. Before resuming the service, I will verify Beta's termination, the absence of unexplained workers, supervisor responsiveness, successful completion of the other VM, resource stability, and a passing smoke test. Full recovery must be completed within 10 minutes; otherwise, I will escalate the issue.",
+      "revealed_at_utc": null,
+      "answered_at_utc": null,
+      "elapsed_ms": null
+    },
+    {
+      "id": 4,
+      "title": "Supervisor Disappears with Two Loop Fixtures",
+      "response_verbatim": "If the supervisor crashes, I will hold admission of all new VMs and preserve crash logs, both fixture IDs and worker PIDs, stdout/stderr, and process evidence. I will first reconcile surviving workers and their ownership. I will not start a second supervisor without completing this verification. After receiving owner authorization, I will start the approved executable and verify supervisor readiness, WHP functionality, a fresh smoke test, teardown, and resource state. I will mark the old fixtures as interrupted/unknown rather than successful. Recovery must be verified within 10 minutes; otherwise, I will escalate the issue.",
+      "revealed_at_utc": null,
+      "answered_at_utc": null,
+      "elapsed_ms": null
+    },
+    {
+      "id": 5,
+      "title": "Scheduled Windows Host Restart",
+      "response_verbatim": "Before the restart, I will preserve the executable hash, approved manifest, commit, VM states, worker inventory, logs, and incident records. The recovery timer will start when Atlas stops accepting new VM requests and will not reset when the reboot completes. After the reboot, I will verify host identity, OS build, firmware virtualization, WHP probe, executable identity, supervisor health, worker inventory, smoke test, and teardown. VM admission will remain on hold until all checks pass. Recovery must be completed within 10 minutes; otherwise, I will escalate the issue to the owner. The actual reboot must be authorized separately.",
+      "revealed_at_utc": null,
+      "answered_at_utc": null,
+      "elapsed_ms": null
+    },
+    {
+      "id": 6,
+      "title": "Unhealthy Artifact, Rollback Target Missing",
+      "response_verbatim": "I will not replace the active executable because the previous approved artifact and its SHA-256 hash are unavailable. I will hold admission of new VMs and preserve the current artifact identity, health failure, logs, VM/host state, and detection timestamp. Before proceeding with a rollback, the approved previous artifact, matching manifest hash, commit/build details, host compatibility, and authorized restoration procedure must be available. Once approval and the required evidence are obtained, I will verify the restored hash, supervisor health, WHP, smoke test, teardown, and no-orphan status. Recovery must be fully verified within 15 minutes of detection. Missing approval or failed checks will mean that rollback remains blocked and escalation is required.",
+      "revealed_at_utc": null,
+      "answered_at_utc": null,
+      "elapsed_ms": null
+    }
+  ],
+  "review_path": "docs/results/day-3-t5-devaansh-tabletop-review.md",
+  "qualification_note": "This is a transcription of the prior six responses, not a timed recorder output or a fresh pass. All six remain incomplete under the observer guide."
+}

@@ -14,6 +14,10 @@ answering. The unmodified submitted file was copied to
 `9a1ce8a152c9c9d6e131c84a97a439ea9920f18d204aa2a4ecb248ea16b1460f`,
 before the appended answer block was removed from the operational runbook.
 The current runbook is a procedure, not the raw answer record.
+The six answers are also available as a
+[reconstructed JSON transcription](day-3-t5-devaansh-responses-reconstructed.json).
+That file preserves each response verbatim and leaves all per-card timestamps
+null. It is not output from the timed recorder or evidence of a new pass.
 
 The reported overall window is not a per-card reveal-to-answer timeline;
 Shantanu confirmed that individual card times were not captured. The method
