@@ -86,6 +86,12 @@ if ($listedNames.Count -ne [int]$suite.tests -or $junitNames.Count -ne $listedNa
     @(Compare-Object -ReferenceObject $listedNames -DifferenceObject $junitNames).Count -ne 0) {
     throw 'CTest JUnit does not cover every currently configured test exactly once.'
 }
+foreach ($testcase in @($suite.testcase)) {
+    if ($null -ne $testcase.SelectSingleNode("*[local-name()='failure' or local-name()='error' or local-name()='skipped']") -or
+        ($testcase.HasAttribute('status') -and $testcase.GetAttribute('status') -ne 'run')) {
+        throw "CTest JUnit contains a failed test case: $($testcase.name)"
+    }
+}
 
 $out = [System.IO.Path]::GetFullPath($OutputDirectory)
 if (-not (Test-Path -LiteralPath $out -PathType Container)) {

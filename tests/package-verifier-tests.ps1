@@ -15,8 +15,11 @@ $preflightPath = Join-Path $verification 'whp-preflight.json'
 '{"success":true,"partition_probe":"passed","checks":[{"hresult":"0x00000000"}]}' |
     Set-Content -LiteralPath $preflightPath -Encoding utf8NoBOM
 
-function New-Archive([string]$Name, [string]$SecondCase) {
-    "<testsuite tests=`"2`" failures=`"0`" skipped=`"0`"><testcase name=`"policy`"/><testcase name=`"$SecondCase`"/></testsuite>" |
+function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult = '') {
+    $secondXml = if ($SecondResult) {
+        "<testcase name=`"$SecondCase`">$SecondResult</testcase>"
+    } else { "<testcase name=`"$SecondCase`"/>" }
+    "<testsuite tests=`"2`" failures=`"0`" skipped=`"0`"><testcase name=`"policy`"/>$secondXml</testsuite>" |
         Set-Content -LiteralPath $junitPath -Encoding utf8NoBOM
     $files = @('verification/ctest-results.xml', 'verification/whp-preflight.json') | ForEach-Object {
         $path = Join-Path $stage $_
@@ -55,4 +58,10 @@ $duplicate = Invoke-Verification (New-Archive 'duplicate' 'policy')
 if ($duplicate.exit -eq 0 -or $duplicate.output -notmatch 'duplicate CTest case name') {
     throw "Duplicate CTest case name was accepted or misdiagnosed: $($duplicate.output)"
 }
-Write-Host 'PASS valid package accepted and duplicate CTest case rejected.'
+foreach ($resultElement in @('failure', 'error', 'skipped')) {
+    $hiddenResult = Invoke-Verification (New-Archive "hidden-$resultElement" 'wire' "<$resultElement/>")
+    if ($hiddenResult.exit -eq 0 -or $hiddenResult.output -notmatch 'failed CTest case') {
+        throw "JUnit $resultElement test-case result was hidden by zero suite totals: $($hiddenResult.output)"
+    }
+}
+Write-Host 'PASS valid package accepted; duplicate and hidden failed/error/skipped cases rejected.'

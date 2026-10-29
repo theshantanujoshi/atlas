@@ -60,6 +60,10 @@ try {
         $caseName = [string]$testcase.name
         if ([string]::IsNullOrWhiteSpace($caseName)) { throw 'Bundled CTest JUnit has an unnamed test case.' }
         if (-not $seenCaseNames.Add($caseName)) { throw "Bundled CTest JUnit has a duplicate CTest case name: $caseName" }
+        if ($null -ne $testcase.SelectSingleNode("*[local-name()='failure' or local-name()='error' or local-name()='skipped']") -or
+            ($testcase.HasAttribute('status') -and $testcase.GetAttribute('status') -ne 'run')) {
+            throw "Bundled CTest JUnit has a failed CTest case: $caseName"
+        }
     }
     $preflight = Get-Content -LiteralPath (Join-Path $extract 'verification/whp-preflight.json') -Raw | ConvertFrom-Json
     if ($preflight.success -ne $true -or $preflight.partition_probe -ne 'passed' -or
