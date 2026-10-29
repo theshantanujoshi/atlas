@@ -55,9 +55,17 @@ struct Vm::Impl {
         if (watchdog.joinable()) { watchdog.join(); }
     }
 
+    // The watchdog tests done/stop_requested under timer_mutex. Acquiring it
+    // before notifying prevents a change from landing between that test and
+    // its wait, which would leave the watchdog asleep until the deadline.
+    void notify_timer() {
+        { std::lock_guard lock(timer_mutex); }
+        timer_changed.notify_all();
+    }
+
     void stop_and_join() {
         stop_requested.store(true);
-        timer_changed.notify_all();
+        notify_timer();
         if (worker.joinable()) {
             // Cancellation can arrive just before run entry. Repeat it until
             // the worker acknowledges completion instead of assuming one kick
@@ -130,7 +138,7 @@ struct Vm::Impl {
             }
         }
         state_changed.notify_all();
-        timer_changed.notify_all();
+        notify_timer();
     }
 
     void watch(std::chrono::steady_clock::time_point deadline) {
