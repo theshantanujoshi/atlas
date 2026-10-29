@@ -27,6 +27,7 @@ int main() {
                                       mode == L"false-terminal-config" || mode == L"false-terminal-stage" ||
                                       mode == L"false-prestart-inspect" || mode == L"valid-terminal-start" ||
                                       mode == L"valid-terminal-inspect" ||
+                                      mode == L"false-empty-failure" || mode == L"false-blank-failure" ||
                                       mode == L"regressed-created-inspect" || mode == L"regressed-ready-inspect" ||
                                       mode == L"accepted-unconfigured-run" || mode == L"accepted-duplicate-configure";
         if (terminal_fixture) {
@@ -35,6 +36,10 @@ int main() {
                 hybrid::wire::Reply reply;
                 reply.snapshot.config = current;
                 reply.snapshot.state = state;
+                if (state == hybrid::VmState::failed && mode == L"false-blank-failure") {
+                    reply.snapshot.result.failure_stage = hybrid::FailureStage::run;
+                    reply.snapshot.result.diagnostic = " \t ";
+                }
                 if (terminal) {
                     auto& result = reply.snapshot.result;
                     result.outcome = mode == L"false-canceled-start" || mode == L"false-canceled-inspect"
@@ -59,7 +64,9 @@ int main() {
                     send(next->command, hybrid::VmState::ready, false);
                     break;
                 case hybrid::wire::Command::start:
-                    send(next->command, mode.ends_with(L"-start") ? hybrid::VmState::stopped
+                    send(next->command, mode == L"false-empty-failure" || mode == L"false-blank-failure"
+                                            ? hybrid::VmState::failed
+                                        : mode.ends_with(L"-start") ? hybrid::VmState::stopped
                                                                      : hybrid::VmState::running,
                          mode.ends_with(L"-start"));
                     break;

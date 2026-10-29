@@ -133,6 +133,11 @@ struct WorkerVm::Impl {
             if (!valid_continuation(snapshot.state, state, command)) {
                 throw std::runtime_error("Worker response state regression");
             }
+            if (state == VmState::failed &&
+                (reply.snapshot.result.failure_stage == FailureStage::none ||
+                 reply.snapshot.result.diagnostic.find_first_not_of(" \t\r\n") == std::string::npos)) {
+                throw std::runtime_error("Worker terminal failure lacks a stage or diagnostic");
+            }
             if (state == VmState::stopped && reply.snapshot.result.outcome == Outcome::canceled &&
                 (command == wire::Command::start ||
                  (command == wire::Command::inspect && !stop_seen_since_start))) {

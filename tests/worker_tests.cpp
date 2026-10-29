@@ -268,6 +268,24 @@ void terminal_reply_tests() {
         }
         SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     }
+    for (const auto* mode : {L"false-empty-failure", L"false-blank-failure"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select incomplete failure reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            bool rejected = false;
+            try { worker.start(); } catch (const std::runtime_error&) { rejected = true; }
+            const auto snapshot = worker.inspect();
+            require(rejected && snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.outcome == hybrid::Outcome::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    snapshot.result.diagnostic.find("terminal failure") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Worker failure without stage or reason was accepted");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
 
     for (const auto* mode : {L"valid-terminal-start", L"valid-terminal-inspect"}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select valid terminal reply");

@@ -332,12 +332,26 @@ worker. The focused CLI test passed afterward, as did the full Release suite
 22/22 on real WHP in 56.83 seconds. The script's overall exit remains 1
 because a failure occurred, even though the new smoke VM succeeded.
 
+## Confirmed finding: terminal worker failure lacked usable diagnosis
+
+The worker protocol permitted an accepted `failed` snapshot with failure stage
+`none` and an empty diagnostic. An adversarial worker fixture showed that the
+supervisor accepted it and emitted `vm_failure` with no stage or message.
+A second fixture used stage `run` but only whitespace for the diagnostic;
+it also passed the old validation. The supervisor now rejects both terminal
+replies as protocol failures and terminates the worker. The focused
+`worker_terminal_replies` test failed before each validation change and passed
+afterward. The full Release suite passed 22/22 on real WHP in 67.78 seconds.
+Actual VM execution failures retain their stage and diagnostic; transient
+nonterminal snapshots may still carry the default failed outcome while running.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
-   reproduced and fixed; inspect remaining state/result combinations before
-   closing this boundary.
+   reproduced and fixed, as were canceled-inspect and incomplete terminal
+   failure results; inspect remaining state/result combinations before closing
+   this boundary.
 2. Worker launch or shutdown failure could leave a live process or report
    cleanup success without observing termination. The real post-creation
    injection confirms exact-child termination for one failure point; the
