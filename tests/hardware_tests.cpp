@@ -59,6 +59,12 @@ HRESULT WINAPI fail_property(WHV_PARTITION_HANDLE, WHV_PARTITION_PROPERTY_CODE, 
     return E_OUTOFMEMORY;
 }
 HRESULT WINAPI fail_processor(WHV_PARTITION_HANDLE, UINT32, UINT32) { return E_OUTOFMEMORY; }
+std::atomic<int> injected_cancel_calls{0};
+HRESULT WINAPI report_failed_cancel_after_real(WHV_PARTITION_HANDLE partition, UINT32 index, UINT32 flags) {
+    ++injected_cancel_calls;
+    (void)WHvCancelRunVirtualProcessor(partition, index, flags);
+    return E_FAIL;
+}
 void* WINAPI fail_allocate(void*, SIZE_T, DWORD, DWORD) {
     SetLastError(ERROR_NOT_ENOUGH_MEMORY);
     return nullptr;
@@ -269,6 +275,20 @@ void lifecycle_tests() {
     require(snapshot.state == hybrid::VmState::stopped && snapshot.result.outcome == hybrid::Outcome::canceled,
             "Host stop did not preserve a canceled terminal result");
     vm.stop();
+
+    hybrid::WhpApi cancel_api;
+    cancel_api.cancel_processor = report_failed_cancel_after_real;
+    hybrid::Vm cancel_error(hybrid::VmConfig{"cancel-error", "loop", 1048576, 60000}, cancel_api);
+    cancel_error.configure(hybrid::VmConfig{"cancel-error", "loop", 1048576, 60000});
+    cancel_error.start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    cancel_error.stop();
+    const auto canceled_with_error = cancel_error.inspect();
+    require(injected_cancel_calls.load() > 0 && canceled_with_error.state == hybrid::VmState::failed &&
+            canceled_with_error.result.outcome == hybrid::Outcome::failed &&
+            canceled_with_error.result.failure_stage == hybrid::FailureStage::stop &&
+            canceled_with_error.result.diagnostic.find("WHvCancelRunVirtualProcessor") != std::string::npos,
+            "Failed cancellation was reported as a clean stop");
 
     // A failed second acquisition must not preserve the previous halted result.
     for (const bool fail_during_configure : {false, true}) {

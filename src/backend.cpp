@@ -306,6 +306,6 @@ RunResult Backend::run(const std::atomic<bool>& stop_requested) {
 
 void Backend::cancel() {
     impl_->require_open();
-    check(WHvCancelRunVirtualProcessor(impl_->partition, 0, 0), "WHvCancelRunVirtualProcessor");
+    check(impl_->api.cancel_processor(impl_->partition, 0, 0), "WHvCancelRunVirtualProcessor");
 }
 } // namespace hybrid

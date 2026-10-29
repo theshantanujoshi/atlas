@@ -68,6 +68,7 @@ struct WhpApi {
     decltype(&WHvUnmapGpaRange) unmap_range = WHvUnmapGpaRange;
     decltype(&WHvDeleteVirtualProcessor) delete_processor = WHvDeleteVirtualProcessor;
     decltype(&WHvDeletePartition) delete_partition = WHvDeletePartition;
+    decltype(&WHvCancelRunVirtualProcessor) cancel_processor = WHvCancelRunVirtualProcessor;
     decltype(&VirtualAlloc) allocate = VirtualAlloc;
     decltype(&VirtualFree) release = VirtualFree;
 };
