@@ -142,6 +142,9 @@ bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> byte
         const auto process_state = WaitForSingleObject(process, 0);
         if (process_state == WAIT_FAILED) { win_check(FALSE, "WaitForSingleObject(worker)"); }
         if (process_state == WAIT_OBJECT_0) {
+            // The worker may have written its final frame after the peek above
+            // and then exited (as on shutdown). Drain buffered bytes first.
+            if (PeekNamedPipe(input, nullptr, 0, nullptr, &available, nullptr) && available != 0) { continue; }
             if (position == 0 && clean_eof) { return false; }
             throw std::runtime_error("Truncated or closed worker pipe");
         }

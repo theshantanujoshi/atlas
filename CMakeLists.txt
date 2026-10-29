@@ -78,7 +78,34 @@ if(BUILD_TESTING)
     set_tests_properties(whp_lifecycle PROPERTIES TIMEOUT 30 LABELS "hardware")
     add_test(NAME whp_isolation COMMAND hardware_tests isolation)
     set_tests_properties(whp_isolation PROPERTIES TIMEOUT 30 LABELS "hardware")
-    find_program(POWERSHELL_EXECUTABLE NAMES pwsh powershell REQUIRED)
+    # The test scripts use PowerShell 7 APIs; Windows PowerShell 5.1 would run
+    # them and fail with misleading errors instead of a missing-tool message.
+    # Older build directories may cache powershell.exe from the former fallback.
+    # Discard that value before searching so reconfiguration selects pwsh.
+    if(POWERSHELL_EXECUTABLE)
+        get_filename_component(_powershell_name "${POWERSHELL_EXECUTABLE}" NAME)
+        string(TOLOWER "${_powershell_name}" _powershell_name)
+        if(_powershell_name STREQUAL "powershell.exe")
+            unset(POWERSHELL_EXECUTABLE CACHE)
+            unset(POWERSHELL_EXECUTABLE)
+        endif()
+    endif()
+    find_program(POWERSHELL_EXECUTABLE NAMES pwsh)
+    if(NOT POWERSHELL_EXECUTABLE)
+        message(FATAL_ERROR "PowerShell 7 (pwsh) is required for the test suite; "
+                            "install it or configure with -DBUILD_TESTING=OFF.")
+    endif()
+    execute_process(COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -NonInteractive
+        -Command "$PSVersionTable.PSVersion.Major"
+        OUTPUT_VARIABLE _powershell_major OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET RESULT_VARIABLE _powershell_result)
+    if(NOT _powershell_result STREQUAL "0" OR NOT _powershell_major MATCHES "^[0-9]+$")
+        message(FATAL_ERROR "Cannot determine the PowerShell version from ${POWERSHELL_EXECUTABLE}.")
+    endif()
+    if(_powershell_major LESS 7)
+        message(FATAL_ERROR "PowerShell 7 or newer is required for the test suite; "
+                            "selected ${POWERSHELL_EXECUTABLE} reports version ${_powershell_major}.")
+    endif()
     add_test(NAME cli COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli-tests.ps1"
         -Executable "$<TARGET_FILE:hybrid_vmm>"
