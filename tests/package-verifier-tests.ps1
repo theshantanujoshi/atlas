@@ -12,10 +12,22 @@ $null = New-Item -ItemType Directory -Path $verification -Force
 $commit = '0123456789abcdef0123456789abcdef01234567'
 $junitPath = Join-Path $verification 'ctest-results.xml'
 $preflightPath = Join-Path $verification 'whp-preflight.json'
-'{"success":true,"partition_probe":"passed","checks":[{"hresult":"0x00000000"}]}' |
-    Set-Content -LiteralPath $preflightPath -Encoding utf8NoBOM
+$probeOperations = @(
+    'WHvGetCapability(HypervisorPresent)', 'WHvCreatePartition',
+    'WHvSetPartitionProperty(ProcessorCount=1)', 'WHvSetupPartition',
+    'WHvCreateVirtualProcessor(0)', 'WHvDeleteVirtualProcessor(0)', 'WHvDeletePartition'
+)
 
-function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult = '') {
+function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult = '',
+                     [bool]$EmptyProbe = $false, [string]$ProbeOs = 'Microsoft Windows 10.0.26300',
+                     [bool]$DuplicateProbe = $false) {
+    $probeChecks = if ($EmptyProbe) { @() } else {
+        @($probeOperations | ForEach-Object { [ordered]@{ operation = $_; hresult = '0x00000000' } })
+    }
+    if ($DuplicateProbe) { $probeChecks[6] = $probeChecks[5] }
+    [ordered]@{ success = $true; partition_probe = 'passed'; mode = 'partition-probe';
+                architecture = 'X64'; os = $ProbeOs; hypervisor_present = $true; checks = @($probeChecks) } |
+        ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $preflightPath -Encoding utf8NoBOM
     $secondXml = if ($SecondResult) {
         "<testcase name=`"$SecondCase`">$SecondResult</testcase>"
     } else { "<testcase name=`"$SecondCase`"/>" }
@@ -32,6 +44,7 @@ function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult =
     [ordered]@{
         schema_version = 1
         commit = $commit
+        host = [ordered]@{ os_version = '10.0.26300.0'; architecture = 'x64'; matrix_row = 'A' }
         ctest = [ordered]@{ tests = 2; failures = 0; errors = 0; skipped = 0 }
         whp_preflight = [ordered]@{ success = $true; partition_probe = 'passed' }
         files = @($files)
@@ -63,5 +76,17 @@ foreach ($resultElement in @('failure', 'error', 'skipped')) {
     if ($hiddenResult.exit -eq 0 -or $hiddenResult.output -notmatch 'failed CTest case') {
         throw "JUnit $resultElement test-case result was hidden by zero suite totals: $($hiddenResult.output)"
     }
+}
+$emptyProbe = Invoke-Verification (New-Archive 'empty-probe' 'wire' '' $true)
+if ($emptyProbe.exit -eq 0 -or $emptyProbe.output -notmatch 'WHP preflight') {
+    throw "Empty WHP probe was accepted as release evidence: $($emptyProbe.output)"
+}
+$duplicateProbe = Invoke-Verification (New-Archive 'duplicate-probe' 'wire' '' $false 'Microsoft Windows 10.0.26300' $true)
+if ($duplicateProbe.exit -eq 0 -or $duplicateProbe.output -notmatch 'WHP preflight') {
+    throw "Duplicate WHP operation hid missing partition cleanup: $($duplicateProbe.output)"
+}
+$wrongOs = Invoke-Verification (New-Archive 'wrong-os' 'wire' '' $false 'Microsoft Windows 10.0.19045')
+if ($wrongOs.exit -eq 0 -or $wrongOs.output -notmatch 'host OS') {
+    throw "WHP probe from a different host build was accepted: $($wrongOs.output)"
 }
 Write-Host 'PASS valid package accepted; duplicate and hidden failed/error/skipped cases rejected.'

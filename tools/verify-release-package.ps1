@@ -66,9 +66,29 @@ try {
         }
     }
     $preflight = Get-Content -LiteralPath (Join-Path $extract 'verification/whp-preflight.json') -Raw | ConvertFrom-Json
+    $requiredProbeOperations = @(
+        'WHvGetCapability(HypervisorPresent)', 'WHvCreatePartition',
+        'WHvSetPartitionProperty(ProcessorCount=1)', 'WHvSetupPartition',
+        'WHvCreateVirtualProcessor(0)', 'WHvDeleteVirtualProcessor(0)', 'WHvDeletePartition'
+    )
+    $probeOperations = @($preflight.checks | ForEach-Object { [string]$_.operation })
     if ($preflight.success -ne $true -or $preflight.partition_probe -ne 'passed' -or
+        $preflight.mode -ne 'partition-probe' -or $preflight.architecture -ne 'X64' -or
+        $preflight.hypervisor_present -ne $true -or
+        $probeOperations.Count -ne $requiredProbeOperations.Count -or
+        ($probeOperations -join "`n") -cne ($requiredProbeOperations -join "`n") -or
         @($preflight.checks | Where-Object { $_.hresult -ne '0x00000000' }).Count -ne 0) {
         throw 'Bundled WHP preflight contradicts the manifest or contains a failed operation.'
+    }
+    $probeOs = [string]$preflight.os
+    if ($probeOs -notmatch '^Microsoft Windows (\d+)\.(\d+)\.(\d+)(?:\.\d+)?$') {
+        throw 'Bundled WHP preflight host OS is missing or malformed.'
+    }
+    $manifestOs = [version]$manifest.host.os_version
+    if ($manifest.host.architecture -ne 'x64' -or $manifest.host.matrix_row -ne 'A' -or
+        [int]$Matches[1] -ne $manifestOs.Major -or [int]$Matches[2] -ne $manifestOs.Minor -or
+        [int]$Matches[3] -ne $manifestOs.Build) {
+        throw 'Bundled WHP preflight host OS differs from the package manifest.'
     }
 
     $expectedPaths = @{}

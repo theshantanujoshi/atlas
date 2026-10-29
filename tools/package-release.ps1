@@ -66,10 +66,27 @@ if ($compilerVersion -ne $expected.compiler_version_from_cmake -or
 if (-not $vsVersion.StartsWith('17.14.')) { throw "Visual Studio installation version is outside approved 17.14 series: $vsVersion" }
 
 $preflight = Get-Content -LiteralPath $preflightPath -Raw | ConvertFrom-Json
+$requiredProbeOperations = @(
+    'WHvGetCapability(HypervisorPresent)', 'WHvCreatePartition',
+    'WHvSetPartitionProperty(ProcessorCount=1)', 'WHvSetupPartition',
+    'WHvCreateVirtualProcessor(0)', 'WHvDeleteVirtualProcessor(0)', 'WHvDeletePartition'
+)
+$probeOperations = @($preflight.checks | ForEach-Object { [string]$_.operation })
 if ($preflight.success -ne $true -or $preflight.partition_probe -ne 'passed' -or
-    $preflight.architecture -ne 'X64' -or
+    $preflight.mode -ne 'partition-probe' -or $preflight.architecture -ne 'X64' -or
+    $preflight.hypervisor_present -ne $true -or
+    $probeOperations.Count -ne $requiredProbeOperations.Count -or
+    ($probeOperations -join "`n") -cne ($requiredProbeOperations -join "`n") -or
     @($preflight.checks | Where-Object { $_.hresult -ne '0x00000000' }).Count -ne 0) {
     throw 'WHP partition/vCPU preflight did not pass every operation.'
+}
+$probeOs = [string]$preflight.os
+if ($probeOs -notmatch '^Microsoft Windows (\d+)\.(\d+)\.(\d+)(?:\.\d+)?$') {
+    throw 'WHP preflight host OS is missing or malformed.'
+}
+if ([int]$Matches[1] -ne $osVersion.Major -or [int]$Matches[2] -ne $osVersion.Minor -or
+    [int]$Matches[3] -ne $osVersion.Build) {
+    throw 'WHP preflight host OS differs from the packaging host.'
 }
 [xml]$junit = Get-Content -LiteralPath $junitPath -Raw
 $suite = $junit.testsuite
