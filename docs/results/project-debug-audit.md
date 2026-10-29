@@ -291,6 +291,21 @@ afterward, including the still-unresolved case, and the full Release suite
 passed 22/22 on real WHP in 53.96 seconds. This deterministic API-seam test
 does not claim that a real Windows termination API failure occurred.
 
+## Confirmed finding: benchmark acceptance trusted stale summary metrics
+
+The benchmark acceptance check matched the raw CSV hash to a JSON summary but
+used the JSON performance metrics without recomputing them. A fixture changed
+two complete eight-VM startup batches to 999,999 ms, updated the CSV hash in
+the JSON, and left its old passing p95 in place. The old check reported PASS.
+The check now requires each of the 930 expected workload/sample/worker slots,
+validates their identities and key workload facts, calculates the gate median
+and nearest-rank p95 values directly from CSV, and compares those values with
+the reported summary before applying thresholds. The forged fixture now fails
+at the eight-VM full-lifecycle gate. The focused benchmark checks passed, and
+the full Release suite passed 22/22 on real WHP in 54.39 seconds. This tests
+the saved prototype benchmark acceptance policy; it is not a T10 release
+benchmark rerun on the frozen candidate and second host.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
