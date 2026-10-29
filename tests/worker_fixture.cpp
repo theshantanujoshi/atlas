@@ -24,7 +24,8 @@ int main() {
         const bool terminal_fixture = mode == L"false-terminal-start" || mode == L"false-terminal-inspect" ||
                                       mode == L"false-terminal-config" || mode == L"false-terminal-stage" ||
                                       mode == L"false-prestart-inspect" || mode == L"valid-terminal-start" ||
-                                      mode == L"valid-terminal-inspect";
+                                      mode == L"valid-terminal-inspect" ||
+                                      mode == L"regressed-created-inspect" || mode == L"regressed-ready-inspect";
         if (terminal_fixture) {
             auto current = config;
             const auto send = [&](hybrid::wire::Command command, hybrid::VmState state, bool terminal) {
@@ -59,7 +60,10 @@ int main() {
                          mode.ends_with(L"-start"));
                     break;
                 case hybrid::wire::Command::inspect:
-                    send(next->command, hybrid::VmState::stopped, true);
+                    send(next->command, mode == L"regressed-created-inspect" ? hybrid::VmState::created
+                                        : mode == L"regressed-ready-inspect" ? hybrid::VmState::ready
+                                        : hybrid::VmState::stopped,
+                         mode != L"regressed-created-inspect" && mode != L"regressed-ready-inspect");
                     break;
                 case hybrid::wire::Command::shutdown:
                     send(next->command, hybrid::VmState::stopped, true);

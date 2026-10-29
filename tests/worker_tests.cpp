@@ -268,6 +268,23 @@ void terminal_reply_tests() {
         }
         SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     }
+    for (const auto* mode : {L"regressed-created-inspect", L"regressed-ready-inspect"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select regressed worker state reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            worker.start();
+            const auto snapshot = worker.wait();
+            require(snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.outcome == hybrid::Outcome::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    snapshot.result.diagnostic.find("state regression") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Regressed post-start state was accepted or left its worker alive");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
     require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"valid-terminal-start") != FALSE,
             "Cannot select false fault-fixture completion");
     {

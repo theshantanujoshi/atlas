@@ -98,6 +98,10 @@ struct WorkerVm::Impl {
                  state != VmState::created && state != VmState::stopped && state != VmState::failed)) {
                 throw std::runtime_error("Worker response state does not match command");
             }
+            if (started && command != wire::Command::configure &&
+                (state == VmState::created || state == VmState::ready)) {
+                throw std::runtime_error("Worker response state regression after start");
+            }
             if (state == VmState::stopped && reply.snapshot.result.outcome == Outcome::halted) {
                 const auto& result = reply.snapshot.result;
                 if ((command != wire::Command::start && !started) || !expected_halt || !expected_halt->allowed ||
