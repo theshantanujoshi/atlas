@@ -34,7 +34,7 @@ $report = [ordered]@{
 function Record-Result([string]$Operation, [int]$Result) {
     $bits = [BitConverter]::ToUInt32([BitConverter]::GetBytes($Result), 0)
     $report.checks.Add([ordered]@{ operation = $Operation; hresult = ('0x{0:X8}' -f $bits) })
-    if ($Result -lt 0) { throw "$Operation failed: $('0x{0:X8}' -f $bits)" }
+    if ($Result -ne 0) { throw "$Operation failed: $('0x{0:X8}' -f $bits)" }
 }
 
 $partitionHandle = [IntPtr]::Zero

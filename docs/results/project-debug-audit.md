@@ -345,6 +345,22 @@ afterward. The full Release suite passed 22/22 on real WHP in 67.78 seconds.
 Actual VM execution failures retain their stage and diagnostic; transient
 nonterminal snapshots may still carry the default failed outcome while running.
 
+## Confirmed finding: WHP probe accepted a non-S_OK result
+
+The probe's HRESULT recorder treated every nonnegative result as success,
+while candidate packaging requires `0x00000000` for each WHP operation. A new
+host-only policy test preloads a stub WHP API that returns `0x00000001` for
+`WHvGetCapability(HypervisorPresent)` and zero for the other calls. Before the
+fix, `probe-whp.ps1 -ProbePartition` reported `success: true`,
+`partition_probe: passed`, and exit 0 despite recording that non-S_OK result.
+The recorder now requires exact zero and preserves the positive result in a
+failed JSON report. The focused test passed in isolation, and a separate real
+local WHP probe returned S_OK for all seven operations. One focused CTest timed
+out at 20 seconds when run concurrently with the real probe; the isolated
+rerun took 2.12 seconds. The full Release suite, including the new policy test
+and real-WHP cases, passed 23/23 in 60.80 seconds. This stub checks the probe's
+result handling, not the Windows WHP API's actual behavior for positive codes.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
