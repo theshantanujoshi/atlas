@@ -78,7 +78,13 @@ if(BUILD_TESTING)
     set_tests_properties(whp_lifecycle PROPERTIES TIMEOUT 30 LABELS "hardware")
     add_test(NAME whp_isolation COMMAND hardware_tests isolation)
     set_tests_properties(whp_isolation PROPERTIES TIMEOUT 30 LABELS "hardware")
-    find_program(POWERSHELL_EXECUTABLE NAMES pwsh powershell REQUIRED)
+    # The test scripts use PowerShell 7 APIs; Windows PowerShell 5.1 would run
+    # them and fail with misleading errors instead of a missing-tool message.
+    find_program(POWERSHELL_EXECUTABLE NAMES pwsh)
+    if(NOT POWERSHELL_EXECUTABLE)
+        message(FATAL_ERROR "PowerShell 7 (pwsh) is required for the test suite; "
+                            "install it or configure with -DBUILD_TESTING=OFF.")
+    endif()
     add_test(NAME cli COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli-tests.ps1"
         -Executable "$<TARGET_FILE:hybrid_vmm>"
