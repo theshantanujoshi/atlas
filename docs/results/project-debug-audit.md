@@ -277,6 +277,20 @@ The real-worker concurrent wait/stop test remains in the full suite to check
 that a genuine cancellation is still accepted. The full Release suite passed
 22/22 on real WHP in 57.03 seconds after this follow-up.
 
+## Confirmed finding: unconfirmed job termination lacked process fallback
+
+`cleanup_process` waited on the owned worker after requesting job termination,
+but a failed request followed by a still-running child ended cleanup without
+using the exact child process handle. A simulated job API failure and two
+running observations reproduced this gap before the fix. Cleanup now requests
+termination of that exact process and waits again whenever a verified job
+request does not yield a confirmed child exit. The result retains the primary
+job error and fallback error, and reports cleanup unresolved if the last
+observation still shows a live child. The focused `worker_launch` test passed
+afterward, including the still-unresolved case, and the full Release suite
+passed 22/22 on real WHP in 53.96 seconds. This deterministic API-seam test
+does not claim that a real Windows termination API failure occurred.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
@@ -284,10 +298,10 @@ that a genuine cancellation is still accepted. The full Release suite passed
    reproduced and fixed; inspect remaining state/result combinations before
    closing this boundary.
 2. Worker launch or shutdown failure could leave a live process or report
-   cleanup success without observing termination. The new real post-creation
-   injection confirms exact-child termination for one failure point; actual
-   termination API failure and supervisor crash reconciliation remain distinct
-   unresolved cases.
+   cleanup success without observing termination. The real post-creation
+   injection confirms exact-child termination for one failure point; the
+   simulated termination API failure now exercises a process fallback.
+   Supervisor crash reconciliation remains a distinct unresolved case.
 3. Stop, watchdog, and run-entry timing could hang or publish an inconsistent
    terminal state. The 20 repeated real-WHP lifecycle runs did not reproduce a
    race. Injected cancellation error now yields a failed stop snapshot; an OS

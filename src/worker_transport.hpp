@@ -21,6 +21,9 @@ struct CleanupResult {
     bool request_succeeded = false;
     DWORD request_error = 0;
     bool used_job = false;
+    bool fallback_attempted = false;
+    bool fallback_succeeded = false;
+    DWORD fallback_error = 0;
     bool confirmed_terminated() const {
         return after.state == ProcessState::terminated || after.state == ProcessState::not_created;
     }

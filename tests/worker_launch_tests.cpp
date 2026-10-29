@@ -15,9 +15,9 @@ void require(bool condition, const char* message) {
 DWORD WINAPI finished_thread(void*) { return 0; }
 
 struct SimulatedCleanup {
-    std::array<DWORD, 2> waits{WAIT_OBJECT_0, WAIT_OBJECT_0};
-    std::array<DWORD, 2> wait_errors{};
-    std::array<DWORD, 2> timeouts{};
+    std::array<DWORD, 3> waits{WAIT_OBJECT_0, WAIT_OBJECT_0, WAIT_OBJECT_0};
+    std::array<DWORD, 3> wait_errors{};
+    std::array<DWORD, 3> timeouts{};
     std::size_t wait_calls = 0;
     DWORD last_error = 0;
     DWORD request_error = 0;
@@ -101,10 +101,22 @@ void cleanup_state_tests() {
     simulated.request_result = FALSE;
     simulated.request_error = ERROR_ACCESS_DENIED;
     result = hybrid::detail::cleanup_process(process, job, true, api);
-    require(!result.confirmed_terminated() && simulated.job_requests == 1 &&
-            simulated.process_requests == 0 && result.after.state == ProcessState::running &&
+    require(result.confirmed_terminated() && simulated.job_requests == 1 &&
+            simulated.process_requests == 1 && simulated.wait_calls == 3 &&
+            result.fallback_attempted && !result.fallback_succeeded &&
+            result.fallback_error == ERROR_ACCESS_DENIED &&
+            hybrid::detail::cleanup_diagnostic(result).find("request_error=5") != std::string::npos,
+            "Failed job termination did not fall back to the exact child process");
+
+    simulated = {};
+    simulated.waits = {WAIT_TIMEOUT, WAIT_TIMEOUT, WAIT_TIMEOUT};
+    simulated.request_result = FALSE;
+    simulated.request_error = ERROR_ACCESS_DENIED;
+    result = hybrid::detail::cleanup_process(process, job, true, api);
+    require(!result.confirmed_terminated() && result.after.state == ProcessState::running &&
+            simulated.job_requests == 1 && simulated.process_requests == 1 && simulated.wait_calls == 3 &&
             hybrid::detail::cleanup_diagnostic(result).find("confirmed_terminated=0") != std::string::npos,
-            "Unresolved job cleanup was reported as successful");
+            "Unresolved job and process termination was reported as cleanup success");
 }
 
 void rejected_launch_stays_suspended(bool configure_limit) {
