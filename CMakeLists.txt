@@ -138,4 +138,10 @@ if(BUILD_TESTING)
         -Summary "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-summary.json"
         -Samples "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-samples.csv")
     set_tests_properties(benchmark_acceptance PROPERTIES TIMEOUT 15 LABELS "policy;benchmark")
+    add_test(NAME package_verifier COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/package-verifier-tests.ps1"
+        -Verifier "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify-release-package.ps1"
+        -PowerShellExecutable "${POWERSHELL_EXECUTABLE}"
+        -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/package verifier fixtures")
+    set_tests_properties(package_verifier PROPERTIES TIMEOUT 30 LABELS "policy;package")
 endif()

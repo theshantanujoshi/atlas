@@ -55,6 +55,12 @@ try {
     if ($suite.HasAttribute('errors') -and [int]$suite.GetAttribute('errors') -ne 0) {
         throw 'Bundled CTest JUnit contains errors.'
     }
+    $seenCaseNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($testcase in @($suite.testcase)) {
+        $caseName = [string]$testcase.name
+        if ([string]::IsNullOrWhiteSpace($caseName)) { throw 'Bundled CTest JUnit has an unnamed test case.' }
+        if (-not $seenCaseNames.Add($caseName)) { throw "Bundled CTest JUnit has a duplicate CTest case name: $caseName" }
+    }
     $preflight = Get-Content -LiteralPath (Join-Path $extract 'verification/whp-preflight.json') -Raw | ConvertFrom-Json
     if ($preflight.success -ne $true -or $preflight.partition_probe -ne 'passed' -or
         @($preflight.checks | Where-Object { $_.hresult -ne '0x00000000' }).Count -ne 0) {
