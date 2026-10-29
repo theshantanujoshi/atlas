@@ -361,6 +361,23 @@ rerun took 2.12 seconds. The full Release suite, including the new policy test
 and real-WHP cases, passed 23/23 in 60.80 seconds. This stub checks the probe's
 result handling, not the Windows WHP API's actual behavior for positive codes.
 
+## Confirmed finding: backend accepted non-S_OK WHP operations
+
+The backend's acquisition and run checks, and its teardown recorder, used
+`FAILED(result)`. WHP documents `S_OK` as the successful result for
+[partition creation](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvcreatepartition),
+[GPA mapping](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvmapgparange),
+and [partition deletion](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvdeletepartition).
+An injected `S_FALSE` returned after real partition creation was admitted by
+the old backend. A separate injected `S_FALSE` from partition deletion could
+make cleanup forget the still-live partition and free its backing RAM. The
+new `whp_setup` regression failed before the fix. Both paths now require exact
+`S_OK`; the create fault unwinds the owned real partition, and the delete fault
+retains the partition and backing RAM for a successful retry. The focused test
+passed afterward, and the full Release suite passed 23/23 on real WHP in
+61.38 seconds. These are injected status results; the local WHP API returned
+`S_OK` in the unmodified real-hardware cases.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a

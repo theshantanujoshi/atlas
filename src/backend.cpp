@@ -24,7 +24,7 @@ std::string api_message(const std::string& operation, HRESULT result) {
 }
 
 void check(HRESULT result, const char* operation) {
-    if (FAILED(result)) { throw ApiError(operation, result); }
+    if (result != S_OK) { throw ApiError(operation, result); }
 }
 
 constexpr std::array<std::uint64_t, 3> mapping_gpas{0x1000, 0x2000, 0x3000};
@@ -87,7 +87,7 @@ struct Backend::Impl {
         if (running.load()) { return {"Cannot close a running vCPU; stop and join its execution worker first"}; }
         std::vector<std::string> errors;
         const auto record = [&](HRESULT result, const char* operation) {
-            if (FAILED(result)) { errors.push_back(api_message(operation, result)); return false; }
+            if (result != S_OK) { errors.push_back(api_message(operation, result)); return false; }
             return true;
         };
         if (processor_created && record(api.delete_processor(partition, 0), "WHvDeleteVirtualProcessor")) {
