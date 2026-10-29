@@ -30,7 +30,8 @@ and teardown. The same underlying failure can appear at its origin and again in
 the final VM snapshot; count a failure by VM and incident, not by stderr lines.
 `command_failure` records are failures rejected at the supervisor command
 boundary. For malformed names, the `vm` field is a bounded token and may not be
-a valid VM identity. An empty `vm` means there was no VM token.
+a valid VM identity. The `vm` field is empty for commands that do not target a
+VM, including unknown commands, even if extra tokens were supplied.
 
 Example:
 

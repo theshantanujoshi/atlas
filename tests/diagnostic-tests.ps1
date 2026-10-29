@@ -62,6 +62,19 @@ foreach ($record in $records) {
     if ($record.message.Length -gt 512) { throw 'Host diagnostic message exceeds its bound' }
 }
 
+$commandScript = Join-Path $FixtureDirectory 'command-errors.txt'
+Set-Content -LiteralPath $commandScript -Encoding utf8 -Value @(
+    'unknown incidental', 'list incidental', 'inspect missing', 'quit'
+)
+$commandRun = Invoke-Captured $Executable @('--script', $commandScript)
+if ($commandRun.Exit -ne 1) { throw "Command error fixture exited $($commandRun.Exit), expected 1" }
+$commandRecords = @(Get-Records $commandRun.Err | Where-Object { $_.event -eq 'command_failure' })
+foreach ($case in @(@('unknown', ''), @('list', ''), @('inspect', 'missing'))) {
+    if (@($commandRecords | Where-Object { $_.stage -eq $case[0] -and $_.vm -ceq $case[1] }).Count -ne 1) {
+        throw "Command failure $($case[0]) has an incorrect VM identity"
+    }
+}
+
 $faults = Invoke-Captured $WorkerTests @('faults')
 if ($faults.Exit -ne 0) { throw "Worker fault fixture failed: $($faults.Out) $($faults.Err)" }
 $faultRecords = @(Get-Records $faults.Err)

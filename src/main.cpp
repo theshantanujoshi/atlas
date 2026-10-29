@@ -173,7 +173,10 @@ int run_cli(std::istream& input) {
         } catch (const std::exception& error) {
             failed = true;
             const std::string_view command = tokens.empty() ? "initialize" : std::string_view(tokens[0]);
-            const std::string_view name = tokens.size() > 1 ? std::string_view(tokens[1]) : std::string_view{};
+            const bool vm_command = command == "create" || command == "configure" || command == "start" ||
+                                    command == "stop" || command == "inspect" || command == "wait" ||
+                                    command == "delete";
+            const std::string_view name = vm_command && tokens.size() > 1 ? std::string_view(tokens[1]) : std::string_view{};
             hybrid::emit_diagnostic("command_failure", name, command, "failed", error.what());
             emit_message("error", error.what());
         }
