@@ -168,10 +168,10 @@ void fault_tests() {
     DWORD before = 0, after = 0;
     require(GetProcessHandleCount(GetCurrentProcess(), &before) != FALSE, "Cannot sample handles before launch failures");
     for (int iteration = 0; iteration < 20; ++iteration) {
-        bool rejected = false;
+        bool launch_rejected = false;
         try { hybrid::WorkerVm missing(hybrid::VmConfig{"missing"}, directory / L"does-not-exist-worker.exe"); }
-        catch (const hybrid::ApiError&) { rejected = true; }
-        require(rejected, "Invalid executable path was accepted");
+        catch (const hybrid::ApiError&) { launch_rejected = true; }
+        require(launch_rejected, "Invalid executable path was accepted");
     }
     require(GetProcessHandleCount(GetCurrentProcess(), &after) != FALSE, "Cannot sample handles after launch failures");
     std::cout << "RESOURCE failed launches handles=" << before << " -> " << after << std::endl;
