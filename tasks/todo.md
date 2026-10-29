@@ -57,8 +57,10 @@ only after recording evidence for its acceptance criteria.
 
 ## Day 5 — Adversarial and second-host checks
 
-- [ ] **T7: Fuzz and triage exposed parsers/exits.** Exercise wire frames and guest exit edge cases with a saved corpus. **Accept:** no unresolved crash/hang or invalid-input success. **Verify:** rerun all findings against T6 artifact and preserve corpus/logs. **Depends:** T6. **Files:** fuzz harness/tests, corpus, result report. **Size:** medium.
+- [x] **T7: Fuzz and triage exposed parsers/exits.** Exercise wire frames and guest exit edge cases with a saved corpus. **Accept:** no unresolved crash/hang or invalid-input success. **Verify:** rerun all findings against T6 artifact and preserve corpus/logs. **Depends:** T6. **Files:** fuzz harness/tests, corpus, result report. **Size:** medium.
+  - Acceptance (2026-10-29): the [saved corpus](../docs/results/day-5-t7-corpus.md) and [T7 report](../docs/results/day-5-t7-fuzz-report.md) record 50,000 deterministic worker-wire mutations with independent invalid-input oracles, 33 real-WHP negative guest cases on the current executable and the same 33 on the hash-verified frozen T6 executable, zero crash/hang/invalid-input success findings, and a complete 19/19 Release CTest pass. Raw wire, guest, and CTest outputs are retained with hashes. There were no findings to rerun against T6; the full guest corpus was run there directly. T7 is complete; T5 remains unchecked.
 - [ ] **T8: Test a second approved host.** Run real-WHP lifecycle, isolation, negative I/O, and process-failure cases on another approved Windows/CPU configuration. **Accept:** no hardware skip or unexplained behavior difference. **Verify:** attach host metadata and full CTest output. **Depends:** T1, T6. **Files:** test result report and host metadata. **Size:** small.
+  - Nomination (2026-10-29): Shantanu Joshi selected Devaansh's laptop as proposed host B. Its exact Windows build, CPU, WHP state, and real-WHP proof are not yet recorded; it is not approved or counted as the second host. Collect the [host B intake](../docs/day-5-t8-host-b-intake.md), obtain owner approval of the exact row, then run the frozen-candidate checks and retain full output. T8 remains unchecked.
 
 ## Day 6 — Sustained evidence
 
