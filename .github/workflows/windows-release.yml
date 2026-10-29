@@ -128,6 +128,9 @@ jobs:
             Write-Host "Preflight output was not valid JSON: $($_.Exception.Message)"
           }
           "status=$status" >> $env:GITHUB_OUTPUT
+          # The runner exits with $LASTEXITCODE (the probe's). Failing here would
+          # skip the report steps below, which fail the job for non-supported hosts.
+          exit 0
 
       - name: Report unsupported hardware
         if: steps.whp.outputs.status == 'unsupported'
