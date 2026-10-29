@@ -59,6 +59,23 @@ if (@($deadline | Where-Object {
 }).Count -ne 1) {
     throw 'CLI failed to report a guest deadline failure'
 }
+$recreated = Invoke-Case 'failed-delete-recreate' @(
+    'create vm wrong-result', 'configure vm', 'start vm', 'wait vm',
+    'start vm', 'delete vm',
+    'create vm smoke', 'configure vm', 'start vm', 'wait vm', 'delete vm', 'list', 'quit'
+) 1
+$deleted = @($recreated | Where-Object { $_.event -eq 'delete' })
+$created = @($recreated | Where-Object { $_.event -eq 'create' })
+$smoke = @($recreated | Where-Object { $_.event -eq 'wait' -and $_.payload -eq 'smoke' })
+if ($deleted.Count -ne 2 -or $created.Count -ne 2 -or
+    $deleted[0].failure_stage -ne 'run' -or
+    $deleted[0].diagnostic -notmatch 'unexpected result or output' -or
+    $deleted[0].diagnostic -notmatch 'Start requires a ready or stopped VM' -or
+    $created[0].worker_pid -eq $created[1].worker_pid -or
+    $smoke.Count -ne 1 -or $smoke[0].state -ne 'stopped' -or $smoke[0].rax -ne 42 -or
+    @($recreated | Where-Object { $_.event -eq 'list' -and $_.vms.Count -eq 0 }).Count -ne 1) {
+    throw 'Failed VM lost its original diagnostic or could not be deleted and recreated'
+}
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $null = Invoke-Case 'eof-stops-running' @('create vm loop', 'configure vm', 'start vm') 0
 if ($stopwatch.Elapsed.TotalSeconds -ge 2) { throw 'EOF did not promptly stop the executing guest' }

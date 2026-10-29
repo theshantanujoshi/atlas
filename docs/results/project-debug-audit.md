@@ -318,6 +318,20 @@ passed, the unchanged frozen T6 archive still verified at SHA-256
 `1e4ec72a853ce8986b9f404713b4c8124d1b7b66fffaf89aba52db54dfe8295e`,
 and the full Release suite passed 22/22 on real WHP in 55.96 seconds.
 
+## Confirmed finding: later command hid original guest failure
+
+A real-WHP CLI script ran `wrong-result` to a failed terminal state, tried an
+invalid restart, deleted the VM, recreated the same name with `smoke`, and
+completed a successful fresh run. Before the fix, the rejected restart
+terminated the old worker as intended but replaced the deleted VM's original
+`run` failure stage and guest-result diagnostic with the later `start`
+rejection. The new CLI regression reproduced that loss. Worker failure
+handling now retains the first failed snapshot's stage and diagnostic, appends
+a bounded description of the later worker failure, and still terminates the
+worker. The focused CLI test passed afterward, as did the full Release suite
+22/22 on real WHP in 56.83 seconds. The script's overall exit remains 1
+because a failure occurred, even though the new smoke VM succeeded.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
@@ -337,7 +351,8 @@ and the full Release suite passed 22/22 on real WHP in 55.96 seconds.
 4. CLI budget transitions could accept invalid input or lose a VM. Invalid,
    oversized, partial-EOF, and eight-reservation reconfiguration probes stayed
    within the limits; the rejected ready-state configure exposed and fixed an
-   error-reporting defect. Inspect additional failure and restart transitions.
+   error-reporting defect. The failed-delete-recreate probe passed after its
+   original diagnostic was preserved; inspect other failure transitions.
 
 Next: choose a precise red-capable reproduction for a remaining gap, capture
 runtime evidence at the relevant boundary, fix only a demonstrated defect, and

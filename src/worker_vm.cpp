@@ -80,10 +80,16 @@ struct WorkerVm::Impl {
 
     void fail(const std::string& diagnostic, FailureStage stage = FailureStage::protocol) {
         broken = true;
+        const bool preserve_original = snapshot.state == VmState::failed &&
+                                       snapshot.result.failure_stage != FailureStage::none &&
+                                       !snapshot.result.diagnostic.empty();
+        const std::string message = preserve_original
+            ? snapshot.result.diagnostic.substr(0, 3000) + "; later worker failure: " + diagnostic.substr(0, 900)
+            : diagnostic;
         snapshot.state = VmState::failed;
         snapshot.result.outcome = Outcome::failed;
-        snapshot.result.failure_stage = stage;
-        snapshot.result.diagnostic = diagnostic.substr(0, 4000);
+        if (!preserve_original) { snapshot.result.failure_stage = stage; }
+        snapshot.result.diagnostic = message.substr(0, 4000);
         if (!child->terminate()) { snapshot.result.diagnostic += "; worker termination failed"; }
         emit_diagnostic("vm_failure", snapshot.config.name, failure_stage_name(stage),
                         "failed", snapshot.result.diagnostic);
