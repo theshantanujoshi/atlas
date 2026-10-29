@@ -21,7 +21,8 @@ int main() {
         if (!GetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode_buffer, 64)) { return 2; }
         const std::wstring mode(mode_buffer);
         const auto output = GetStdHandle(STD_OUTPUT_HANDLE);
-        const bool terminal_fixture = mode == L"false-terminal-start" || mode == L"false-terminal-inspect" ||
+        const bool terminal_fixture = mode == L"false-terminal-start" || mode == L"false-canceled-start" ||
+                                      mode == L"false-terminal-inspect" ||
                                       mode == L"false-terminal-config" || mode == L"false-terminal-stage" ||
                                       mode == L"false-prestart-inspect" || mode == L"valid-terminal-start" ||
                                       mode == L"valid-terminal-inspect" ||
@@ -35,7 +36,8 @@ int main() {
                 reply.snapshot.state = state;
                 if (terminal) {
                     auto& result = reply.snapshot.result;
-                    result.outcome = hybrid::Outcome::halted;
+                    result.outcome = mode == L"false-canceled-start" ? hybrid::Outcome::canceled
+                                                                     : hybrid::Outcome::halted;
                     result.exit_reason = WHvRunVpExitReasonX64Halt;
                     result.exits = 2;
                     result.rax = mode == L"false-terminal-start" || mode == L"false-terminal-inspect" ? 41 : 42;

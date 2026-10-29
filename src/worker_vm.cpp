@@ -126,6 +126,10 @@ struct WorkerVm::Impl {
             if (!valid_continuation(snapshot.state, state, command)) {
                 throw std::runtime_error("Worker response state regression");
             }
+            if (command == wire::Command::start && state == VmState::stopped &&
+                reply.snapshot.result.outcome == Outcome::canceled) {
+                throw std::runtime_error("Worker reported terminal cancellation without a stop command");
+            }
             if (state == VmState::stopped && reply.snapshot.result.outcome == Outcome::halted) {
                 const auto& result = reply.snapshot.result;
                 if ((command != wire::Command::start && !started) || !expected_halt || !expected_halt->allowed ||

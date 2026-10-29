@@ -256,11 +256,25 @@ The summary itself hashes to
 `d95a0dbcd5d406983a4abd5a7ed4473a26adb8099ca166bedc76ba223bd3457b`.
 No new payload defect was reproduced in this campaign.
 
+## Confirmed finding: impossible canceled start reply
+
+The worker server handles one control command at a time. Its `start` command
+clears the stop request before launching execution, and no later `stop` can be
+processed until the start reply is sent. An adversarial worker fixture returned
+an accepted `stopped`/`canceled` snapshot directly from `start`. The supervisor
+accepted this impossible cancellation as a terminal result. The new fixture
+made `worker_terminal_replies` fail before the fix; the supervisor now rejects
+that reply as a protocol failure and terminates the worker. The focused test
+passed afterward, and the full Release suite passed 22/22 on real WHP in
+56.18 seconds. This closes the specific canceled-start case; it does not prove
+all possible worker-result combinations are valid.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
-   successful guest. Existing `worker_terminal_replies`, `wire`, and `wire_fuzz`
-   tests passed; inspect remaining state/result combinations before closing.
+   successful guest or misleading terminal result. The canceled-start case was
+   reproduced and fixed; inspect remaining state/result combinations before
+   closing this boundary.
 2. Worker launch or shutdown failure could leave a live process or report
    cleanup success without observing termination. The new real post-creation
    injection confirms exact-child termination for one failure point; actual
