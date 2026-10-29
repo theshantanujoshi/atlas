@@ -24,17 +24,25 @@ $cards = @(
 
 Write-Host 'Atlas Day 3 tabletop: answer from the runbook; do not execute host changes.'
 Write-Host "Runbook: $runbook"
-$operator = Read-Host 'Operator name'
+function Read-TabletopInput([string]$Prompt) {
+    $value = Read-Host $Prompt
+    if ($null -eq $value) { throw "Tabletop input ended at: $Prompt" }
+    return $value
+}
+$operator = Read-TabletopInput 'Operator name'
 if ([string]::IsNullOrWhiteSpace($operator)) { throw 'Operator name is required' }
-$unfamiliarityBasis = Read-Host 'How are you unfamiliar with the Atlas implementation?'
+$unfamiliarityBasis = Read-TabletopInput 'How are you unfamiliar with the Atlas implementation?'
 if ([string]::IsNullOrWhiteSpace($unfamiliarityBasis)) { throw 'Operator unfamiliarity basis is required' }
-$observer = Read-Host 'Observer/reviewer name (or unassigned for later review)'
+$observer = Read-TabletopInput 'Observer/reviewer name (or unassigned for later review)'
 if ([string]::IsNullOrWhiteSpace($observer)) { $observer = 'unassigned' }
+$sessionMethod = Read-TabletopInput 'Session method (direct operator entry or verbatim transcription; include call/in-person if applicable)'
+if ([string]::IsNullOrWhiteSpace($sessionMethod)) { throw 'Session method is required' }
 $record = [ordered]@{
     status = 'incomplete'
     operator = $operator
     operator_unfamiliarity_basis = $unfamiliarityBasis
     observer = $observer
+    session_method = $sessionMethod
     host = $env:COMPUTERNAME
     executable = $executablePath
     executable_sha256 = (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -50,26 +58,33 @@ Save-Record
 
 try {
     foreach ($card in $cards) {
-        $null = Read-Host "Press Enter to reveal card $($card.id)"
+        $reveal = Read-TabletopInput "Press Enter to reveal card $($card.id)"
+        if ($reveal -cne '') { throw "Unexpected text at reveal prompt for card $($card.id); press Enter without an answer." }
         $detected = [DateTimeOffset]::UtcNow
-        Write-Host "`nCard $($card.id): $($card.title)"
-        Write-Host $card.scenario
-        $diagnosis = Read-Host 'Diagnosis (in your words)'
-        $action = Read-Host 'Immediate action or safe stop (in your words)'
-        $verification = Read-Host 'Evidence required before return to use (in your words)'
-        $answered = [DateTimeOffset]::UtcNow
-        $record.cards += [ordered]@{
+        $entry = [ordered]@{
             id = $card.id
             title = $card.title
             scenario = $card.scenario
             detected_at_utc = $detected.ToString('o')
-            answered_at_utc = $answered.ToString('o')
-            elapsed_ms = [math]::Round(($answered - $detected).TotalMilliseconds)
-            diagnosis = $diagnosis
-            action = $action
-            verification = $verification
+            answered_at_utc = $null
+            elapsed_ms = $null
+            diagnosis = $null
+            action = $null
+            verification = $null
             review = 'pending'
         }
+        $record.cards += $entry
+        Save-Record
+        Write-Host "`nCard $($card.id): $($card.title)"
+        Write-Host $card.scenario
+        $entry.diagnosis = Read-TabletopInput 'Diagnosis (in your words)'
+        Save-Record
+        $entry.action = Read-TabletopInput 'Immediate action or safe stop (in your words)'
+        Save-Record
+        $entry.verification = Read-TabletopInput 'Evidence required before return to use (in your words)'
+        $answered = [DateTimeOffset]::UtcNow
+        $entry.answered_at_utc = $answered.ToString('o')
+        $entry.elapsed_ms = [math]::Round(($answered - $detected).TotalMilliseconds)
         Save-Record
         Write-Host "Card $($card.id) recorded in $([math]::Round(($answered - $detected).TotalSeconds, 1)) seconds."
     }

@@ -130,6 +130,13 @@ if(BUILD_TESTING)
         -Executable "$<TARGET_FILE:hybrid_vmm>"
         -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/recovery fixtures")
     set_tests_properties(recovery_drill PROPERTIES TIMEOUT 45 LABELS "hardware;process;recovery")
+    add_test(NAME recovery_tabletop COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery-tabletop-tests.ps1"
+        -Recorder "${CMAKE_CURRENT_SOURCE_DIR}/tools/recovery-tabletop.ps1"
+        -Executable "$<TARGET_FILE:hybrid_vmm>"
+        -PowerShellExecutable "${POWERSHELL_EXECUTABLE}"
+        -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/tabletop fixtures")
+    set_tests_properties(recovery_tabletop PROPERTIES TIMEOUT 20 LABELS "policy;recovery")
     add_test(NAME benchmark_schema COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark-schema.ps1" -Executable "$<TARGET_FILE:hybrid_benchmark>")
     set_tests_properties(benchmark_schema PROPERTIES TIMEOUT 30 LABELS "hardware;benchmark")
