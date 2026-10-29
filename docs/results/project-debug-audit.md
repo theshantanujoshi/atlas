@@ -1,0 +1,241 @@
+# Project debugging audit (in progress)
+
+Status: investigation, not a release qualification or T5/T8 clearance. The
+working tree was clean at `8dfa639` when this pass began on 2026-10-29.
+
+## Reproducible baseline
+
+- `cmake --build build --config Release`: passed.
+- `ctest --test-dir build -C Release --output-on-failure`: 19/19 passed, including
+  the real-WHP hardware and process tests, in 42.91 seconds.
+- `ctest --test-dir build -C Release -R '^whp_lifecycle$' --repeat until-fail:20
+  --output-on-failure`: 20/20 passed. This exercises the test's 50 stop/halt
+  races per invocation; it does not establish absence of all races.
+- MSVC `/p:RunCodeAnalysis=true /m:2` completed. Warnings C26110, C26117 and
+  C26115 point to `Vm::Impl::execute` around nested scoped locks and its call to
+  `notify_timer`. Source inspection found `resource_mutex` and `snapshot_mutex`
+  in separate lexical scopes; these warnings are not yet evidence of a runtime
+  deadlock. C28160 points to the `VirtualFree` forwarding wrapper in a failure
+  fixture, whose arguments are supplied by the production `close` path as
+  `(memory, 0, MEM_RELEASE)`. No source change is justified by these warnings
+  alone.
+
+## Confirmed finding: duplicate CTest names accepted in a release archive
+
+The frozen T6 archive passed `verify-release-package.ps1` unchanged. A
+disposable copy changed one JUnit case name from `wire` to `policy`, kept the
+declared and actual count at 18, updated its manifest entry and checksum
+sidecar, and also passed the verifier before the fix. A debug-agent runtime
+record for this run showed `declared=18`, `actual=18`, `unique=17`, and two
+`policy` names. The verifier compared counts but not name uniqueness, so it
+could report a package with omitted test coverage as verified.
+
+A new `package_verifier` CTest constructs a minimal valid archive and a
+duplicate-name archive. It failed before the fix because the duplicate archive
+was accepted. The verifier now rejects blank and duplicate CTest names using
+ordinal comparison. In the post-fix run, debug-agent recorded `2/2` distinct
+names for the valid fixture and `1/2` for the duplicate; the valid fixture
+passed, the duplicate was rejected with a specific diagnostic, and the frozen
+T6 archive still verified. Temporary source instrumentation was removed after
+the before/after evidence was captured. The complete Release suite passed
+20/20 on the real-WHP host in 46.15 seconds.
+
+This fix closes the demonstrated duplicate-name gap. The verifier still relies
+on the package creator's separate exact-suite comparison and on the checksum
+sidecar's provenance; these are separate trust boundaries, not proved by this
+regression.
+
+## Confirmed finding: inconsistent benchmark worker rows accepted
+
+The benchmark emits one `batch_wall_ms` value for every worker in a sample.
+The Python summarizer and PowerShell acceptance check both accepted a saved
+CSV copy where `cpu_8`, sample 0, worker 1 had `batch_wall_ms=999999` while
+worker 0 retained 118.0012 ms. The recomputed summary still reported an
+eight-VM p95 of 209.7327 ms, because the summarizer read only worker 0's
+batch value; the acceptance check verified the new CSV hash but did not compare
+worker rows. No original benchmark evidence was changed.
+
+Focused Python and CTest regressions both failed before the fix and passed
+after it. The summarizer and acceptance check now require the shared batch
+wall value to agree across workers; startup rows also require matching batch
+shutdown values. The unchanged saved CSV still summarizes and passes the
+acceptance check. The full Release suite passed 21/21 on the real-WHP host in
+49.33 seconds. The Python regression was run with `D:/python.exe`; it is not
+part of CTest because Python is not a required build/test dependency.
+
+## Confirmed finding: post-start worker state regression was accepted
+
+The worker protocol checked each reply against its command, but accepted an
+`inspect` reply claiming `created` or `ready` after an accepted `start`. A
+faulty worker fixture reproduced this: `WorkerVm::wait` threw `Wait requires a
+started VM` instead of returning a failed snapshot. The new two-mode
+regression failed before the correction and passed afterward. `WorkerVm` now
+treats either pre-execution state after a started run as a protocol failure,
+terminates its worker, and returns a failed snapshot with the state-regression
+diagnostic. A follow-up fixture then showed the same gap before `start`: a
+`ready` VM could be reported as `created` by `inspect` without failing closed.
+That regression failed against the first correction. Further faulty replies
+showed that an unconfigured `start` and a second `configure` while ready could
+also be acknowledged as successes. The final check uses the prior snapshot
+and command to reject invalid `initialize`, `configure`, `start`, `inspect`,
+`stop`, and `shutdown` transitions. The focused regression failed before each
+correction and passed afterward. All 21 Release CTests passed on the real-WHP
+host; the final full suite took 47.44 seconds.
+
+## Confirmed finding: tabletop EOF manufactured a complete record
+
+With input closed after card 1's diagnosis and action, the recorder returned
+exit code 0 and wrote `status: awaiting_review` with six cards. Card 1 lost its
+verification answer and cards 2–6 had `null` answers, yet the script had
+treated every `Read-Host` EOF as if the operator entered a response. The
+initial disposable record is under `build/tabletop-partial-repro/partial.json`;
+it is not T5 evidence.
+
+The new `recovery_tabletop` CTest reproduced the false completion before the
+fix. The recorder now distinguishes EOF from an intentionally blank answer,
+saves a card on reveal and after each answer, and exits nonzero while leaving
+`status: incomplete` on EOF. The test confirms the first card's diagnosis and
+action survive, no missing verification or completion timestamp is invented,
+and an existing record is not overwritten. A second red/green regression showed
+that text entered at a card-reveal prompt was silently discarded; the recorder
+now rejects that input and leaves the session incomplete. T5 also requires the
+session method in the raw record, which the recorder had omitted. A third
+red/green check now verifies a required `session_method` field. Six fully
+entered cards remain aligned and reach `awaiting_review`. The final complete
+Release suite passed 22/22 on the real-WHP host in 48.64 seconds. These fixes
+improve the recorder; they do not supply the missing human T5 tabletop or
+practical recovery evidence.
+
+## Confirmed finding: non-VM CLI errors carried a false VM identity
+
+A live command script containing `unknown command` left a running VM available
+for subsequent `inspect`, `wait`, and `delete`, and exited 1 as documented.
+However, stderr emitted `command_failure` with `vm: "command"`, incorrectly
+treating the unknown command's second token as a VM identity. A list command
+with an extra token had the same problem. This could misroute incident review
+to a VM that never existed.
+
+The `diagnostics` CTest now checks that unknown and `list` errors have an empty
+`vm` while `inspect missing` retains `vm: "missing"`. It failed before the fix
+and passed after the CLI restricted diagnostic VM extraction to VM-targeting
+commands. The complete Release suite passed 22/22 on the real-WHP host in
+58.55 seconds. The schema now states the intended distinction.
+
+## Worker launch: real post-creation failure path exercised
+
+The prior `worker_launch` test covered normal job-contained launch and
+simulated cleanup states, but no actual failure after `CreateProcessW` returned.
+The launch path now accepts an internal callback between exact-job verification
+and `ResumeThread`, keeping production job checks mandatory. A test callback
+retains a duplicate handle to the real suspended child and throws. The catch
+path then terminates that child and reports its initial/termination/final
+observations. The test requires both `confirmed_terminated=1` in the launch
+error and a signaled exact process handle. It passed, as did the complete
+Release suite (22/22, real-WHP host, 55.71 seconds). This closes the specific
+post-creation test gap; it does not prove recovery from every Win32 cleanup
+failure or establish durable post-crash reconciliation.
+
+## Confirmed finding: oversized first line preserved file-start state
+
+A script with a running VM, a 5,000-byte command, and subsequent valid
+`inspect`/`stop`/`delete` commands rejected the oversized line but preserved
+the VM and completed cleanup. A partial final command at EOF likewise produced
+an error, stopped the active VM, and exited 1. These behaviors matched the CLI
+contract. The oversized line's `command_failure` diagnostic, however, reported
+stage `initialize` even though the supervisor was already running. The parser
+also kept its first-line flag set after rejecting an oversized first line, so
+a UTF-8 BOM at the start of the *second* line was incorrectly accepted.
+
+The `diagnostics` and `cli` CTests reproduced both mismatches before the fix.
+The parser now consumes first-line status before checking size, and oversized
+input is labeled stage `input`. Both focused tests passed; the complete
+Release suite passed 22/22 on the real-WHP host in 68.83 seconds. This does not
+change the documented rule that a BOM is accepted only at the start of a file.
+
+## Cancellation failure: final state checked on real WHP
+
+The original real-WHP lifecycle tests covered successful host stop and guest
+deadline, but could not inject a `WHvCancelRunVirtualProcessor` error. The
+`WhpApi` seam now includes that call. A lifecycle fixture invokes the real WHP
+cancel operation so the infinite guest can terminate, then reports `E_FAIL` to
+exercise the error path. The VM finished with `state: failed`, `outcome:
+failed`, `failure_stage: stop`, and the WHP operation in its diagnostic. The
+focused lifecycle test and complete Release suite passed (22/22, real-WHP
+host, 53.06 seconds). This verifies that an observed cancellation API error is
+not silently reported as a clean stop. It does not establish that a direct
+in-process `Vm::stop` is bounded when the OS cancel operation fails to stop a
+guest; the released supervisor's separate five-second worker boundary is the
+containment mechanism for that case.
+
+## Confirmed finding: JUnit suite totals hid a failed case in a package
+
+The release verifier checked the JUnit suite's declared zero failure/error/skip
+totals and test count, but did not inspect individual `<testcase>` results. A
+disposable archive with two unique names, zero suite failures, and a nested
+`<failure>` element passed verification after its manifest and checksum sidecar
+were updated. The `package_verifier` CTest reproduced this false acceptance.
+
+Packaging and verification now reject any test case containing `failure`,
+`error`, or `skipped`, and reject a non-`run` status when present. The focused
+test covers all three nested result elements and passed after the correction.
+The unchanged frozen T6 archive still verified with its recorded SHA-256
+`1e4ec72a853ce8986b9f404713b4c8124d1b7b66fffaf89aba52db54dfe8295e`.
+The complete Release suite passed 22/22 on real WHP in 61.67 seconds. As with
+the duplicate-name finding, this checks internal evidence consistency; the
+checksum sidecar must still come from a trusted release source.
+
+## Confirmed finding: empty or mismatched WHP preflight was accepted
+
+The release verifier checked the top-level `success` and `partition_probe`
+flags plus whether any listed HRESULT was nonzero. An empty `checks` array
+therefore passed as partition/vCPU proof. A disposable archive with a complete
+seven-operation probe but a different Windows build than the manifest also
+passed. The `package_verifier` CTest reproduced both false acceptances.
+
+Packaging and verification now require the exact probe sequence: hypervisor
+capability, partition creation, processor-count property, partition setup,
+vCPU creation, vCPU deletion, and partition deletion. They require each HRESULT
+to be zero, `mode: partition-probe`, x64 process architecture, and a reported
+hypervisor. Packaging compares the probe's Windows version to its current
+host; verification compares it to the manifest's approved host-A version. The
+focused test rejects an empty probe, duplicate operation hiding missing
+partition cleanup, and a different Windows build. The unchanged frozen T6
+archive still verified, and the complete Release suite passed 22/22 on real
+WHP in 54.96 seconds. This checks internal consistency; it cannot establish
+that a separately supplied preflight JSON was genuinely produced on that host.
+
+The packaging path was also exercised from an isolated clean local clone at
+commit `6a4cc6733e38b5dea637bb8b4c67f44e51d6c6de`. MSVC 19.44.35229.0,
+Windows SDK 10.0.26100.0, and CMake 3.31.6-msvc6 configured a Release build.
+The fresh WHP probe reported seven successful operations; the fresh Release
+CTest passed 22/22 with no skips in 71.63 seconds. `package-release.ps1`
+created `build/audit-package-6a4cc67/build/release-candidate/atlas-6a4cc6733e38-windows-x64.zip`;
+`verify-release-package.ps1` accepted its manifest, 13 payload files, commit,
+and checksum `79a422630b41f14adf0b64ac4a4c8e8aea54bca656ebf0a58ed4fe77f6d0c12a`.
+This is disposable local audit output, not a newly approved release candidate.
+
+## Current hypotheses and probes
+
+1. A malformed or fabricated worker terminal reply could be accepted as a
+   successful guest. Existing `worker_terminal_replies`, `wire`, and `wire_fuzz`
+   tests passed; inspect remaining state/result combinations before closing.
+2. Worker launch or shutdown failure could leave a live process or report
+   cleanup success without observing termination. The new real post-creation
+   injection confirms exact-child termination for one failure point; actual
+   termination API failure and supervisor crash reconciliation remain distinct
+   unresolved cases.
+3. Stop, watchdog, and run-entry timing could hang or publish an inconsistent
+   terminal state. The 20 repeated real-WHP lifecycle runs did not reproduce a
+   race. Injected cancellation error now yields a failed stop snapshot; an OS
+   cancellation that cannot interrupt a blocked run remains bounded only by
+   the released supervisor's worker-process control timeout.
+4. CLI budget transitions could accept invalid input or lose a VM. Invalid,
+   oversized, and partial-EOF command probes preserved or cleaned up active
+   VMs and exited 1; `cli` and `policy` tests passed. Inspect remaining
+   configuration/budget transitions separately.
+
+Next: choose a precise red-capable reproduction for a remaining gap, capture
+runtime evidence at the relevant boundary, fix only a demonstrated defect, and
+rerun the focused plus full suite. Continue inspecting payload generation,
+release scripts, and benchmark/data checks before calling this project-wide
+audit complete.
