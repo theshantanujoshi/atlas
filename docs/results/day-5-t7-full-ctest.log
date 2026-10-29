@@ -1,0 +1,54 @@
+Internal ctest changing into directory: D:/hypervisor/build
+Test project D:/hypervisor/build
+      Start  1: policy
+ 1/19 Test  #1: policy ...........................   Passed    0.22 sec
+      Start  2: wire
+ 2/19 Test  #2: wire .............................   Passed    0.02 sec
+      Start  3: wire_fuzz
+ 3/19 Test  #3: wire_fuzz ........................   Passed    0.18 sec
+      Start  4: worker_launch
+ 4/19 Test  #4: worker_launch ....................   Passed    0.05 sec
+      Start  5: workers
+ 5/19 Test  #5: workers ..........................   Passed    6.15 sec
+      Start  6: worker_faults
+ 6/19 Test  #6: worker_faults ....................   Passed    6.73 sec
+      Start  7: worker_terminal_replies
+ 7/19 Test  #7: worker_terminal_replies ..........   Passed    0.58 sec
+      Start  8: recovery_timeout
+ 8/19 Test  #8: recovery_timeout .................   Passed    5.13 sec
+      Start  9: whp_setup
+ 9/19 Test  #9: whp_setup ........................   Passed    0.04 sec
+      Start 10: whp_smoke
+10/19 Test #10: whp_smoke ........................   Passed    0.02 sec
+      Start 11: whp_io
+11/19 Test #11: whp_io ...........................   Passed    0.32 sec
+      Start 12: whp_lifecycle
+12/19 Test #12: whp_lifecycle ....................   Passed    0.15 sec
+      Start 13: whp_isolation
+13/19 Test #13: whp_isolation ....................   Passed    2.25 sec
+      Start 14: cli
+14/19 Test #14: cli ..............................   Passed    3.30 sec
+      Start 15: diagnostics
+15/19 Test #15: diagnostics ......................   Passed    7.69 sec
+      Start 16: supervisor_death
+16/19 Test #16: supervisor_death .................   Passed    0.76 sec
+      Start 17: recovery_drill
+17/19 Test #17: recovery_drill ...................   Passed    1.54 sec
+      Start 18: benchmark_schema
+18/19 Test #18: benchmark_schema .................   Passed    7.07 sec
+      Start 19: benchmark_acceptance
+19/19 Test #19: benchmark_acceptance .............   Passed    0.72 sec
+
+100% tests passed, 0 tests failed out of 19
+
+Label Time Summary:
+benchmark      =   7.80 sec*proc (2 tests)
+cli            =   3.30 sec*proc (1 test)
+diagnostics    =   7.69 sec*proc (1 test)
+fuzz           =   0.18 sec*proc (1 test)
+hardware       =  41.14 sec*proc (13 tests)
+policy         =   1.77 sec*proc (6 tests)
+process        =  28.62 sec*proc (8 tests)
+recovery       =   6.67 sec*proc (2 tests)
+
+Total Test time (real) =  42.95 sec
