@@ -7,10 +7,6 @@
 #include <string_view>
 #include <vector>
 
-namespace hybrid::detail {
-void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread);
-}
-
 namespace {
 void require(bool condition, const char* message) {
     if (!condition) { throw std::runtime_error(message); }
@@ -182,6 +178,35 @@ void failed_creation_is_not_admitted() {
     }
     require(rejected, "Failed process creation was admitted as a worker");
 }
+
+hybrid::detail::Handle injected_child_process;
+void fail_after_process_creation(HANDLE process) {
+    HANDLE duplicate = nullptr;
+    require(DuplicateHandle(GetCurrentProcess(), process, GetCurrentProcess(), &duplicate,
+                            0, FALSE, DUPLICATE_SAME_ACCESS) != FALSE,
+            "Cannot retain injected child process handle");
+    injected_child_process.reset(duplicate);
+    require(WaitForSingleObject(process, 0) == WAIT_TIMEOUT,
+            "Post-creation fixture child was not suspended");
+    throw std::runtime_error("Injected post-creation verification failure");
+}
+
+void failed_verification_terminates_real_child() {
+    std::vector<wchar_t> module(32768);
+    const auto length = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
+    require(length > 0 && length < module.size(), "Cannot locate launch test executable");
+    bool rejected_with_cleanup = false;
+    try {
+        (void)hybrid::detail::launch_worker(std::wstring(module.data(), length), fail_after_process_creation);
+    } catch (const std::runtime_error& error) {
+        const std::string_view message(error.what());
+        rejected_with_cleanup = message.find("Injected post-creation verification failure") != std::string_view::npos &&
+                                message.find("confirmed_terminated=1") != std::string_view::npos;
+    }
+    require(rejected_with_cleanup && static_cast<bool>(injected_child_process) &&
+            WaitForSingleObject(injected_child_process.get(), 0) == WAIT_OBJECT_0,
+            "Post-creation failure admitted or left the exact child alive");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -216,6 +241,7 @@ int main(int argc, char** argv) {
         rejected_launch_stays_suspended(true);
         real_launch_has_owned_job();
         failed_creation_is_not_admitted();
+        failed_verification_terminates_real_child();
         std::cout << "PASS creation-time worker job assignment and pre-resume verification\n";
         return 0;
     } catch (const std::exception& error) {

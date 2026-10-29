@@ -157,7 +157,8 @@ bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> byte
 }
 } // namespace
 
-void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread) {
+void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread,
+                                  BeforeWorkerResume before_resume) {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     win_check(QueryInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits), nullptr),
               "QueryInformationJobObject(worker limits)");
@@ -167,10 +168,11 @@ void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread) {
     BOOL member = FALSE;
     win_check(IsProcessInJob(process, job, &member), "IsProcessInJob(worker job)");
     if (!member) { throw std::runtime_error("Worker is not in its assigned job"); }
+    if (before_resume) { before_resume(process); }
     if (ResumeThread(thread) == static_cast<DWORD>(-1)) { win_check(FALSE, "ResumeThread(worker)"); }
 }
 
-std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable) {
+std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable, BeforeWorkerResume before_resume) {
     if (executable.empty()) {
         std::vector<wchar_t> module(32768);
         const auto length = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
@@ -228,7 +230,7 @@ std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable) {
     child->process.reset(info.hProcess);
     Handle main_thread(info.hThread);
     child->pid = info.dwProcessId;
-    try { verify_job_and_resume_worker(child->job.get(), child->process.get(), main_thread.get()); }
+    try { verify_job_and_resume_worker(child->job.get(), child->process.get(), main_thread.get(), before_resume); }
     catch (const std::exception& error) {
         const std::string launch_error = error.what();
         child->terminate();
