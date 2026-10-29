@@ -22,6 +22,7 @@ int main() {
         const std::wstring mode(mode_buffer);
         const auto output = GetStdHandle(STD_OUTPUT_HANDLE);
         const bool terminal_fixture = mode == L"false-terminal-start" || mode == L"false-canceled-start" ||
+                                      mode == L"false-canceled-inspect" ||
                                       mode == L"false-terminal-inspect" ||
                                       mode == L"false-terminal-config" || mode == L"false-terminal-stage" ||
                                       mode == L"false-prestart-inspect" || mode == L"valid-terminal-start" ||
@@ -36,8 +37,8 @@ int main() {
                 reply.snapshot.state = state;
                 if (terminal) {
                     auto& result = reply.snapshot.result;
-                    result.outcome = mode == L"false-canceled-start" ? hybrid::Outcome::canceled
-                                                                     : hybrid::Outcome::halted;
+                    result.outcome = mode == L"false-canceled-start" || mode == L"false-canceled-inspect"
+                        ? hybrid::Outcome::canceled : hybrid::Outcome::halted;
                     result.exit_reason = WHvRunVpExitReasonX64Halt;
                     result.exits = 2;
                     result.rax = mode == L"false-terminal-start" || mode == L"false-terminal-inspect" ? 41 : 42;

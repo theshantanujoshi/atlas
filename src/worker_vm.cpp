@@ -76,6 +76,7 @@ struct WorkerVm::Impl {
     Clock::time_point execution_bound = Clock::time_point::max();
     std::optional<HaltExpectation> expected_halt;
     bool started = false;
+    bool stop_seen_since_start = false;
 
     void fail(const std::string& diagnostic, FailureStage stage = FailureStage::protocol) {
         broken = true;
@@ -126,8 +127,9 @@ struct WorkerVm::Impl {
             if (!valid_continuation(snapshot.state, state, command)) {
                 throw std::runtime_error("Worker response state regression");
             }
-            if (command == wire::Command::start && state == VmState::stopped &&
-                reply.snapshot.result.outcome == Outcome::canceled) {
+            if (state == VmState::stopped && reply.snapshot.result.outcome == Outcome::canceled &&
+                (command == wire::Command::start ||
+                 (command == wire::Command::inspect && !stop_seen_since_start))) {
                 throw std::runtime_error("Worker reported terminal cancellation without a stop command");
             }
             if (state == VmState::stopped && reply.snapshot.result.outcome == Outcome::halted) {
@@ -143,6 +145,11 @@ struct WorkerVm::Impl {
         } catch (const std::exception& error) {
             fail(error.what(), child->alive() ? stage : FailureStage::worker);
             throw;
+        }
+        if (command == wire::Command::configure || command == wire::Command::start) {
+            stop_seen_since_start = false;
+        } else if (command == wire::Command::stop) {
+            stop_seen_since_start = true;
         }
         const bool newly_failed = snapshot.state != VmState::failed && reply.snapshot.state == VmState::failed;
         snapshot = std::move(reply.snapshot);

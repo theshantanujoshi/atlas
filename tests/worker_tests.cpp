@@ -245,9 +245,9 @@ void terminal_reply_tests() {
     const auto fixture = std::filesystem::path(std::wstring(module.data(), length)).parent_path() / L"worker_fixture.exe";
     const hybrid::VmConfig config{"terminal", "smoke"};
 
-    for (const auto* mode : {L"false-terminal-start", L"false-canceled-start", L"false-terminal-inspect",
-                             L"false-terminal-config",
-                             L"false-terminal-stage", L"false-prestart-inspect"}) {
+    for (const auto* mode : {L"false-terminal-start", L"false-canceled-start", L"false-canceled-inspect",
+                             L"false-terminal-inspect", L"false-terminal-config", L"false-terminal-stage",
+                             L"false-prestart-inspect"}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select false terminal reply");
         {
             hybrid::WorkerVm worker(config, fixture);

@@ -269,6 +269,14 @@ passed afterward, and the full Release suite passed 22/22 on real WHP in
 56.18 seconds. This closes the specific canceled-start case; it does not prove
 all possible worker-result combinations are valid.
 
+The same fixture then returned `stopped`/`canceled` from `inspect` after a
+running `start`, again without any `stop` command. The focused test failed
+before the follow-up fix. The supervisor now tracks whether it accepted a
+`stop` since the last start and rejects canceled inspect replies without one.
+The real-worker concurrent wait/stop test remains in the full suite to check
+that a genuine cancellation is still accepted. The full Release suite passed
+22/22 on real WHP in 57.03 seconds after this follow-up.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
