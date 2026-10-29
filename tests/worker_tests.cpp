@@ -286,6 +286,27 @@ void terminal_reply_tests() {
         }
         SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     }
+    for (const auto* mode : {L"false-stopping-start", L"false-stopping-inspect"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select transient stopping reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            bool rejected = false;
+            try {
+                worker.start();
+                if (std::wstring_view(mode) == L"false-stopping-inspect") { (void)worker.inspect(); }
+            } catch (const std::runtime_error&) { rejected = true; }
+            const auto snapshot = worker.inspect();
+            require(rejected == (std::wstring_view(mode) == L"false-stopping-start") &&
+                    snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    snapshot.result.diagnostic.find("stopping state") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Transient worker stopping reply was accepted as a control result");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
 
     for (const auto* mode : {L"valid-terminal-start", L"valid-terminal-inspect"}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select valid terminal reply");

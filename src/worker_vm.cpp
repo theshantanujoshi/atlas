@@ -133,6 +133,9 @@ struct WorkerVm::Impl {
             if (!valid_continuation(snapshot.state, state, command)) {
                 throw std::runtime_error("Worker response state regression");
             }
+            if (state == VmState::stopping) {
+                throw std::runtime_error("Worker reported transient stopping state in a control reply");
+            }
             if (state == VmState::failed &&
                 (reply.snapshot.result.failure_stage == FailureStage::none ||
                  reply.snapshot.result.diagnostic.find_first_not_of(" \t\r\n") == std::string::npos)) {

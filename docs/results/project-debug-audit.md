@@ -378,13 +378,24 @@ passed afterward, and the full Release suite passed 23/23 on real WHP in
 61.38 seconds. These are injected status results; the local WHP API returned
 `S_OK` in the unmodified real-hardware cases.
 
+## Confirmed finding: worker accepted an impossible stopping reply
+
+The worker server handles control commands serially and writes each reply only
+after the VM operation returns. `Vm::stop` may enter `stopping` internally, but
+its reply is written after stop completes. The supervisor nevertheless accepted
+`stopping` from a fabricated `start` or `inspect` reply. A fixture reproduced
+both paths; the focused `worker_terminal_replies` test failed before the
+validation change. The supervisor now treats that state as a protocol failure
+and terminates the worker. The focused test and full Release suite passed
+afterward (23/23, zero failures, 63.22 seconds on real WHP).
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
-   reproduced and fixed, as were canceled-inspect and incomplete terminal
-   failure results; inspect remaining state/result combinations before closing
-   this boundary.
+   reproduced and fixed, as were canceled-inspect, incomplete terminal failure
+   results, and fabricated stopping replies; inspect remaining state/result
+   combinations before closing this boundary.
 2. Worker launch or shutdown failure could leave a live process or report
    cleanup success without observing termination. The real post-creation
    injection confirms exact-child termination for one failure point; the
