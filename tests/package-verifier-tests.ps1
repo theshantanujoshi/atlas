@@ -63,6 +63,22 @@ function Invoke-Verification($Package) {
     return @{ exit = $LASTEXITCODE; output = ($output -join "`n") }
 }
 
+function Add-DuplicateEntry($Package, [string]$EntryPath) {
+    $archive = [System.IO.Compression.ZipFile]::Open(
+        $Package.archive, [System.IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $entry = $archive.CreateEntry($EntryPath)
+        $stream = $entry.Open()
+        try {
+            $bytes = [System.IO.File]::ReadAllBytes($junitPath)
+            $stream.Write($bytes, 0, $bytes.Length)
+        } finally { $stream.Dispose() }
+    } finally { $archive.Dispose() }
+    $hash = (Get-FileHash -LiteralPath $Package.archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $([System.IO.Path]::GetFileName($Package.archive))" |
+        Set-Content -LiteralPath $Package.sidecar -Encoding ascii
+}
+
 $valid = Invoke-Verification (New-Archive 'valid' 'wire')
 if ($valid.exit -ne 0 -or $valid.output -notmatch 'verified_files=2') {
     throw "Valid package was rejected: $($valid.output)"
@@ -88,5 +104,16 @@ if ($duplicateProbe.exit -eq 0 -or $duplicateProbe.output -notmatch 'WHP preflig
 $wrongOs = Invoke-Verification (New-Archive 'wrong-os' 'wire' '' $false 'Microsoft Windows 10.0.19045')
 if ($wrongOs.exit -eq 0 -or $wrongOs.output -notmatch 'host OS') {
     throw "WHP probe from a different host build was accepted: $($wrongOs.output)"
+}
+foreach ($collision in @(
+    @{ name = 'duplicate-zip-entry'; path = 'verification/ctest-results.xml' },
+    @{ name = 'case-colliding-zip-entry'; path = 'Verification/ctest-results.xml' }
+)) {
+    $package = New-Archive $collision.name 'wire'
+    Add-DuplicateEntry $package $collision.path
+    $result = Invoke-Verification $package
+    if ($result.exit -eq 0 -or $result.output -notmatch 'Duplicate archive entry') {
+        throw "Colliding ZIP entry was accepted or misdiagnosed: $($result.output)"
+    }
 }
 Write-Host 'PASS valid package accepted; duplicate and hidden failed/error/skipped cases rejected.'

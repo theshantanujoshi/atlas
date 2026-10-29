@@ -306,6 +306,18 @@ the full Release suite passed 22/22 on real WHP in 54.39 seconds. This tests
 the saved prototype benchmark acceptance policy; it is not a T10 release
 benchmark rerun on the frozen candidate and second host.
 
+## Archive entry ambiguity at the release verifier boundary
+
+The verifier previously checked archive paths for traversal but did not check
+for repeated entry names before extraction. Exact and case-colliding copies of
+`verification/ctest-results.xml` failed only because `Expand-Archive` raised a
+cleanup error; neither was falsely verified in this probe. The verifier now
+rejects both variants explicitly before extraction using a case-insensitive
+set of logical entry names. The focused `package_verifier` regression
+passed, the unchanged frozen T6 archive still verified at SHA-256
+`1e4ec72a853ce8986b9f404713b4c8124d1b7b66fffaf89aba52db54dfe8295e`,
+and the full Release suite passed 22/22 on real WHP in 55.96 seconds.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a

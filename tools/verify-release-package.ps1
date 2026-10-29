@@ -21,12 +21,17 @@ if ($actualHash -ne $expectedHash) { throw 'Archive SHA-256 differs from checksu
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
 try {
+    $seenArchivePaths = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($entry in $zip.Entries) {
         $path = $entry.FullName
+        $logicalPath = $path.TrimEnd('/')
         if ($path.StartsWith('/') -or $path.Contains('\') -or $path.Contains(':') -or
-            @($path.Split('/') | Where-Object { $_ -eq '..' -or $_ -eq '.' }).Count -ne 0) {
+            [string]::IsNullOrEmpty($logicalPath) -or
+            @($logicalPath.Split('/') | Where-Object { $_ -eq '..' -or $_ -eq '.' -or $_ -eq '' }).Count -ne 0) {
             throw "Unsafe archive entry: $path"
         }
+        if (-not $seenArchivePaths.Add($logicalPath)) { throw "Duplicate archive entry: $path" }
     }
 } finally { $zip.Dispose() }
 
