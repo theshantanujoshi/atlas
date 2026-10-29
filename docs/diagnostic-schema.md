@@ -10,7 +10,7 @@ Each record has these string fields:
 |---|---|---:|
 | `event` | `health`, `vm_failure`, or `command_failure` | 32 bytes |
 | `vm` | Validated VM name; empty if failure happened before identity was known or is supervisor-wide | 32 bytes |
-| `stage` | `initialize`, `configure`, `start`, `run`, `stop`, `worker`, `protocol`, `shutdown`, `cleanup`, or the failed CLI command | 32 bytes |
+| `stage` | `initialize`, `input`, `configure`, `start`, `run`, `stop`, `worker`, `protocol`, `shutdown`, `cleanup`, or the failed CLI command | 32 bytes |
 | `outcome` | `ready`, `stopped`, `degraded`, or `failed` | 32 bytes |
 | `message` | Bounded host-side reason and actionable operation/error detail | 512 bytes |
 

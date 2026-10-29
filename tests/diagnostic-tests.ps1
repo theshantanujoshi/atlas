@@ -64,7 +64,7 @@ foreach ($record in $records) {
 
 $commandScript = Join-Path $FixtureDirectory 'command-errors.txt'
 Set-Content -LiteralPath $commandScript -Encoding utf8 -Value @(
-    'unknown incidental', 'list incidental', 'inspect missing', 'quit'
+    'unknown incidental', 'list incidental', 'inspect missing', ('x' * 5000), 'quit'
 )
 $commandRun = Invoke-Captured $Executable @('--script', $commandScript)
 if ($commandRun.Exit -ne 1) { throw "Command error fixture exited $($commandRun.Exit), expected 1" }
@@ -74,6 +74,9 @@ foreach ($case in @(@('unknown', ''), @('list', ''), @('inspect', 'missing'))) {
         throw "Command failure $($case[0]) has an incorrect VM identity"
     }
 }
+if (@($commandRecords | Where-Object {
+    $_.stage -eq 'input' -and $_.vm -ceq '' -and $_.message -match '4096'
+}).Count -ne 1) { throw 'Oversized command was mislabeled as an initialization failure' }
 
 $faults = Invoke-Captured $WorkerTests @('faults')
 if ($faults.Exit -ne 0) { throw "Worker fault fixture failed: $($faults.Out) $($faults.Err)" }

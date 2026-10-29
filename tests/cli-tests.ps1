@@ -41,6 +41,12 @@ foreach ($badCommand in @(
 )) {
     $null = Invoke-Case 'invalid-input' @($badCommand, 'quit') 1
 }
+$midBom = Invoke-Case 'bom-after-oversized-line' @(('x' * 5000),
+    ([string][char]0xFEFF + 'create vm'), 'list', 'quit') 1
+if (@($midBom | Where-Object { $_.event -eq 'create' }).Count -ne 0 -or
+    @($midBom | Where-Object { $_.event -eq 'error' }).Count -ne 2) {
+    throw 'BOM after an oversized first line was incorrectly treated as a file-start BOM'
+}
 $null = Invoke-Case 'invalid-state' @('create vm', 'start vm', 'quit') 1
 $null = Invoke-Case 'duplicate' @('create vm', 'create vm', 'quit') 1
 $quotaCommands = @(0..8 | ForEach-Object { "create vm$_" }) + @('quit')

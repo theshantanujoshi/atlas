@@ -116,9 +116,10 @@ int run_cli(std::istream& input) {
     while (!quit && read_line(input, line, oversized)) {
         std::vector<std::string> tokens;
         try {
-            if (oversized) { throw std::invalid_argument("Command exceeds 4096 bytes"); }
-            if (first_line && line.starts_with("\xef\xbb\xbf")) { line.erase(0, 3); }
+            const bool at_file_start = first_line;
             first_line = false;
+            if (oversized) { throw std::invalid_argument("Command exceeds 4096 bytes"); }
+            if (at_file_start && line.starts_with("\xef\xbb\xbf")) { line.erase(0, 3); }
             std::istringstream words(line);
             for (std::string token; words >> token;) {
                 if (tokens.empty() && token.starts_with('#')) { break; }
@@ -172,7 +173,8 @@ int run_cli(std::istream& input) {
             } else { throw std::invalid_argument("Unknown command; use help"); }
         } catch (const std::exception& error) {
             failed = true;
-            const std::string_view command = tokens.empty() ? "initialize" : std::string_view(tokens[0]);
+            const std::string_view command = tokens.empty() ? (oversized ? "input" : "initialize")
+                                                             : std::string_view(tokens[0]);
             const bool vm_command = command == "create" || command == "configure" || command == "start" ||
                                     command == "stop" || command == "inspect" || command == "wait" ||
                                     command == "delete";
