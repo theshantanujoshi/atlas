@@ -74,8 +74,10 @@ ctest --test-dir build -C Release --output-on-failure
 D:/python.exe tools/summarize-benchmark.py docs/results/benchmark-samples.csv > docs/results/benchmark-summary.json
 ```
 
-CTest runs the script-based checks with PowerShell 7. Configuration stops if
-`pwsh` is not on `PATH`; pass `-DBUILD_TESTING=OFF` to build without tests.
+CTest runs the script-based checks with PowerShell 7 or newer. Configuration
+rejects older versions, including a Windows PowerShell 5.1 path cached by an
+earlier build; that cached path is replaced by `pwsh` from `PATH`. If no suitable
+PowerShell is available, pass `-DBUILD_TESTING=OFF` to build without tests.
 
 The first policy build failed on the three missing validation functions. After
 implementation, the current full Release suite contains 13 entries and passes
