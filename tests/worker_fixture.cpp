@@ -25,7 +25,8 @@ int main() {
                                       mode == L"false-terminal-config" || mode == L"false-terminal-stage" ||
                                       mode == L"false-prestart-inspect" || mode == L"valid-terminal-start" ||
                                       mode == L"valid-terminal-inspect" ||
-                                      mode == L"regressed-created-inspect" || mode == L"regressed-ready-inspect";
+                                      mode == L"regressed-created-inspect" || mode == L"regressed-ready-inspect" ||
+                                      mode == L"accepted-unconfigured-run" || mode == L"accepted-duplicate-configure";
         if (terminal_fixture) {
             auto current = config;
             const auto send = [&](hybrid::wire::Command command, hybrid::VmState state, bool terminal) {

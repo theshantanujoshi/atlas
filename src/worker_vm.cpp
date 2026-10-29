@@ -39,6 +39,31 @@ FailureStage command_stage(wire::Command command) {
     }
     return FailureStage::protocol;
 }
+bool valid_continuation(VmState before, VmState after, wire::Command command) {
+    if (command == wire::Command::initialize) { return before == VmState::created && after == VmState::created; }
+    if (command == wire::Command::configure) {
+        return (before == VmState::created || before == VmState::stopped) && after == VmState::ready;
+    }
+    if (command == wire::Command::start) {
+        return (before == VmState::ready || before == VmState::stopped) &&
+               after != VmState::created && after != VmState::ready;
+    }
+    if (command == wire::Command::inspect) {
+        switch (before) {
+        case VmState::created: return after == VmState::created;
+        case VmState::ready: return after == VmState::ready;
+        case VmState::running:
+        case VmState::stopping: return after != VmState::created && after != VmState::ready;
+        case VmState::stopped: return after == VmState::stopped || after == VmState::failed;
+        case VmState::failed: return after == VmState::failed;
+        }
+    }
+    if (command == wire::Command::stop || command == wire::Command::shutdown) {
+        return before == VmState::created ? after == VmState::created || after == VmState::failed
+                                          : after == VmState::stopped || after == VmState::failed;
+    }
+    return false;
+}
 } // namespace
 
 struct WorkerVm::Impl {
@@ -98,9 +123,8 @@ struct WorkerVm::Impl {
                  state != VmState::created && state != VmState::stopped && state != VmState::failed)) {
                 throw std::runtime_error("Worker response state does not match command");
             }
-            if (started && command != wire::Command::configure &&
-                (state == VmState::created || state == VmState::ready)) {
-                throw std::runtime_error("Worker response state regression after start");
+            if (!valid_continuation(snapshot.state, state, command)) {
+                throw std::runtime_error("Worker response state regression");
             }
             if (state == VmState::stopped && reply.snapshot.result.outcome == Outcome::halted) {
                 const auto& result = reply.snapshot.result;
