@@ -235,6 +235,27 @@ sequence returned exit 1, eight reservations totaling 117,506,048 bytes, and
 the expected reason. The full Release suite passed 22/22 on real WHP in
 53.62 seconds.
 
+## Guest payload construction and negative-exit campaign
+
+Source inspection found the built-in payload byte sequences consistent with
+their intended arithmetic, memory, console, invalid-I/O, and protected-memory
+behaviors.
+The positive smoke, memory, benchmark, console and lifecycle cases remain
+covered by the Release suite and benchmark checks. To recheck the negative
+payloads after the worker changes on this audit branch, the saved
+`t7-negative-guest-exits-v1` campaign was run against the current executable
+SHA-256 `190ff9ca28b7bc363bea71a6003c8a27bee073ee09d8769b7a7c841f824fd11c`.
+All 11 negative payloads at 64, 1,024 and 16,384 KiB passed: 33/33 expected
+exit-code-1 failures, zero timeouts, and zero observed orphan workers. This is
+the campaign's scoped oracle, not exhaustive x86 instruction coverage.
+
+The [raw campaign archive](project-debug-guest-exits-1e7aa13.zip) contains all
+33 command files, stdout/stderr streams and `summary.json` (100 entries), with
+SHA-256 `1b99c1460e4e0caa183e6e462479a99c8914ce19c5544be4a7f546cd36a5cd1a`.
+The summary itself hashes to
+`d95a0dbcd5d406983a4abd5a7ed4473a26adb8099ca166bedc76ba223bd3457b`.
+No new payload defect was reproduced in this campaign.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
