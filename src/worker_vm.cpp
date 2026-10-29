@@ -152,6 +152,8 @@ void WorkerVm::configure(const VmConfig& config) {
     impl_->exchange(wire::Command::configure, wire::encode_config(config));
     impl_->expected_halt = std::move(expectation);
     impl_->started = false;
+    // A ready VM is not executing; the previous run's bound must not fail it.
+    impl_->execution_bound = Clock::time_point::max();
 }
 
 void WorkerVm::start() {

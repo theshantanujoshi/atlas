@@ -62,7 +62,19 @@ void real_workers() {
             measured.result.useful_workload_ms < measured.result.execution_ms,
             "Measured guest kernel did not preserve its checksum and two output markers");
     benchmark.shutdown();
-    std::cout << "PASS distinct real worker partitions/data, restart, concurrent wait/stop, deadline and metrics\n";
+
+    // A reconfigured VM idles in ready; the previous run's bound must not fail it.
+    const hybrid::VmConfig idle_config{"idle", "smoke", 1048576, 50};
+    hybrid::WorkerVm idle(idle_config);
+    idle.configure(idle_config); idle.start();
+    require(idle.wait().state == hybrid::VmState::stopped, "Idle-bound guest did not complete");
+    idle.configure(idle_config);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5200));
+    require(idle.inspect().state == hybrid::VmState::ready,
+            "Reconfigured idle VM failed on its previous run's execution bound");
+    idle.shutdown();
+    std::cout << "PASS distinct real worker partitions/data, restart, concurrent wait/stop, deadline, metrics "
+                 "and idle reconfiguration\n";
 }
 
 void fault_tests() {
