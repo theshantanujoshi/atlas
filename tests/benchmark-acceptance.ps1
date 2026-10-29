@@ -21,6 +21,18 @@ if ($rows.Count -ne 930 -or [int]$summaryData.row_count -ne 930 -or
     [int]$summaryData.samples_per_configuration -ne 30) {
     throw 'Benchmark evidence does not contain 30 complete samples and 930 rows'
 }
+foreach ($group in @($rows | Group-Object workload, vm_count, sample_index)) {
+    $wall = [double]$group.Group[0].batch_wall_ms
+    if (@($group.Group | Where-Object { [double]$_.batch_wall_ms -ne $wall }).Count -ne 0) {
+        throw 'Inconsistent batch_wall_ms across worker rows'
+    }
+    if ($group.Group[0].workload -eq 'startup') {
+        $shutdown = [double]$group.Group[0].batch_shutdown_ms
+        if (@($group.Group | Where-Object { [double]$_.batch_shutdown_ms -ne $shutdown }).Count -ne 0) {
+            throw 'Inconsistent batch_shutdown_ms across worker rows'
+        }
+    }
+}
 
 $cpu1 = $summaryData.groups.cpu_1.metrics
 $cpu8 = $summaryData.groups.cpu_8.metrics
