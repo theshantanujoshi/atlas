@@ -104,15 +104,15 @@ struct WorkerVm::Impl {
             if (frame.command != command) { throw std::runtime_error("Worker response command mismatch"); }
             reply = wire::decode_reply(frame.body);
             if (reply.snapshot.config.name != snapshot.config.name) { throw std::runtime_error("Worker response VM identity mismatch"); }
+            if (!reply.accepted) {
+                stage = command_stage(command);
+                throw std::runtime_error("Worker rejected command: " + reply.error);
+            }
             const auto expected_config = command == wire::Command::configure ? wire::decode_config(body) : snapshot.config;
             const auto& received_config = reply.snapshot.config;
             if (received_config.payload != expected_config.payload || received_config.ram_bytes != expected_config.ram_bytes ||
                 received_config.deadline_ms != expected_config.deadline_ms || received_config.seed != expected_config.seed) {
                 throw std::runtime_error("Worker response VM configuration mismatch");
-            }
-            if (!reply.accepted) {
-                stage = command_stage(command);
-                throw std::runtime_error("Worker rejected command: " + reply.error);
             }
             const auto state = reply.snapshot.state;
             if ((command == wire::Command::initialize && state != VmState::created) ||

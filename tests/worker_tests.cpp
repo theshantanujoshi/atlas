@@ -161,6 +161,22 @@ void fault_tests() {
             rejected_snapshot.result.outcome == hybrid::Outcome::failed && !rejected.metrics().alive,
             "Rejected production command left a successful snapshot or live worker");
 
+    const hybrid::VmConfig ready_config{"rejected-config", "smoke", 65536};
+    hybrid::WorkerVm rejected_config(ready_config);
+    rejected_config.configure(ready_config);
+    auto changed_config = ready_config;
+    changed_config.ram_bytes = 1048576;
+    bool configure_reason_preserved = false;
+    try { rejected_config.configure(changed_config); }
+    catch (const std::runtime_error& error) {
+        configure_reason_preserved = std::string_view(error.what()).find("Worker rejected command: Configure requires") !=
+                                     std::string_view::npos;
+    }
+    const auto rejected_config_snapshot = rejected_config.inspect();
+    require(configure_reason_preserved && rejected_config_snapshot.state == hybrid::VmState::failed &&
+            rejected_config_snapshot.result.outcome == hybrid::Outcome::failed && !rejected_config.metrics().alive,
+            "Rejected reconfiguration lost its reason or left a live worker");
+
     // Windows can initialize process-launch bookkeeping on the first failed
     // CreateProcess call. Establish the baseline after that one-time cost.
     try { hybrid::WorkerVm warmup(hybrid::VmConfig{"missing"}, directory / L"does-not-exist-worker.exe"); }

@@ -214,6 +214,27 @@ created `build/audit-package-6a4cc67/build/release-candidate/atlas-6a4cc6733e38-
 and checksum `79a422630b41f14adf0b64ac4a4c8e8aea54bca656ebf0a58ed4fe77f6d0c12a`.
 This is disposable local audit output, not a newly approved release candidate.
 
+## Confirmed finding: rejected reconfiguration lost its actual reason
+
+An adversarial CLI script filled eight reservations, attempted invalid RAM and
+count operations, shrank one ready VM, deleted another, and then attempted to
+reconfigure the ready VM to a different RAM size. The worker correctly rejected
+that state transition, but the supervisor compared its unchanged configuration
+against the requested one before reading `accepted: false`. It reported a
+protocol configuration mismatch rather than the worker's actual `Configure
+requires a created or stopped VM` reason. The reservation remained within the
+eight-VM and 128-MiB limits.
+
+A real-worker `worker_faults` regression reproduced the wrong reason before the
+fix and passed afterward. `WorkerVm::exchange` now checks an explicit worker
+rejection after identity validation and before comparing successful reply
+configuration. Rejected commands still fail the VM and terminate its worker,
+as the existing fail-closed policy requires; they now retain the command's
+actual rejection reason and `configure` failure stage. The adversarial CLI
+sequence returned exit 1, eight reservations totaling 117,506,048 bytes, and
+the expected reason. The full Release suite passed 22/22 on real WHP in
+53.62 seconds.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a
@@ -230,9 +251,9 @@ This is disposable local audit output, not a newly approved release candidate.
    cancellation that cannot interrupt a blocked run remains bounded only by
    the released supervisor's worker-process control timeout.
 4. CLI budget transitions could accept invalid input or lose a VM. Invalid,
-   oversized, and partial-EOF command probes preserved or cleaned up active
-   VMs and exited 1; `cli` and `policy` tests passed. Inspect remaining
-   configuration/budget transitions separately.
+   oversized, partial-EOF, and eight-reservation reconfiguration probes stayed
+   within the limits; the rejected ready-state configure exposed and fixed an
+   error-reporting defect. Inspect additional failure and restart transitions.
 
 Next: choose a precise red-capable reproduction for a remaining gap, capture
 runtime evidence at the relevant boundary, fix only a demonstrated defect, and
