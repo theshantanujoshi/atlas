@@ -517,6 +517,16 @@ The Debug benchmark schema case took 20.25 seconds against its 30-second test
 timeout. This is additional configuration coverage, not a substitute for the
 required Release candidate build or a timing guarantee on other hosts.
 
+The release candidate packager compared current CTest names to JUnit names
+with PowerShell's default case-insensitive `Compare-Object`. A two-name probe
+showed that changing `wire` to `WIRE` produced zero differences, so the
+packager could accept a JUnit case with a different name. The packager now
+uses `-CaseSensitive`. Executing its actual comparison block against the same
+probe rejected the changed case and accepted the exact names. The separate
+`package_verifier` CTest passed. This checks the name comparison, not a full
+candidate packaging run; the latter requires the clean approved checkout and
+fresh preflight/CTest evidence.
+
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure

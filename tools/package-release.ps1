@@ -100,7 +100,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not list the complete current CTest suit
 $listedNames = @($testListing.tests | ForEach-Object { [string]$_.name } | Sort-Object)
 $junitNames = @($suite.testcase | ForEach-Object { [string]$_.name } | Sort-Object)
 if ($listedNames.Count -ne [int]$suite.tests -or $junitNames.Count -ne $listedNames.Count -or
-    @(Compare-Object -ReferenceObject $listedNames -DifferenceObject $junitNames).Count -ne 0) {
+    @(Compare-Object -CaseSensitive -ReferenceObject $listedNames -DifferenceObject $junitNames).Count -ne 0) {
     throw 'CTest JUnit does not cover every currently configured test exactly once.'
 }
 foreach ($testcase in @($suite.testcase)) {
