@@ -24,6 +24,7 @@ int main() {
         const bool terminal_fixture = mode == L"false-terminal-start" || mode == L"false-canceled-start" ||
                                       mode == L"false-canceled-inspect" ||
                                       mode == L"false-stopping-start" || mode == L"false-stopping-inspect" ||
+                                      mode == L"false-running-result-start" || mode == L"false-running-result-inspect" ||
                                       mode == L"false-terminal-inspect" ||
                                       mode == L"false-terminal-config" || mode == L"false-terminal-stage" ||
                                       mode == L"false-prestart-inspect" || mode == L"valid-terminal-start" ||
@@ -53,6 +54,13 @@ int main() {
                     if (mode == L"false-terminal-config") { reply.snapshot.config.payload = "memory"; }
                     if (mode == L"false-terminal-stage") { result.failure_stage = hybrid::FailureStage::run; }
                 }
+                if (state == hybrid::VmState::running &&
+                    ((mode == L"false-running-result-start" && command == hybrid::wire::Command::start) ||
+                     (mode == L"false-running-result-inspect" && command == hybrid::wire::Command::inspect))) {
+                    reply.snapshot.result.rax = 42;
+                    reply.snapshot.result.output = "*";
+                    reply.snapshot.result.exits = 1;
+                }
                 hybrid::detail::write_frame(output, command, hybrid::wire::encode_reply(reply),
                                             hybrid::wire::reply_limit);
             };
@@ -68,17 +76,20 @@ int main() {
                     send(next->command, mode == L"false-empty-failure" || mode == L"false-blank-failure"
                                             ? hybrid::VmState::failed
                                         : mode == L"false-stopping-start" ? hybrid::VmState::stopping
+                                        : mode == L"false-running-result-start" ? hybrid::VmState::running
                                         : mode.ends_with(L"-start") ? hybrid::VmState::stopped
                                                                      : hybrid::VmState::running,
-                         mode.ends_with(L"-start") && mode != L"false-stopping-start");
+                         mode.ends_with(L"-start") && mode != L"false-stopping-start" &&
+                         mode != L"false-running-result-start");
                     break;
                 case hybrid::wire::Command::inspect:
                     send(next->command, mode == L"regressed-created-inspect" ? hybrid::VmState::created
                                         : mode == L"regressed-ready-inspect" ? hybrid::VmState::ready
                                         : mode == L"false-stopping-inspect" ? hybrid::VmState::stopping
+                                        : mode == L"false-running-result-inspect" ? hybrid::VmState::running
                                         : hybrid::VmState::stopped,
                          mode != L"regressed-created-inspect" && mode != L"regressed-ready-inspect" &&
-                         mode != L"false-stopping-inspect");
+                         mode != L"false-stopping-inspect" && mode != L"false-running-result-inspect");
                     break;
                 case hybrid::wire::Command::shutdown:
                     send(next->command, hybrid::VmState::stopped, true);

@@ -307,6 +307,27 @@ void terminal_reply_tests() {
         }
         SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     }
+    for (const auto* mode : {L"false-running-result-start", L"false-running-result-inspect"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select nonterminal result reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            bool rejected = false;
+            try {
+                worker.start();
+                if (std::wstring_view(mode) == L"false-running-result-inspect") { (void)worker.inspect(); }
+            } catch (const std::runtime_error&) { rejected = true; }
+            const auto snapshot = worker.inspect();
+            require(rejected == (std::wstring_view(mode) == L"false-running-result-start") &&
+                    snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    snapshot.result.diagnostic.find("nonterminal worker result") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Worker published guest result before a terminal state");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
 
     for (const auto* mode : {L"valid-terminal-start", L"valid-terminal-inspect"}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select valid terminal reply");

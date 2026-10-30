@@ -389,6 +389,20 @@ validation change. The supervisor now treats that state as a protocol failure
 and terminates the worker. The focused test and full Release suite passed
 afterward (23/23, zero failures, 63.22 seconds on real WHP).
 
+## Confirmed finding: nonterminal worker reply carried a guest result
+
+The worker's `created`, `ready`, and `running` snapshots have an empty
+`RunResult` until execution reaches a terminal state. The supervisor accepted
+a fabricated `running` reply containing `rax=42`, output `*`, and an exit
+count, from either `start` or `inspect`. The new fixture made
+`worker_terminal_replies` fail before validation. The supervisor now rejects
+nonterminal replies whose result differs from the default empty result and
+terminates that worker. The focused regression passed afterward, and the
+complete Release suite passed 23/23 on real WHP in 70.16 seconds. This
+prevents a faulty worker from publishing guest-result fields before a
+terminal state; it does not claim an untrusted worker process is a security
+boundary.
+
 ## Confirmed finding: benchmark summary accepted missing first output
 
 Every measured benchmark workload emits at least one console byte, but the
@@ -465,8 +479,9 @@ Release suite then passed 23/23 in 79.68 seconds.
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure
-   results, and fabricated stopping replies; inspect remaining state/result
-   combinations before closing this boundary.
+   results, fabricated stopping replies, and premature nonterminal guest
+   results; inspect remaining state/result combinations before closing this
+   boundary.
 2. Worker launch or shutdown failure could leave a live process or report
    cleanup success without observing termination. The real post-creation
    injection confirms exact-child termination for one failure point; the

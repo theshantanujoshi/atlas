@@ -14,6 +14,15 @@ namespace {
 using Clock = std::chrono::steady_clock;
 double milliseconds(Clock::duration duration) { return std::chrono::duration<double, std::milli>(duration).count(); }
 bool terminal(VmState state) { return state == VmState::stopped || state == VmState::failed; }
+bool empty_nonterminal_result(const RunResult& result) {
+    return result.outcome == Outcome::failed && result.failure_stage == FailureStage::none &&
+           result.exit_reason == 0 && result.rax == 0 && result.rip == 0 &&
+           result.memory_gpa == 0 && result.memory_access == 0 && result.exits == 0 &&
+           result.data_word == 0 && result.output.empty() && result.diagnostic.empty() &&
+           result.setup_ms == 0 && result.first_output_ms == -1 &&
+           result.useful_workload_ms == 0 && result.execution_ms == 0 &&
+           result.teardown_ms == 0 && result.process_start_ms == 0 && result.control_ms == 0;
+}
 struct HaltExpectation {
     bool allowed = false;
     std::uint64_t rax = 0;
@@ -135,6 +144,9 @@ struct WorkerVm::Impl {
             }
             if (state == VmState::stopping) {
                 throw std::runtime_error("Worker reported transient stopping state in a control reply");
+            }
+            if (!terminal(state) && !empty_nonterminal_result(reply.snapshot.result)) {
+                throw std::runtime_error("Worker reported nonterminal worker result fields");
             }
             if (state == VmState::failed &&
                 (reply.snapshot.result.failure_stage == FailureStage::none ||
