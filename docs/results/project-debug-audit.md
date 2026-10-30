@@ -426,6 +426,13 @@ not executable provenance or release approval.
 
 ## Current hypotheses and probes
 
+The repository-wide documentation check found that `docs/limitations.md`
+still stated that no fuzzing had occurred and listed fuzzing solely as future
+work. The accepted T7 record documents 50,000 deterministic worker-wire
+mutations and 66 real-WHP negative guest runs. The limitation now states that
+bounded coverage and retains the explicit lack of an independent penetration
+test or production security certification. The linked T7 result file exists.
+
 An interactive real-WHP CLI probe exercised a background failure without a
 `wait` command: `create vm loop 1024 20`, `configure`, `start`, a 100 ms pause,
 then `list` and `quit`. The `list` snapshot reported `failed` with stage `run`
