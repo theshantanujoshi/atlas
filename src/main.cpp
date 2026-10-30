@@ -25,6 +25,15 @@ std::string json_string(std::string_view text) {
     return stream.str();
 }
 
+const char* outcome_name(hybrid::Outcome outcome) {
+    switch (outcome) {
+    case hybrid::Outcome::halted: return "halted";
+    case hybrid::Outcome::canceled: return "canceled";
+    case hybrid::Outcome::failed: return "failed";
+    }
+    return "failed";
+}
+
 std::string snapshot_fields(const hybrid::VmSnapshot& snapshot) {
     const auto& result = snapshot.result;
     std::ostringstream hex;
@@ -32,7 +41,11 @@ std::string snapshot_fields(const hybrid::VmSnapshot& snapshot) {
     std::ostringstream stream;
     stream << "\"name\":" << json_string(snapshot.config.name)
            << ",\"state\":" << json_string(hybrid::state_name(snapshot.state))
-           << ",\"payload\":" << json_string(snapshot.config.payload)
+           << ",\"outcome\":";
+    if (snapshot.state == hybrid::VmState::stopped || snapshot.state == hybrid::VmState::failed) {
+        stream << json_string(outcome_name(result.outcome));
+    } else { stream << "null"; }
+    stream << ",\"payload\":" << json_string(snapshot.config.payload)
            << ",\"ram_bytes\":" << snapshot.config.ram_bytes
            << ",\"deadline_ms\":" << snapshot.config.deadline_ms
            << ",\"worker_pid\":" << snapshot.worker_pid

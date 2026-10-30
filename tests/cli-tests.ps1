@@ -25,6 +25,14 @@ if ($finished.Count -ne 1 -or $finished[0].state -ne 'stopped' -or $finished[0].
     throw 'CLI inspect did not expose the actual guest result'
 }
 if ($finished[0].first_output_ms -lt 0) { throw 'CLI omitted the observed first-output timing' }
+if ($finished[0].outcome -ne 'halted' -or
+    @($normal | Where-Object { $_.event -eq 'create' -and $null -eq $_.outcome }).Count -ne 1) {
+    throw 'CLI did not distinguish a halted guest from an unstarted result'
+}
+$canceled = Invoke-Case 'canceled-outcome' @('create vm loop', 'configure vm', 'start vm', 'stop vm', 'inspect vm', 'quit') 0
+if (@($canceled | Where-Object { $_.event -eq 'inspect' -and $_.state -eq 'stopped' -and $_.outcome -eq 'canceled' }).Count -ne 1) {
+    throw 'CLI did not expose a canceled guest outcome'
+}
 $null = Invoke-Case 'comments' @('# a comment with more than five separate words is ignored', 'quit') 0
 $twoCommands = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/two-ready-vms.txt'))
 $two = Invoke-Case 'two-ready-workers' $twoCommands 0
@@ -55,7 +63,7 @@ if (@($quota | Where-Object { $_.event -eq 'create' }).Count -ne 8) { throw 'CLI
 $null = Invoke-Case 'ram-cap' @('create vm smoke 16385', 'quit') 1
 $deadline = Invoke-Case 'deadline' @('create vm loop 1024 20', 'configure vm', 'start vm', 'wait vm', 'quit') 1
 if (@($deadline | Where-Object {
-    $_.event -eq 'wait' -and $_.state -eq 'failed' -and $_.failure_stage -eq 'run'
+    $_.event -eq 'wait' -and $_.state -eq 'failed' -and $_.outcome -eq 'failed' -and $_.failure_stage -eq 'run'
 }).Count -ne 1) {
     throw 'CLI failed to report a guest deadline failure'
 }

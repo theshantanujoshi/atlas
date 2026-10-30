@@ -502,6 +502,15 @@ The focused test passed after the fix, and the complete Release suite passed
 boundary; it does not establish trust in a compromised worker's first
 terminal reply.
 
+The CLI emitted `state: stopped` for both a completed guest and a host-canceled
+guest without an explicit outcome field. A real-WHP CLI regression failed
+against the old JSON because the field was absent. Snapshots now emit
+`outcome: null` before terminal state, then `halted`, `canceled`, or `failed`.
+The test covers a smoke halt, an executing loop stopped by the host, and a
+deadline failure. The focused CLI test passed after the change, followed by
+the full Release suite at 23/23 on real WHP in 69.69 seconds. CLI consumers
+can now distinguish these terminal outcomes without interpreting diagnostics.
+
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure
