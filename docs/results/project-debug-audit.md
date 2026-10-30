@@ -537,6 +537,20 @@ test passed. The tabletop's `awaiting_review` status still denotes recorded
 answers, not observer approval; its test intentionally permits a blank action
 for later human review.
 
+A real-WHP `console-burst` timing probe exposed a watchdog scheduling race.
+With `deadline_ms=17`, 98 of 100 runs reported `stopped/halted` even though
+their measured guest execution took 17.5–27 ms; two runs failed. A 20-run
+`whp_lifecycle` regression failed before the fix with an over-deadline halt.
+The VM now records its absolute execution deadline and checks completion time
+itself, while distinguishing a host stop requested before the deadline from a
+late or watchdog cancellation. The focused regression passed after the fix;
+a second 100-run CLI probe reported zero late halts (100 deadline failures),
+and a 100 ms deadline still permitted a normal halt. The full Release suite
+passed 23/23 on real WHP in 80.33 seconds, 20 repeated focused Release runs
+passed, and the focused Debug lifecycle test passed. This addresses the
+observed late-success race; it does not prove a hard wall-clock stop bound if
+the host cannot schedule or interrupt a blocked WHP call.
+
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure
@@ -550,10 +564,11 @@ for later human review.
    simulated termination API failure now exercises a process fallback.
    Supervisor crash reconciliation remains a distinct unresolved case.
 3. Stop, watchdog, and run-entry timing could hang or publish an inconsistent
-   terminal state. The 20 repeated real-WHP lifecycle runs did not reproduce a
-   race. Injected cancellation error now yields a failed stop snapshot; an OS
-   cancellation that cannot interrupt a blocked run remains bounded only by
-   the released supervisor's worker-process control timeout.
+   terminal state. The late-halt deadline race was reproduced and fixed, and
+   20 repeated real-WHP lifecycle runs passed afterward. Injected cancellation
+   error yields a failed stop snapshot; an OS cancellation that cannot
+   interrupt a blocked run remains bounded only by the released supervisor's
+   worker-process control timeout.
 4. CLI budget transitions could accept invalid input or lose a VM. Invalid,
    oversized, partial-EOF, and eight-reservation reconfiguration probes stayed
    within the limits; the rejected ready-state configure exposed and fixed an

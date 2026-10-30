@@ -357,6 +357,23 @@ void lifecycle_tests() {
             "Watchdog deadline did not fail the nonterminating guest");
     rejects_state([&] { deadline.start(); });
 
+    // A guest can finish just after its deadline before the watchdog is
+    // scheduled. Such a completion must not be reported as a clean halt.
+    for (int iteration = 0; iteration < 20; ++iteration) {
+        const hybrid::VmConfig timing_config{"timing", "console-burst", 1048576, 17};
+        hybrid::Vm timing(timing_config);
+        timing.configure(timing_config);
+        timing.start();
+        const auto completed = timing.wait();
+        if (completed.result.execution_ms > timing_config.deadline_ms) {
+            require(completed.state == hybrid::VmState::failed &&
+                    completed.result.outcome == hybrid::Outcome::failed &&
+                    completed.result.failure_stage == hybrid::FailureStage::run &&
+                    completed.result.diagnostic.starts_with("Execution deadline exceeded"),
+                    "Guest exceeded its execution deadline without a timeout failure");
+        }
+    }
+
     const auto before = resources();
     for (int iteration = 0; iteration < 50; ++iteration) {
         hybrid::Vm race(hybrid::VmConfig{"race"});

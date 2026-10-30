@@ -36,6 +36,8 @@ struct Vm::Impl {
     std::atomic<bool> stop_requested{false};
     std::atomic<bool> done{true};
     std::atomic<bool> timed_out{false};
+    std::atomic<bool> host_stop_before_deadline{false};
+    std::chrono::steady_clock::time_point execution_deadline = std::chrono::steady_clock::time_point::max();
     std::string control_error; // Protected by resource_mutex.
 
     explicit Impl(VmConfig config, WhpApi functions) : api(functions) { snapshot.config = std::move(config); }
@@ -90,6 +92,12 @@ struct Vm::Impl {
         catch (const std::exception& error) {
             result.failure_stage = FailureStage::run;
             result.diagnostic = error.what();
+        }
+        // A guest can return after its deadline before the watchdog thread
+        // gets scheduled. Judge the completion time independently of it.
+        if (std::chrono::steady_clock::now() >= execution_deadline &&
+            (result.outcome == Outcome::halted || !host_stop_before_deadline.load())) {
+            timed_out.store(true);
         }
         {
             std::lock_guard lock(resource_mutex);
@@ -221,6 +229,7 @@ void Vm::start() {
         impl_->control_error.clear();
         impl_->stop_requested.store(false);
         impl_->timed_out.store(false);
+        impl_->host_stop_before_deadline.store(false);
         impl_->done.store(false);
         {
             std::lock_guard lock(impl_->snapshot_mutex);
@@ -228,6 +237,7 @@ void Vm::start() {
             impl_->snapshot.state = VmState::running;
         }
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(config.deadline_ms);
+        impl_->execution_deadline = deadline;
         impl_->worker = std::thread([this] { impl_->execute(); });
         impl_->watchdog = std::thread([this, deadline] { impl_->watch(deadline); });
     } catch (const std::exception& error) {
@@ -249,6 +259,10 @@ void Vm::stop() {
     std::lock_guard management(impl_->management_mutex);
     {
         std::lock_guard lock(impl_->snapshot_mutex);
+        if ((impl_->snapshot.state == VmState::running || impl_->snapshot.state == VmState::stopping) &&
+            std::chrono::steady_clock::now() < impl_->execution_deadline) {
+            impl_->host_stop_before_deadline.store(true);
+        }
         if (impl_->snapshot.state == VmState::running) { impl_->snapshot.state = VmState::stopping; }
     }
     impl_->stop_and_join();
