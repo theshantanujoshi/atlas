@@ -527,6 +527,16 @@ probe rejected the changed case and accepted the exact names. The separate
 candidate packaging run; the latter requires the clean approved checkout and
 fresh preflight/CTest evidence.
 
+The recovery smoke script and both forced-death drill checks previously
+accepted a `stopped` wait with the expected RAX/output without asserting the
+guest outcome. They now require the CLI's explicit `outcome: halted`, so a
+canceled result with partial matching output cannot be labeled recovered.
+The real-WHP `recovery_drill` CTest passed, the recovery smoke command emitted
+`outcome: passed` for the current Release executable, and the tabletop recorder
+test passed. The tabletop's `awaiting_review` status still denotes recorded
+answers, not observer approval; its test intentionally permits a blank action
+for later human review.
+
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure
