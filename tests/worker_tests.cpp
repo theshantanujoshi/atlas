@@ -385,6 +385,22 @@ void terminal_reply_tests() {
         }
         SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     }
+    require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"valid-terminal-restart") != FALSE,
+            "Cannot select immediate restart fixture");
+    {
+        hybrid::WorkerVm worker(config, fixture);
+        worker.configure(config);
+        worker.start();
+        require(worker.wait().result.execution_ms == 1, "First immediate completion was rejected");
+        worker.start();
+        const auto restarted = worker.wait();
+        require(restarted.state == hybrid::VmState::stopped &&
+                restarted.result.outcome == hybrid::Outcome::halted &&
+                restarted.result.execution_ms == 2,
+                "A distinct immediate restart result was rejected");
+        worker.shutdown();
+    }
+    SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"regressed-created-inspect") != FALSE,
             "Cannot select prestart state regression reply");
     {

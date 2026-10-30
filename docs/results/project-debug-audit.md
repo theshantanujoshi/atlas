@@ -614,3 +614,15 @@ The following boundaries remain outside a claim of exhaustive correctness:
 These are explicit limits of the completed debugging pass. T5 review, second
 host qualification, and release approval remain separate decisions with their
 own evidence requirements.
+
+## Integration review addendum (2026-10-30)
+
+Reviewing this branch for merge exposed a restart reply edge case. If a new
+guest run completed before the worker answered `start`, the supervisor compared
+its terminal result with the previous run's result and could fail the worker
+when valid per-run timing changed. A deterministic worker fixture with two
+immediate successful runs reproduced the rejection before the fix. The
+supervisor now compares terminal results only for continuation commands, not
+for a new `start`. The focused `worker_terminal_replies` test passed after the
+fix. Complete real-WHP CTest runs then passed 23/23 in Release (71.62 seconds)
+and 23/23 in Debug (91.01 seconds).

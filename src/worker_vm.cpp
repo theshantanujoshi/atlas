@@ -155,7 +155,8 @@ struct WorkerVm::Impl {
             if (!valid_continuation(snapshot.state, state, command)) {
                 throw std::runtime_error("Worker response state regression");
             }
-            if (snapshot.state == VmState::stopped && state == VmState::stopped &&
+            if (command != wire::Command::start &&
+                snapshot.state == VmState::stopped && state == VmState::stopped &&
                 !same_terminal_result(snapshot.result, reply.snapshot.result)) {
                 throw std::runtime_error("Worker terminal result changed after completion");
             }

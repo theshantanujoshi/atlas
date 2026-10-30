@@ -29,6 +29,7 @@ int main() {
                                       mode == L"false-terminal-inspect" ||
                                       mode == L"false-terminal-config" || mode == L"false-terminal-stage" ||
                                       mode == L"false-prestart-inspect" || mode == L"valid-terminal-start" ||
+                                      mode == L"valid-terminal-restart" ||
                                       mode == L"valid-terminal-inspect" ||
                                       mode == L"false-empty-failure" || mode == L"false-blank-failure" ||
                                       mode == L"regressed-created-inspect" || mode == L"regressed-ready-inspect" ||
@@ -36,6 +37,7 @@ int main() {
         if (terminal_fixture) {
             auto current = config;
             bool erased_failure = false;
+            int completed_runs = 0;
             const auto send = [&](hybrid::wire::Command command, hybrid::VmState state, bool terminal) {
                 hybrid::wire::Reply reply;
                 reply.snapshot.config = current;
@@ -58,6 +60,7 @@ int main() {
                     result.rax = mode == L"false-terminal-start" || mode == L"false-terminal-inspect" ? 41 : 42;
                     result.output = "*";
                     result.data_word = current.seed;
+                    if (mode == L"valid-terminal-restart") { result.execution_ms = completed_runs; }
                     if (mode == L"false-terminal-config") { reply.snapshot.config.payload = "memory"; }
                     if (mode == L"false-terminal-stage") { result.failure_stage = hybrid::FailureStage::run; }
                 }
@@ -80,14 +83,17 @@ int main() {
                     send(next->command, hybrid::VmState::ready, false);
                     break;
                 case hybrid::wire::Command::start:
+                    if (mode == L"valid-terminal-restart") { ++completed_runs; }
                     send(next->command, mode == L"false-empty-failure" || mode == L"false-blank-failure" ||
                                             mode.starts_with(L"false-failure-erased-")
                                             ? hybrid::VmState::failed
                                         : mode == L"false-stopping-start" ? hybrid::VmState::stopping
                                         : mode == L"false-running-result-start" ? hybrid::VmState::running
-                                        : mode.ends_with(L"-start") ? hybrid::VmState::stopped
+                                        : mode.ends_with(L"-start") || mode == L"valid-terminal-restart"
+                                            ? hybrid::VmState::stopped
                                                                      : hybrid::VmState::running,
-                         mode.ends_with(L"-start") && mode != L"false-stopping-start" &&
+                         (mode.ends_with(L"-start") || mode == L"valid-terminal-restart") &&
+                         mode != L"false-stopping-start" &&
                          mode != L"false-running-result-start");
                     break;
                 case hybrid::wire::Command::stop:
