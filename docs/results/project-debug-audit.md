@@ -1,7 +1,22 @@
-# Project debugging audit (in progress)
+# Project debugging audit (completed pass)
 
-Status: investigation, not a release qualification or T5/T8 clearance. The
-working tree was clean at `8dfa639` when this pass began on 2026-10-29.
+Status: the 2026-10-29 to 2026-10-30 debugging pass is complete. This is not
+a release qualification or T5/T8 clearance. The working tree was clean at
+`8dfa639` when this pass began; the separately modified
+`docs/research/platform-feasibility.md` was not part of the audit commits.
+
+## Method
+
+This pass applied the six requested debugging guides: `diagnosing-bugs`
+(mattpocock/skills), `systematic-debugging` (obra/superpowers),
+`debugging-and-error-recovery` (addyosmani/agent-skills),
+`debugging-strategies` (wshobson/agents), `debug-agent` (millionco/debug-agent),
+and `systematic-debugging` (NousResearch/hermes-agent). For each confirmed
+defect, the record below identifies a reproducible failure, the observed
+cause, the focused correction, and the passing regression. The package
+verifier investigation also captured temporary debug-agent runtime evidence
+before and after the fix. Focused probes were followed by the full real-WHP
+suite and, at completion, both Release and Debug configurations.
 
 ## Reproducible baseline
 
@@ -452,7 +467,7 @@ passed 23/23 on real WHP in 66.02 seconds. The fixture uses placeholder file
 bytes, so this check proves archive completeness and manifest consistency,
 not executable provenance or release approval.
 
-## Current hypotheses and probes
+## Final verification and residual risks
 
 The current release verifier accepted the actual frozen T6 archive after its
 payload-completeness hardening: commit
@@ -563,32 +578,39 @@ with `partition_probe: passed`, and the full Release suite passed 23/23 on
 real WHP in 70.12 seconds. The package gate already required `passed`, so
 this closes the probe's misleading direct exit/JSON signal.
 
-1. A malformed or fabricated worker terminal reply could be accepted as a
-   successful guest or misleading terminal result. The canceled-start case was
-   reproduced and fixed, as were canceled-inspect, incomplete terminal failure
-   results, fabricated stopping replies, and premature nonterminal guest
-   results, failure-erasing cleanup replies, and cancellation-to-halt
-   replacement after stop; inspect remaining
-   state/result combinations before closing this boundary.
-2. Worker launch or shutdown failure could leave a live process or report
-   cleanup success without observing termination. The real post-creation
-   injection confirms exact-child termination for one failure point; the
-   simulated termination API failure now exercises a process fallback.
-   Supervisor crash reconciliation remains a distinct unresolved case.
-3. Stop, watchdog, and run-entry timing could hang or publish an inconsistent
-   terminal state. The late-halt deadline race was reproduced and fixed, and
-   20 repeated real-WHP lifecycle runs passed afterward. Injected cancellation
-   error yields a failed stop snapshot; an OS cancellation that cannot
-   interrupt a blocked run remains bounded only by the released supervisor's
-   worker-process control timeout.
-4. CLI budget transitions could accept invalid input or lose a VM. Invalid,
-   oversized, partial-EOF, and eight-reservation reconfiguration probes stayed
-   within the limits; the rejected ready-state configure exposed and fixed an
-   error-reporting defect. The failed-delete-recreate probe passed after its
-   original diagnostic was preserved; inspect other failure transitions.
+Current-tree verification on 2026-10-30: the Release and Debug MSVC builds
+passed; the full real-WHP CTest suite passed 23/23 in Release (68.22 seconds)
+and 23/23 in Debug (98.50 seconds). The two standalone Python summarizer
+regressions passed. MSVC code analysis completed with the same three
+`Vm::Impl::execute` lock-tracking warnings and the test-wrapper `VirtualFree`
+annotation warnings reviewed above; no new warning class appeared. No
+`#region debug log` instrumentation remains in `src`, `include`, `tools`, or
+`tests`. The unchanged frozen T6 archive at SHA-256
+`1e4ec72a853ce8986b9f404713b4c8124d1b7b66fffaf89aba52db54dfe8295e`
+verified 13 files and passed a reference-manifest comparison with another
+archive from the same commit. Their ZIP hashes differ because the manifest
+time and the run-specific preflight/JUnit files differ; their other payload
+hashes match, as the release contract permits. This verifies the archive
+check, not a new candidate built from the audit branch.
 
-Next: choose a precise red-capable reproduction for a remaining gap, capture
-runtime evidence at the relevant boundary, fix only a demonstrated defect, and
-rerun the focused plus full suite. Continue inspecting payload generation,
-release scripts, and benchmark/data checks before calling this project-wide
-audit complete.
+All reproduced defects in this record have a fix and scoped verification.
+The following boundaries remain outside a claim of exhaustive correctness:
+
+1. The supervisor rejects the reproduced false worker replies, but cannot
+   independently attest an arbitrary compromised worker's first plausible
+   terminal result. A new reply form requires its own reproduction and policy
+   test before claiming that form is covered.
+2. Process ownership and cleanup were exercised through actual and injected
+   failures. A crash on an operator host still requires the runbook's external
+   process inventory and owner reconciliation; a process-exit test alone does
+   not prove an OS-wide absence of orphans.
+3. The late-halt deadline race and cancellation-error path are covered. WHP
+   or host scheduling can still delay physical interruption of a blocked run;
+   the supervisor's worker-process timeout is the outer control bound.
+4. The CLI budget and failure probes cover the recorded cases, not every
+   possible input or state interleaving. New behavior needs a specific failing
+   reproduction and regression before it is treated as verified.
+
+These are explicit limits of the completed debugging pass. T5 review, second
+host qualification, and release approval remain separate decisions with their
+own evidence requirements.
