@@ -43,4 +43,21 @@ $output = @(& $PowerShellExecutable -NoProfile -File $Acceptance -Summary $mutat
 if ($LASTEXITCODE -eq 0 -or ($output -join "`n") -notmatch 'eight-VM full lifecycle') {
     throw "Acceptance check admitted slow raw startup samples behind an unchanged summary: $($output -join "`n")"
 }
-Write-Host 'PASS inconsistent worker rows and forged benchmark summary rejected.'
+$rows = @(Import-Csv -LiteralPath $Samples)
+$missingOutput = @($rows | Where-Object {
+    $_.workload -eq 'startup' -and $_.vm_count -eq '1' -and
+    $_.sample_index -eq '0' -and $_.worker_index -eq '0'
+})
+if ($missingOutput.Count -ne 1) { throw 'Could not select first-output fixture row.' }
+$missingOutput[0].guest_first_output_ms = '-1'
+$mutatedSamples = Join-Path $FixtureDirectory 'missing-first-output.csv'
+$rows | Export-Csv -LiteralPath $mutatedSamples -NoTypeInformation -Encoding utf8NoBOM
+$summaryData = Get-Content -LiteralPath $Summary -Raw | ConvertFrom-Json
+$summaryData.csv_sha256 = (Get-FileHash -LiteralPath $mutatedSamples -Algorithm SHA256).Hash.ToLowerInvariant()
+$mutatedSummary = Join-Path $FixtureDirectory 'missing-first-output-summary.json'
+$summaryData | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $mutatedSummary -Encoding utf8NoBOM
+$output = @(& $PowerShellExecutable -NoProfile -File $Acceptance -Summary $mutatedSummary -Samples $mutatedSamples 2>&1)
+if ($LASTEXITCODE -eq 0 -or ($output -join "`n") -notmatch 'first output') {
+    throw "Acceptance check admitted a missing first-output measurement: $($output -join "`n")"
+}
+Write-Host 'PASS inconsistent worker rows, forged summary, and missing first output rejected.'

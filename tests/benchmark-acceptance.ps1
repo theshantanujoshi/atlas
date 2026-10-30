@@ -53,6 +53,10 @@ foreach ($row in $rows) {
         -not $seen.Add("$workload/$count/$sample/$worker")) {
         throw 'Benchmark raw sample identity, seed, or guest commitment is invalid'
     }
+    $firstOutputMs = [double]$row.guest_first_output_ms
+    if (-not [double]::IsFinite($firstOutputMs) -or $firstOutputMs -lt 0) {
+        throw 'Benchmark raw sample lacks a first output measurement'
+    }
     if ($workload -eq 'cpu' -and
         ([long]$row.iterations -ne 100000000 -or $row.guest_checksum -ne $row.native_checksum -or
          [double]$row.native_ms -le 0 -or [double]$row.guest_useful_ms -le 0 -or

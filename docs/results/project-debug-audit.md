@@ -401,6 +401,15 @@ the complete Release suite passed 23/23 on real WHP in 63.39 seconds. This
 fix validates the presence of a reported first-output measurement; it does
 not independently remeasure the historical benchmark run.
 
+Follow-up: the independent PowerShell release acceptance check still admitted
+a CSV whose startup row had `guest_first_output_ms=-1` when its summary hash
+was updated. A new `benchmark_integrity` mutation reproduced this false pass
+before the acceptance check was changed. That check now requires a finite,
+nonnegative first-output measurement on every raw row. Focused benchmark
+acceptance/integrity tests passed 2/2; the complete Release suite passed
+23/23 on real WHP in 75.02 seconds. A matching hash alone does not establish
+that every raw measurement is valid.
+
 ## Confirmed finding: package verifier accepted an incomplete archive
 
 The release packager declares two executables, nine operator documents, and
