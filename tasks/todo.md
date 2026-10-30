@@ -49,6 +49,8 @@ only after recording evidence for its acceptance criteria.
 
   - Timed recorder review (2026-10-28): [raw Devaansh JSON](../docs/results/day-3-t5-operator-tabletop.json) contains six measured card intervals and matching local executable/runbook hashes. The [review](../docs/results/day-3-t5-operator-tabletop-review.md) finds one empty action and five empty verification fields, with answer text shifted into later cards. Timestamps cannot be reassigned to reconstructed answers; no six-card pass is established. T5 remains unchecked.
 
+  - Waiver request (2026-10-30): Devaansh reports that he cannot attend a new timed session and that Shantanu Joshi permits using his existing 2026-10-27 answers. His original answer file is [preserved unchanged](../docs/results/day-5-t5-devaansh-source/recovery-runbook-with-my-responses.md). The [owner waiver request](../docs/results/day-5-t5-tabletop-owner-waiver-request.md) states the known gaps: there is no per-card timing, and every card lacks a required return-to-service step. No recorder session was created and no card was rescored. The waiver awaits Shantanu's own recorded decision; practical drill evidence is outside it. T5 remains unchecked.
+
 ## Day 4 — Candidate build
 
 - [x] **T6: Build a traceable artifact.** Add clean Windows Release CI, real-WHP runner gate, toolchain/version record, packaged binary/docs, checksum and commit ID. **Accept:** an immutable candidate can be rebuilt from the recorded commit. **Verify:** clean checkout build and complete current CTest suite on actual WHP; compare artifact manifest. **Depends:** T2, T3, T4. **Files:** CI configuration, CMake/build scripts, release manifest/docs. **Size:** medium.
