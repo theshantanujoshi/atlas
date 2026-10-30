@@ -1,0 +1,4 @@
+﻿cpu_load_5s_avg_pct=16.3
+processes=381
+free_physical_gb=15.8
+on_battery=True charge_pct=98

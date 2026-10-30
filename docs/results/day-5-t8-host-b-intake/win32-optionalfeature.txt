@@ -1,0 +1,11 @@
+﻿
+Name                          Caption                     InstallState
+----                          -------                     ------------
+VirtualMachinePlatform        Virtual Machine Platform               1
+HypervisorPlatform            Windows Hypervisor Platform            1
+Microsoft-Hyper-V-All         Hyper-V                                2
+Microsoft-Hyper-V             Hyper-V Platform                       2
+Containers-DisposableClientVM Windows Sandbox                        1
+
+
+

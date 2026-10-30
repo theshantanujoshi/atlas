@@ -1,0 +1,4 @@
+started_utc=2026-10-30T08:30:21.7949592Z
+exit_code=0
+shell=Windows PowerShell 5.1.26100.9818
+script=tools/probe-whp.ps1 at 7c01537494f5ea5c5ff0b78c20a1856226b7287f

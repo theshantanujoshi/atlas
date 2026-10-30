@@ -1,0 +1,67 @@
+
+
+Availability                            : 3
+CpuStatus                               : 1
+CurrentVoltage                          : 10
+DeviceID                                : CPU0
+ErrorCleared                            : 
+ErrorDescription                        : 
+LastErrorCode                           : 
+LoadPercentage                          : 28
+Status                                  : OK
+StatusInfo                              : 3
+AddressWidth                            : 64
+DataWidth                               : 64
+ExtClock                                : 100
+L2CacheSize                             : 18432
+L2CacheSpeed                            : 
+MaxClockSpeed                           : 2300
+PowerManagementSupported                : False
+ProcessorType                           : 3
+Revision                                : 
+SocketDesignation                       : U3E1
+Version                                 : 
+VoltageCaps                             : 
+Caption                                 : Intel64 Family 6 Model 170 Stepping 4
+Description                             : Intel64 Family 6 Model 170 Stepping 4
+InstallDate                             : 
+Name                                    : Intel(R) Core(TM) Ultra 9 185H
+ConfigManagerErrorCode                  : 
+ConfigManagerUserConfig                 : 
+CreationClassName                       : Win32_Processor
+PNPDeviceID                             : 
+PowerManagementCapabilities             : 
+SystemCreationClassName                 : Win32_ComputerSystem
+SystemName                              : <redacted>
+CurrentClockSpeed                       : 2300
+Family                                  : 1
+OtherFamilyDescription                  : 
+Role                                    : CPU
+Stepping                                : 
+UniqueId                                : <redacted>
+UpgradeMethod                           : 1
+Architecture                            : 9
+AssetTag                                : <redacted>
+Characteristics                         : 252
+L3CacheSize                             : 24576
+L3CacheSpeed                            : 0
+Level                                   : 6
+Manufacturer                            : GenuineIntel
+NumberOfCores                           : 16
+NumberOfEnabledCore                     : 16
+NumberOfLogicalProcessors               : 22
+PartNumber                              : To Be Filled By O.E.M.
+ProcessorId                             : BFEBFBFF000A06A4
+SecondLevelAddressTranslationExtensions : False
+SerialNumber                            : <redacted>
+ThreadCount                             : 22
+VirtualizationFirmwareEnabled           : False
+VMMonitorModeExtensions                 : False
+PSComputerName                          : <redacted>
+CimClass                                : root/cimv2:Win32_Processor
+CimInstanceProperties                   : {Caption, Description, InstallDate, Name...}
+CimSystemProperties                     : <redacted>
+
+
+
+
