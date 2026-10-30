@@ -1,0 +1,189 @@
+
+
+WindowsBuildLabEx                                       : 26100.1.amd64fre.ge_release.240331-1435
+WindowsCurrentVersion                                   : 6.3
+WindowsEditionId                                        : Professional
+WindowsInstallationType                                 : Client
+WindowsInstallDateFromRegistry                          : 09-08-2026 13:45:54
+WindowsProductId                                        : <redacted>
+WindowsProductName                                      : Windows 10 Pro
+WindowsRegisteredOrganization                           : <redacted>
+WindowsRegisteredOwner                                  : <redacted>
+WindowsSystemRoot                                       : C:\WINDOWS
+WindowsVersion                                          : 2009
+OSDisplayVersion                                        : 26H2
+BiosCharacteristics                                     : {7, 11, 12, 15...}
+BiosBIOSVersion                                         : {LENOVO - 1, NPCN40WW, INSYDE Corp. - 72165040}
+BiosBuildNumber                                         : 
+BiosCaption                                             : NPCN40WW
+BiosCodeSet                                             : 
+BiosCurrentLanguage                                     : en|US|iso8859-1,0
+BiosDescription                                         : NPCN40WW
+BiosEmbeddedControllerMajorVersion                      : 1
+BiosEmbeddedControllerMinorVersion                      : 40
+BiosFirmwareType                                        : Uefi
+BiosIdentificationCode                                  : 
+BiosInstallableLanguages                                : 8
+BiosInstallDate                                         : 
+BiosLanguageEdition                                     : 
+BiosListOfLanguages                                     : {en|US|iso8859-1,0, fr|FR|iso8859-1,0, zh|TW|unicode,0, ja|JP|unicode,0...}
+BiosManufacturer                                        : LENOVO
+BiosName                                                : NPCN40WW
+BiosOtherTargetOS                                       : 
+BiosPrimaryBIOS                                         : True
+BiosReleaseDate                                         : 05-06-2026 05:30:00
+BiosSeralNumber                                         : <redacted>
+BiosSMBIOSBIOSVersion                                   : NPCN40WW
+BiosSMBIOSMajorVersion                                  : 3
+BiosSMBIOSMinorVersion                                  : 6
+BiosSMBIOSPresent                                       : True
+BiosSoftwareElementState                                : Running
+BiosStatus                                              : OK
+BiosSystemBiosMajorVersion                              : 1
+BiosSystemBiosMinorVersion                              : 40
+BiosTargetOperatingSystem                               : 0
+BiosVersion                                             : LENOVO - 1
+CsAdminPasswordStatus                                   : Disabled
+CsAutomaticManagedPagefile                              : True
+CsAutomaticResetBootOption                              : True
+CsAutomaticResetCapability                              : True
+CsBootOptionOnLimit                                     : 
+CsBootOptionOnWatchDog                                  : 
+CsBootROMSupported                                      : True
+CsBootStatus                                            : {0, 0, 0, 39...}
+CsBootupState                                           : Normal boot
+CsCaption                                               : <redacted>
+CsChassisBootupState                                    : Safe
+CsChassisSKUNumber                                      : SKU Number
+CsCurrentTimeZone                                       : 330
+CsDaylightInEffect                                      : 
+CsDescription                                           : AT/AT COMPATIBLE
+CsDNSHostName                                           : <redacted>
+CsDomain                                                : <redacted>
+CsDomainRole                                            : StandaloneWorkstation
+CsEnableDaylightSavingsTime                             : True
+CsFrontPanelResetStatus                                 : Disabled
+CsHypervisorPresent                                     : True
+CsInfraredSupported                                     : False
+CsInitialLoadInfo                                       : 
+CsInstallDate                                           : 
+CsKeyboardPasswordStatus                                : Disabled
+CsLastLoadInfo                                          : 
+CsManufacturer                                          : LENOVO
+CsModel                                                 : 83CV
+CsName                                                  : <redacted>
+CsNetworkAdapters                                       : <redacted>
+CsNetworkServerModeEnabled                              : True
+CsNumberOfLogicalProcessors                             : 22
+CsNumberOfProcessors                                    : 1
+CsProcessors                                            : {Intel(R) Core(TM) Ultra 9 185H}
+CsOEMStringArray                                        : <redacted>
+CsPartOfDomain                                          : False
+CsPauseAfterReset                                       : -1
+CsPCSystemType                                          : Mobile
+CsPCSystemTypeEx                                        : Mobile
+CsPowerManagementCapabilities                           : 
+CsPowerManagementSupported                              : 
+CsPowerOnPasswordStatus                                 : Disabled
+CsPowerState                                            : Unknown
+CsPowerSupplyState                                      : Safe
+CsPrimaryOwnerContact                                   : <redacted>
+CsPrimaryOwnerName                                      : <redacted>
+CsResetCapability                                       : Other
+CsResetCount                                            : -1
+CsResetLimit                                            : -1
+CsRoles                                                 : {LM_Workstation, LM_Server, NT}
+CsStatus                                                : OK
+CsSupportContactDescription                             : 
+CsSystemFamily                                          : Yoga Slim 7 14IMH9
+CsSystemSKUNumber                                       : LENOVO_MT_83CV_BU_idea_FM_Yoga Slim 7 14IMH9
+CsSystemType                                            : x64-based PC
+CsThermalState                                          : Safe
+CsTotalPhysicalMemory                                   : 33752997888
+CsPhyicallyInstalledMemory                              : 33554432
+CsUserName                                              : <redacted>
+CsWakeUpType                                            : PowerSwitch
+CsWorkgroup                                             : <redacted>
+OsName                                                  : Microsoft Windows 11 Pro
+OsType                                                  : WINNT
+OsOperatingSystemSKU                                    : 48
+OsVersion                                               : 10.0.26300
+OsCSDVersion                                            : 
+OsBuildNumber                                           : 26300
+OsHotFixes                                              : {KB5127694, KB5054156, KB5121794, KB5127936...}
+OsBootDevice                                            : \Device\HarddiskVolume1
+OsSystemDevice                                          : \Device\HarddiskVolume3
+OsSystemDirectory                                       : C:\WINDOWS\system32
+OsSystemDrive                                           : C:
+OsWindowsDirectory                                      : C:\WINDOWS
+OsCountryCode                                           : 1
+OsCurrentTimeZone                                       : 330
+OsLocaleID                                              : 0409
+OsLocale                                                : en-US
+OsLocalDateTime                                         : 30-10-2026 13:55:05
+OsLastBootUpTime                                        : 30-10-2026 13:44:29
+OsUptime                                                : 00:10:35.5622334
+OsBuildType                                             : Multiprocessor Free
+OsCodeSet                                               : 1252
+OsDataExecutionPreventionAvailable                      : True
+OsDataExecutionPrevention32BitApplications              : True
+OsDataExecutionPreventionDrivers                        : True
+OsDataExecutionPreventionSupportPolicy                  : OptIn
+OsDebug                                                 : False
+OsDistributed                                           : False
+OsEncryptionLevel                                       : 256
+OsForegroundApplicationBoost                            : Maximum
+OsTotalVisibleMemorySize                                : 32961912
+OsFreePhysicalMemory                                    : 16595748
+OsTotalVirtualMemorySize                                : 42399096
+OsFreeVirtualMemory                                     : 23083788
+OsInUseVirtualMemory                                    : 19315308
+OsTotalSwapSpaceSize                                    : 
+OsSizeStoredInPagingFiles                               : 9437184
+OsFreeSpaceInPagingFiles                                : 9437184
+OsPagingFiles                                           : {C:\pagefile.sys}
+OsHardwareAbstractionLayer                              : 10.0.26100.1
+OsInstallDate                                           : 09-08-2026 19:15:54
+OsManufacturer                                          : Microsoft Corporation
+OsMaxNumberOfProcesses                                  : 4294967295
+OsMaxProcessMemorySize                                  : 137438953344
+OsMuiLanguages                                          : {en-US, en-GB}
+OsNumberOfLicensedUsers                                 : 
+OsNumberOfProcesses                                     : 385
+OsNumberOfUsers                                         : 2
+OsOrganization                                          : <redacted>
+OsArchitecture                                          : 64-bit
+OsLanguage                                              : en-US
+OsProductSuites                                         : {TerminalServicesSingleSession}
+OsOtherTypeDescription                                  : 
+OsPAEEnabled                                            : 
+OsPortableOperatingSystem                               : False
+OsPrimary                                               : True
+OsProductType                                           : WorkStation
+OsRegisteredUser                                        : <redacted>
+OsSerialNumber                                          : <redacted>
+OsServicePackMajorVersion                               : 0
+OsServicePackMinorVersion                               : 0
+OsStatus                                                : OK
+OsSuites                                                : {TerminalServices, TerminalServicesSingleSession}
+OsServerLevel                                           : 
+KeyboardLayout                                          : en-IN
+TimeZone                                                : (UTC+05:30) Chennai, Kolkata, Mumbai, New Delhi
+LogonServer                                             : <redacted>
+PowerPlatformRole                                       : Mobile
+HyperVisorPresent                                       : True
+HyperVRequirementDataExecutionPreventionAvailable       : 
+HyperVRequirementSecondLevelAddressTranslation          : 
+HyperVRequirementVirtualizationFirmwareEnabled          : 
+HyperVRequirementVMMonitorModeExtensions                : 
+DeviceGuardSmartStatus                                  : Off
+DeviceGuardRequiredSecurityProperties                   : {BaseVirtualizationSupport}
+DeviceGuardAvailableSecurityProperties                  : {BaseVirtualizationSupport, DMAProtection, 5, 6...}
+DeviceGuardSecurityServicesConfigured                   : {0}
+DeviceGuardSecurityServicesRunning                      : {0}
+DeviceGuardCodeIntegrityPolicyEnforcementStatus         : EnforcementMode
+DeviceGuardUserModeCodeIntegrityPolicyEnforcementStatus : Off
+
+
+
+
