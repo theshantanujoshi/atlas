@@ -426,6 +426,18 @@ not executable provenance or release approval.
 
 ## Current hypotheses and probes
 
+The current release verifier accepted the actual frozen T6 archive after its
+payload-completeness hardening: commit
+`4cd75c8ff49c55802f1ccff00a6bd7e62de20493`, ZIP SHA-256
+`1e4ec72a853ce8986b9f404713b4c8124d1b7b66fffaf89aba52db54dfe8295e`,
+and 13 verified files. A current-tree MSVC `/p:RunCodeAnalysis=true /m:2`
+build completed. It repeated the baseline three `Vm::Impl::execute`
+lock-tracking warnings and the test-only `VirtualFree` wrapper annotation
+warnings; no new warning class appeared. Renaming the two scoped guards in a
+temporary probe did not remove the lock warnings, so that no-behavior edit was
+reverted. These warnings remain source-reviewed but are not runtime proof of a
+deadlock or a clean static-analysis result.
+
 The repository-wide documentation check found that `docs/limitations.md`
 still stated that no fuzzing had occurred and listed fuzzing solely as future
 work. The accepted T7 record documents 50,000 deterministic worker-wire
