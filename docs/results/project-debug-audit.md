@@ -432,6 +432,10 @@ work. The accepted T7 record documents 50,000 deterministic worker-wire
 mutations and 66 real-WHP negative guest runs. The limitation now states that
 bounded coverage and retains the explicit lack of an independent penetration
 test or production security certification. The linked T7 result file exists.
+The build guide also called its historical 13/13 suite "current"; it now
+states the 2026-10-30 local 23/23 result and directs readers to run the suite
+for the source under review. The dated 2026-10-24 project-status ledger is
+explicitly labeled as a historical snapshot.
 
 An interactive real-WHP CLI probe exercised a background failure without a
 `wait` command: `create vm loop 1024 20`, `configure`, `start`, a 100 ms pause,

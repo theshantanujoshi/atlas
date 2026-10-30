@@ -1,6 +1,8 @@
 # Project requirements and evidence ledger
 
-Date: 2026-10-24. Source requirements: [problem statement](../PROBLEM_STATEMENT.md)
+Historical snapshot dated 2026-10-24. Later task and test status is in
+[the task tracker](../tasks/todo.md) and [the debugging audit](results/project-debug-audit.md).
+Source requirements: [problem statement](../PROBLEM_STATEMENT.md)
 and [skill usage guide](../SKILL_USAGE.md).
 
 ## Current state
