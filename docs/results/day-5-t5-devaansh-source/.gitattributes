@@ -1,0 +1,2 @@
+# Preserve evidence bytes exactly; SHA256SUMS.txt hashes these files as committed.
+* -text
