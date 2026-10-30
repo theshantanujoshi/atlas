@@ -31,6 +31,7 @@ try {
         $events = @($stdout.Result -split "`r?`n" | Where-Object { $_.StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json })
         $verified = @($events | Where-Object {
             $_.event -eq 'wait' -and $_.name -eq 'recovery' -and $_.state -eq 'stopped' -and
+            $_.outcome -eq 'halted' -and
             $_.rax -eq 42 -and $_.output_hex -eq '2a'
         })
         if ($verified.Count -ne 1) { throw "Atlas smoke result was not verified: $($stdout.Result)" }

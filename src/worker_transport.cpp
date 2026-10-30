@@ -45,6 +45,14 @@ CleanupResult cleanup_process(HANDLE process, HANDLE job, bool job_verified, con
     result.request_succeeded = (job_verified ? api.terminate_job(job, 1) : api.terminate_process(process, 1)) != FALSE;
     if (!result.request_succeeded) { result.request_error = api.last_error(); }
     result.after = observe_process(process, 5000, api);
+    if (job_verified && !result.confirmed_terminated()) {
+        // A failed job request or unconfirmed job exit must not leave an
+        // observable child running when its exact process handle is available.
+        result.fallback_attempted = true;
+        result.fallback_succeeded = api.terminate_process(process, 1) != FALSE;
+        if (!result.fallback_succeeded) { result.fallback_error = api.last_error(); }
+        result.after = observe_process(process, 5000, api);
+    }
     return result;
 }
 std::string cleanup_diagnostic(const CleanupResult& result) {
@@ -52,6 +60,9 @@ std::string cleanup_diagnostic(const CleanupResult& result) {
     stream << "initial_wait=" << result.before.wait_result << " initial_error=" << result.before.error
            << " termination=" << (result.request_attempted ? (result.used_job ? "job" : "process") : "not_needed")
            << " request_succeeded=" << result.request_succeeded << " request_error=" << result.request_error
+           << " fallback_attempted=" << result.fallback_attempted
+           << " fallback_succeeded=" << result.fallback_succeeded
+           << " fallback_error=" << result.fallback_error
            << " final_wait=" << result.after.wait_result << " final_error=" << result.after.error
            << " confirmed_terminated=" << result.confirmed_terminated();
     return stream.str();
@@ -71,8 +82,11 @@ bool ChildProcess::terminate() noexcept {
 }
 ChildProcess::~ChildProcess() {
     if (!terminate()) {
-        std::fprintf(stderr, "Owned worker cleanup unresolved: pid=%lu request_error=%lu final_wait=%lu final_error=%lu\n",
-                     pid, last_cleanup.request_error, last_cleanup.after.wait_result, last_cleanup.after.error);
+        std::fprintf(stderr,
+                     "Owned worker cleanup unresolved: pid=%lu request_error=%lu fallback_attempted=%u "
+                     "fallback_error=%lu final_wait=%lu final_error=%lu\n",
+                     pid, last_cleanup.request_error, last_cleanup.fallback_attempted,
+                     last_cleanup.fallback_error, last_cleanup.after.wait_result, last_cleanup.after.error);
     }
 }
 
@@ -157,7 +171,8 @@ bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> byte
 }
 } // namespace
 
-void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread) {
+void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread,
+                                  BeforeWorkerResume before_resume) {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     win_check(QueryInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits), nullptr),
               "QueryInformationJobObject(worker limits)");
@@ -167,10 +182,11 @@ void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread) {
     BOOL member = FALSE;
     win_check(IsProcessInJob(process, job, &member), "IsProcessInJob(worker job)");
     if (!member) { throw std::runtime_error("Worker is not in its assigned job"); }
+    if (before_resume) { before_resume(process); }
     if (ResumeThread(thread) == static_cast<DWORD>(-1)) { win_check(FALSE, "ResumeThread(worker)"); }
 }
 
-std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable) {
+std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable, BeforeWorkerResume before_resume) {
     if (executable.empty()) {
         std::vector<wchar_t> module(32768);
         const auto length = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
@@ -228,7 +244,7 @@ std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable) {
     child->process.reset(info.hProcess);
     Handle main_thread(info.hThread);
     child->pid = info.dwProcessId;
-    try { verify_job_and_resume_worker(child->job.get(), child->process.get(), main_thread.get()); }
+    try { verify_job_and_resume_worker(child->job.get(), child->process.get(), main_thread.get(), before_resume); }
     catch (const std::exception& error) {
         const std::string launch_error = error.what();
         child->terminate();

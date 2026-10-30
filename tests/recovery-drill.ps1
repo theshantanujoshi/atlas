@@ -71,6 +71,7 @@ try {
         $events = @($stdout.Result -split "`r?`n" | Where-Object { $_.StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json })
         $smoke = @($events | Where-Object {
             $_.event -eq 'wait' -and $_.name -eq 'recovered' -and $_.state -eq 'stopped' -and
+            $_.outcome -eq 'halted' -and
             $_.rax -eq 42 -and $_.output_hex -eq '2a'
         })
         if ($smoke.Count -ne 1) { throw 'Restarted supervisor did not complete the supported smoke workload' }
@@ -157,6 +158,7 @@ try {
     }).Count -ne 1) { throw 'Forced worker death was not diagnosed as worker failure' }
     if (@($events | Where-Object {
         $_.event -eq 'wait' -and $_.name -eq 'recovered' -and $_.state -eq 'stopped' -and
+        $_.outcome -eq 'halted' -and
         $_.rax -eq 42 -and $_.output_hex -eq '2a'
     }).Count -ne 1) { throw 'Supported smoke workload did not recover after worker death' }
     $watch.Stop()

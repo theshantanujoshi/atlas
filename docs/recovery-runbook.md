@@ -42,7 +42,7 @@ Supported CLI verbs are `create`, `configure`, `start`, `wait`, `stop`,
 Capture **both** stdout JSON snapshots and stderr JSON diagnostics from the
 same supervisor invocation, plus its exit code and UTC timestamps. Atlas does
 not save or ship these streams. Snapshot fields include `name`, `state`,
-`worker_pid`, `deadline_ms`, `failure_stage`, `diagnostic`, `rax`, and
+`outcome`, `worker_pid`, `deadline_ms`, `failure_stage`, `diagnostic`, `rax`, and
 `output_hex`. Stderr has `event`, `vm`, `stage`, `outcome`, and `message`
 ([schema](diagnostic-schema.md)). A `health/initialize/ready` record means
 that process accepted commands then; it is not a live health endpoint. There
@@ -84,7 +84,7 @@ and deletes an **empty** partition; it does not execute a guest.
 An approved smoke check is
 `pwsh -NoProfile -File tools/recovery-smoke.ps1 -Executable <approved-executable-path>`.
 It creates/configures/starts/waits/deletes the built-in `smoke` guest and
-requires exit 0, a `wait` snapshot with `state:stopped`, `rax:42`, and
+requires exit 0, a `wait` snapshot with `state:stopped`, `outcome:halted`, `rax:42`, and
 `output_hex:2a` (the byte `*`), then reports `outcome:passed` and the
 executable hash. Preserve its output and stderr. The script verifies the wait
 result but does not independently prove OS-wide absence of orphans, every

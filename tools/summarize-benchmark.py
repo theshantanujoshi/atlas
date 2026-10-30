@@ -45,7 +45,7 @@ def analyze(path):
             if field == "overlap_confirmed":
                 continue
             value = float(row[field])
-            if not math.isfinite(value) or (field != "guest_first_output_ms" and value < 0):
+            if not math.isfinite(value) or value < 0:
                 raise ValueError(f"Invalid numeric measurement: {field}")
         if int(row["guest_commit_bytes"]) != 1048576 or int(row["worker_private_bytes"]) <= 0:
             raise ValueError("Missing committed RAM or worker memory")
@@ -74,6 +74,14 @@ def analyze(path):
         sample_counts.add(len(samples))
         if set(samples) != set(range(len(samples))) or any(set(workers) != set(range(count)) for workers in samples.values()):
             raise ValueError("A benchmark sample is incomplete")
+        for workers in samples.values():
+            shared_fields = ["batch_wall_ms"]
+            if workload == "startup":
+                shared_fields.append("batch_shutdown_ms")
+            for field in shared_fields:
+                values = [float(workers[index][field]) for index in range(count)]
+                if any(value != values[0] for value in values[1:]):
+                    raise ValueError(f"Inconsistent {field} across worker rows")
         entries = [samples[s][w] for s in sorted(samples) for w in range(count)]
         fields = ["guest_setup_ms", "guest_first_output_ms", "guest_execution_ms",
                   "guest_teardown_ms", "worker_control_ms", "worker_private_bytes",

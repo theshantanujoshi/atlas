@@ -130,6 +130,18 @@ if(BUILD_TESTING)
         -Executable "$<TARGET_FILE:hybrid_vmm>"
         -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/recovery fixtures")
     set_tests_properties(recovery_drill PROPERTIES TIMEOUT 45 LABELS "hardware;process;recovery")
+    add_test(NAME recovery_tabletop COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery-tabletop-tests.ps1"
+        -Recorder "${CMAKE_CURRENT_SOURCE_DIR}/tools/recovery-tabletop.ps1"
+        -Executable "$<TARGET_FILE:hybrid_vmm>"
+        -PowerShellExecutable "${POWERSHELL_EXECUTABLE}"
+        -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/tabletop fixtures")
+    set_tests_properties(recovery_tabletop PROPERTIES TIMEOUT 20 LABELS "policy;recovery")
+    add_test(NAME whp_probe_contract COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/probe-whp-tests.ps1"
+        -Probe "${CMAKE_CURRENT_SOURCE_DIR}/tools/probe-whp.ps1"
+        -PowerShellExecutable "${POWERSHELL_EXECUTABLE}")
+    set_tests_properties(whp_probe_contract PROPERTIES TIMEOUT 20 LABELS "policy")
     add_test(NAME benchmark_schema COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark-schema.ps1" -Executable "$<TARGET_FILE:hybrid_benchmark>")
     set_tests_properties(benchmark_schema PROPERTIES TIMEOUT 30 LABELS "hardware;benchmark")
@@ -138,4 +150,18 @@ if(BUILD_TESTING)
         -Summary "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-summary.json"
         -Samples "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-samples.csv")
     set_tests_properties(benchmark_acceptance PROPERTIES TIMEOUT 15 LABELS "policy;benchmark")
+    add_test(NAME benchmark_integrity COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark-integrity-tests.ps1"
+        -Acceptance "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark-acceptance.ps1"
+        -Summary "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-summary.json"
+        -Samples "${CMAKE_CURRENT_SOURCE_DIR}/docs/results/benchmark-samples.csv"
+        -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/benchmark integrity fixtures"
+        -PowerShellExecutable "${POWERSHELL_EXECUTABLE}")
+    set_tests_properties(benchmark_integrity PROPERTIES TIMEOUT 15 LABELS "policy;benchmark")
+    add_test(NAME package_verifier COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/package-verifier-tests.ps1"
+        -Verifier "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify-release-package.ps1"
+        -PowerShellExecutable "${POWERSHELL_EXECUTABLE}"
+        -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/package verifier fixtures")
+    set_tests_properties(package_verifier PROPERTIES TIMEOUT 60 LABELS "policy;package")
 endif()

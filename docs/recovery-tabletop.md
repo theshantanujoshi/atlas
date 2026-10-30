@@ -13,8 +13,9 @@ operator.
 For a remote operator, the observer can share the runbook and recorder screen
 over a call. Reveal each card on screen, let the operator consult the runbook,
 and type the operator's exact spoken words into the three prompts. The elapsed
-time then includes call and transcription delay; record that method in the
-review. Do not share the observer guide before the session ends.
+time then includes call and transcription delay; record that method at the
+recorder's session-method prompt and in the review. Do not share the observer
+guide before the session ends.
 
 For a timed self-guided session from the repository root, run:
 
@@ -23,10 +24,15 @@ pwsh -NoProfile -File tools/recovery-tabletop.ps1 -Executable .\build\Release\hy
 ```
 
 The script reveals one card at a time, records the operator and observer names,
-the operator's basis for unfamiliarity with the implementation, the executable
-and runbook SHA-256 hashes, three free-text answers, and UTC time from card reveal to completed answer. It
-saves partial progress if interrupted. It never runs Atlas, reboots, or replaces
-files. It refuses to overwrite an existing record. Its JSON output is
+the session method (direct operator entry or verbatim transcription), the
+operator's basis for unfamiliarity with the implementation, the executable
+and runbook SHA-256 hashes, three free-text answers, and UTC time from card
+reveal to completed answer. It saves each revealed card and each entered
+answer. If input ends mid-card, it retains the partial answers with
+`status: incomplete` and exits with an error;
+only a fully entered six-card record reaches `awaiting_review`. An intentionally
+blank answer is retained for later scoring. It never runs Atlas, reboots, or
+replaces files. It refuses to overwrite an existing record. Its JSON output is
 `awaiting_review`, not a pass; the owner or independent observer must score the
 answers using the [observer guide](recovery-tabletop-observer.md), the runbook,
 and the actual recovery drill evidence. Keep the observer guide out of the

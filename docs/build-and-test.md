@@ -52,7 +52,9 @@ The first command queries hypervisor presence. The second explicitly creates an
 empty partition, sets one processor, sets up the partition, creates a vCPU, then
 deletes both. Output is JSON containing each API result and cleanup outcomes.
 Exit 0 means the requested checks succeeded; exit 1 means failure or unsupported.
-`-ProbePartition -WhatIf` queries capability but does not create a partition.
+`-ProbePartition -WhatIf` queries capability but does not create a partition;
+it reports `partition_probe: not-run`, `success: false`, and exits 1 because
+the requested probe did not occur.
 
 This probe establishes target API feasibility only. It executes no guest and
 does not itself establish memory isolation, correctness or performance. The C++
@@ -79,11 +81,13 @@ rejects older versions, including a Windows PowerShell 5.1 path cached by an
 earlier build; that cached path is replaced by `pwsh` from `PATH`. If no suitable
 PowerShell is available, pass `-DBUILD_TESTING=OFF` to build without tests.
 
-The first policy build failed on the three missing validation functions. After
-implementation, the current full Release suite contains 13 entries and passes
-13/13 on the recorded WHP host, including policy, real WHP execution, isolation,
-process failure, CLI, benchmark schema, and validation of the retained benchmark
-evidence against its approved thresholds. The dated 2026-10-24
+The first policy build failed on the three missing validation functions. The
+2026-10-30 local debugging audit ran the then-current Release suite on the
+reference WHP host and passed 23/23, including policy, wire fuzzing, real WHP
+execution and isolation, worker/process failure, CLI, recovery, benchmark,
+probe-contract, and package-verifier checks. Run `ctest` against the source and
+build under review; a historical count does not validate a changed suite. The
+dated 2026-10-24
 [functional results](results/functional-results.md) and
 [raw test log](results/functional-test-output.txt) remain the unmodified 12-test
 historical run; they must not be read as evidence for later source changes. The

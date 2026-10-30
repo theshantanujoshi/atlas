@@ -25,6 +25,15 @@ std::string json_string(std::string_view text) {
     return stream.str();
 }
 
+const char* outcome_name(hybrid::Outcome outcome) {
+    switch (outcome) {
+    case hybrid::Outcome::halted: return "halted";
+    case hybrid::Outcome::canceled: return "canceled";
+    case hybrid::Outcome::failed: return "failed";
+    }
+    return "failed";
+}
+
 std::string snapshot_fields(const hybrid::VmSnapshot& snapshot) {
     const auto& result = snapshot.result;
     std::ostringstream hex;
@@ -32,7 +41,11 @@ std::string snapshot_fields(const hybrid::VmSnapshot& snapshot) {
     std::ostringstream stream;
     stream << "\"name\":" << json_string(snapshot.config.name)
            << ",\"state\":" << json_string(hybrid::state_name(snapshot.state))
-           << ",\"payload\":" << json_string(snapshot.config.payload)
+           << ",\"outcome\":";
+    if (snapshot.state == hybrid::VmState::stopped || snapshot.state == hybrid::VmState::failed) {
+        stream << json_string(outcome_name(result.outcome));
+    } else { stream << "null"; }
+    stream << ",\"payload\":" << json_string(snapshot.config.payload)
            << ",\"ram_bytes\":" << snapshot.config.ram_bytes
            << ",\"deadline_ms\":" << snapshot.config.deadline_ms
            << ",\"worker_pid\":" << snapshot.worker_pid
@@ -116,9 +129,10 @@ int run_cli(std::istream& input) {
     while (!quit && read_line(input, line, oversized)) {
         std::vector<std::string> tokens;
         try {
-            if (oversized) { throw std::invalid_argument("Command exceeds 4096 bytes"); }
-            if (first_line && line.starts_with("\xef\xbb\xbf")) { line.erase(0, 3); }
+            const bool at_file_start = first_line;
             first_line = false;
+            if (oversized) { throw std::invalid_argument("Command exceeds 4096 bytes"); }
+            if (at_file_start && line.starts_with("\xef\xbb\xbf")) { line.erase(0, 3); }
             std::istringstream words(line);
             for (std::string token; words >> token;) {
                 if (tokens.empty() && token.starts_with('#')) { break; }
@@ -172,8 +186,12 @@ int run_cli(std::istream& input) {
             } else { throw std::invalid_argument("Unknown command; use help"); }
         } catch (const std::exception& error) {
             failed = true;
-            const std::string_view command = tokens.empty() ? "initialize" : std::string_view(tokens[0]);
-            const std::string_view name = tokens.size() > 1 ? std::string_view(tokens[1]) : std::string_view{};
+            const std::string_view command = tokens.empty() ? (oversized ? "input" : "initialize")
+                                                             : std::string_view(tokens[0]);
+            const bool vm_command = command == "create" || command == "configure" || command == "start" ||
+                                    command == "stop" || command == "inspect" || command == "wait" ||
+                                    command == "delete";
+            const std::string_view name = vm_command && tokens.size() > 1 ? std::string_view(tokens[1]) : std::string_view{};
             hybrid::emit_diagnostic("command_failure", name, command, "failed", error.what());
             emit_message("error", error.what());
         }

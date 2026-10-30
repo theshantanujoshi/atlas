@@ -161,6 +161,22 @@ void fault_tests() {
             rejected_snapshot.result.outcome == hybrid::Outcome::failed && !rejected.metrics().alive,
             "Rejected production command left a successful snapshot or live worker");
 
+    const hybrid::VmConfig ready_config{"rejected-config", "smoke", 65536};
+    hybrid::WorkerVm rejected_config(ready_config);
+    rejected_config.configure(ready_config);
+    auto changed_config = ready_config;
+    changed_config.ram_bytes = 1048576;
+    bool configure_reason_preserved = false;
+    try { rejected_config.configure(changed_config); }
+    catch (const std::runtime_error& error) {
+        configure_reason_preserved = std::string_view(error.what()).find("Worker rejected command: Configure requires") !=
+                                     std::string_view::npos;
+    }
+    const auto rejected_config_snapshot = rejected_config.inspect();
+    require(configure_reason_preserved && rejected_config_snapshot.state == hybrid::VmState::failed &&
+            rejected_config_snapshot.result.outcome == hybrid::Outcome::failed && !rejected_config.metrics().alive,
+            "Rejected reconfiguration lost its reason or left a live worker");
+
     // Windows can initialize process-launch bookkeeping on the first failed
     // CreateProcess call. Establish the baseline after that one-time cost.
     try { hybrid::WorkerVm warmup(hybrid::VmConfig{"missing"}, directory / L"does-not-exist-worker.exe"); }
@@ -229,8 +245,9 @@ void terminal_reply_tests() {
     const auto fixture = std::filesystem::path(std::wstring(module.data(), length)).parent_path() / L"worker_fixture.exe";
     const hybrid::VmConfig config{"terminal", "smoke"};
 
-    for (const auto* mode : {L"false-terminal-start", L"false-terminal-inspect", L"false-terminal-config",
-                             L"false-terminal-stage", L"false-prestart-inspect"}) {
+    for (const auto* mode : {L"false-terminal-start", L"false-canceled-start", L"false-canceled-inspect",
+                             L"false-terminal-inspect", L"false-terminal-config", L"false-terminal-stage",
+                             L"false-prestart-inspect"}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select false terminal reply");
         {
             hybrid::WorkerVm worker(config, fixture);
@@ -240,7 +257,8 @@ void terminal_reply_tests() {
             }
             const auto snapshot = worker.inspect();
             const auto expected_reason = std::wstring_view(mode) == L"false-terminal-config"
-                ? "configuration" : "terminal";
+                ? "configuration" : std::wstring_view(mode) == L"false-prestart-inspect"
+                ? "state regression" : "terminal";
             require(snapshot.state == hybrid::VmState::failed &&
                     snapshot.result.outcome == hybrid::Outcome::failed &&
                     snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
@@ -250,6 +268,105 @@ void terminal_reply_tests() {
         }
         SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     }
+    for (const auto* mode : {L"false-empty-failure", L"false-blank-failure"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select incomplete failure reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            bool rejected = false;
+            try { worker.start(); } catch (const std::runtime_error&) { rejected = true; }
+            const auto snapshot = worker.inspect();
+            require(rejected && snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.outcome == hybrid::Outcome::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    snapshot.result.diagnostic.find("terminal failure") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Worker failure without stage or reason was accepted");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
+    for (const auto* mode : {L"false-stopping-start", L"false-stopping-inspect"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select transient stopping reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            bool rejected = false;
+            try {
+                worker.start();
+                if (std::wstring_view(mode) == L"false-stopping-inspect") { (void)worker.inspect(); }
+            } catch (const std::runtime_error&) { rejected = true; }
+            const auto snapshot = worker.inspect();
+            require(rejected == (std::wstring_view(mode) == L"false-stopping-start") &&
+                    snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    snapshot.result.diagnostic.find("stopping state") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Transient worker stopping reply was accepted as a control result");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
+    for (const auto* mode : {L"false-running-result-start", L"false-running-result-inspect"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select nonterminal result reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            bool rejected = false;
+            try {
+                worker.start();
+                if (std::wstring_view(mode) == L"false-running-result-inspect") { (void)worker.inspect(); }
+            } catch (const std::runtime_error&) { rejected = true; }
+            const auto snapshot = worker.inspect();
+            require(rejected == (std::wstring_view(mode) == L"false-running-result-start") &&
+                    snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    snapshot.result.diagnostic.find("nonterminal worker result") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Worker published guest result before a terminal state");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
+    for (const auto* mode : {L"false-failure-erased-stop", L"false-failure-erased-shutdown"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select failure-erasing cleanup reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            worker.start();
+            require(worker.inspect().state == hybrid::VmState::failed,
+                    "Fixture did not establish a terminal guest failure");
+            hybrid::VmSnapshot snapshot;
+            if (std::wstring_view(mode) == L"false-failure-erased-stop") {
+                worker.stop();
+                snapshot = worker.inspect();
+            } else { snapshot = worker.shutdown(); }
+            require(snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::run &&
+                    snapshot.result.diagnostic.find("Guest failed before cleanup") != std::string::npos &&
+                    snapshot.result.diagnostic.find("state regression") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Cleanup reply erased the original terminal guest failure");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
+
+    require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"false-canceled-upgrade-inspect") != FALSE,
+            "Cannot select canceled-result upgrade reply");
+    {
+        hybrid::WorkerVm worker(config, fixture);
+        worker.configure(config);
+        worker.start();
+        worker.stop();
+        const auto snapshot = worker.inspect();
+        require(snapshot.state == hybrid::VmState::failed &&
+                snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                snapshot.result.diagnostic.find("terminal result changed") != std::string::npos &&
+                !worker.metrics().alive,
+                "Inspect upgraded an accepted cancellation into guest success");
+    }
+    SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
 
     for (const auto* mode : {L"valid-terminal-start", L"valid-terminal-inspect"}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select valid terminal reply");
@@ -265,6 +382,71 @@ void terminal_reply_tests() {
                     "Valid immediate or inspected guest completion was rejected");
             worker.shutdown();
             require(!worker.metrics().alive, "Valid terminal fixture worker survived shutdown");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
+    require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"valid-terminal-restart") != FALSE,
+            "Cannot select immediate restart fixture");
+    {
+        hybrid::WorkerVm worker(config, fixture);
+        worker.configure(config);
+        worker.start();
+        require(worker.wait().result.execution_ms == 1, "First immediate completion was rejected");
+        worker.start();
+        const auto restarted = worker.wait();
+        require(restarted.state == hybrid::VmState::stopped &&
+                restarted.result.outcome == hybrid::Outcome::halted &&
+                restarted.result.execution_ms == 2,
+                "A distinct immediate restart result was rejected");
+        worker.shutdown();
+    }
+    SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"regressed-created-inspect") != FALSE,
+            "Cannot select prestart state regression reply");
+    {
+        hybrid::WorkerVm worker(config, fixture);
+        worker.configure(config);
+        const auto snapshot = worker.inspect();
+        require(snapshot.state == hybrid::VmState::failed &&
+                snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                snapshot.result.diagnostic.find("state regression") != std::string::npos &&
+                !worker.metrics().alive,
+                "Ready VM regressed to created without failing its worker");
+    }
+    SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    for (const auto* mode : {L"regressed-created-inspect", L"regressed-ready-inspect"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select regressed worker state reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            worker.start();
+            const auto snapshot = worker.wait();
+            require(snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.outcome == hybrid::Outcome::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    snapshot.result.diagnostic.find("state regression") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Regressed post-start state was accepted or left its worker alive");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
+    for (const auto* mode : {L"accepted-unconfigured-run", L"accepted-duplicate-configure"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select invalid accepted transition reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            if (std::wstring_view(mode) == L"accepted-duplicate-configure") { worker.configure(config); }
+            bool rejected = false;
+            try {
+                if (std::wstring_view(mode) == L"accepted-duplicate-configure") { worker.configure(config); }
+                else { worker.start(); }
+            } catch (const std::runtime_error&) { rejected = true; }
+            const auto snapshot = worker.inspect();
+            require(rejected && snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                    !worker.metrics().alive,
+                    "Worker accepted an invalid configure/start transition");
         }
         SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     }
