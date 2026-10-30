@@ -12,6 +12,7 @@ The main unresolved requirement is ownership of the privileged layer. Building a
 
 | Approach | Project-owned work | Existing platform responsibilities | Assessment |
 |---|---|---|---|
+
 | Windows Hypervisor Platform (WHP) | Host VMM, configuration, lifecycle, guest payloads, exit handling, basic virtual devices, tests and measurements | Windows hypervisor and its scheduling, hardware virtualization and partition machinery | Recommended provisionally for the current Windows workspace. Hypervisor presence was reported locally; partition setup and guest execution remain unverified. |
 | Linux KVM | Host VMM and test payloads using the KVM userspace ABI | Linux KVM and the host kernel | Strong alternative when a Linux target with usable `/dev/kvm` is available. Requires selecting a different runtime platform. |
 | Custom privileged hypervisor | Hardware initialization, guest state, entry/exit, memory translation, interrupts, host bridge and management | Only the selected boot/host environment and hardware | Appropriate if original privileged code is mandatory. Needs a dedicated hardware-specific design and recovery/testing environment. |
