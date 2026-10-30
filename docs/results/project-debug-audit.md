@@ -511,6 +511,12 @@ deadline failure. The focused CLI test passed after the change, followed by
 the full Release suite at 23/23 on real WHP in 69.69 seconds. CLI consumers
 can now distinguish these terminal outcomes without interpreting diagnostics.
 
+The same source was also built in MSVC Debug configuration and exercised with
+the complete CTest suite on this real-WHP host: 23/23 passed in 87.86 seconds.
+The Debug benchmark schema case took 20.25 seconds against its 30-second test
+timeout. This is additional configuration coverage, not a substitute for the
+required Release candidate build or a timing guarantee on other hosts.
+
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure
