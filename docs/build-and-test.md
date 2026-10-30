@@ -52,7 +52,9 @@ The first command queries hypervisor presence. The second explicitly creates an
 empty partition, sets one processor, sets up the partition, creates a vCPU, then
 deletes both. Output is JSON containing each API result and cleanup outcomes.
 Exit 0 means the requested checks succeeded; exit 1 means failure or unsupported.
-`-ProbePartition -WhatIf` queries capability but does not create a partition.
+`-ProbePartition -WhatIf` queries capability but does not create a partition;
+it reports `partition_probe: not-run`, `success: false`, and exits 1 because
+the requested probe did not occur.
 
 This probe establishes target API feasibility only. It executes no guest and
 does not itself establish memory isolation, correctness or performance. The C++

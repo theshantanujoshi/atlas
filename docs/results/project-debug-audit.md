@@ -551,6 +551,18 @@ passed, and the focused Debug lifecycle test passed. This addresses the
 observed late-success race; it does not prove a hard wall-clock stop bound if
 the host cannot schedule or interrupt a blocked WHP call.
 
+The PowerShell WHP probe had a second evidence status gap. Running
+`-ProbePartition -WhatIf` returned exit 0 and `success: true` while its JSON
+said `partition_probe: not-run`; no partition API was called. A new
+`whp_probe_contract` fixture with an injected successful capability query
+failed before the fix. The probe now treats a declined `ShouldProcess` as an
+incomplete requested check, returning exit 1 and `success: false` while
+retaining `partition_probe: not-run`. The focused regression passed, a real
+partition/vCPU setup and cleanup probe still returned seven S_OK operations
+with `partition_probe: passed`, and the full Release suite passed 23/23 on
+real WHP in 70.12 seconds. The package gate already required `passed`, so
+this closes the probe's misleading direct exit/JSON signal.
+
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure
