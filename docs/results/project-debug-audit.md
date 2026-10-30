@@ -389,6 +389,18 @@ validation change. The supervisor now treats that state as a protocol failure
 and terminates the worker. The focused test and full Release suite passed
 afterward (23/23, zero failures, 63.22 seconds on real WHP).
 
+## Confirmed finding: benchmark summary accepted missing first output
+
+Every measured benchmark workload emits at least one console byte, but the
+raw CSV summarizer exempted `guest_first_output_ms` from its nonnegative
+measurement check. Replacing one startup row's measured value with the `-1`
+"no output" sentinel still produced a valid summary. The new focused Python
+regression failed against the old validator and passed after it required a
+nonnegative first-output time. The unmodified 930-row CSV still summarizes;
+the complete Release suite passed 23/23 on real WHP in 63.39 seconds. This
+fix validates the presence of a reported first-output measurement; it does
+not independently remeasure the historical benchmark run.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a

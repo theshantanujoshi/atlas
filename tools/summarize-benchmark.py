@@ -45,7 +45,7 @@ def analyze(path):
             if field == "overlap_confirmed":
                 continue
             value = float(row[field])
-            if not math.isfinite(value) or (field != "guest_first_output_ms" and value < 0):
+            if not math.isfinite(value) or value < 0:
                 raise ValueError(f"Invalid numeric measurement: {field}")
         if int(row["guest_commit_bytes"]) != 1048576 or int(row["worker_private_bytes"]) <= 0:
             raise ValueError("Missing committed RAM or worker memory")

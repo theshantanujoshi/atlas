@@ -17,6 +17,23 @@ SPEC.loader.exec_module(MODULE)
 
 
 class BenchmarkIntegrityTests(unittest.TestCase):
+    def test_rejects_missing_first_output(self):
+        original = ROOT / "docs" / "results" / "benchmark-samples.csv"
+        with original.open(newline="", encoding="utf-8-sig") as source:
+            reader = csv.DictReader(source)
+            fields = reader.fieldnames
+            rows = list(reader)
+        target = next(row for row in rows if row["workload"] == "startup")
+        target["guest_first_output_ms"] = "-1"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "missing-output.csv"
+            with path.open("w", newline="", encoding="utf-8") as output:
+                writer = csv.DictWriter(output, fieldnames=fields)
+                writer.writeheader()
+                writer.writerows(rows)
+            with self.assertRaisesRegex(ValueError, "guest_first_output_ms"):
+                MODULE.analyze(path)
+
     def test_rejects_conflicting_batch_wall_time(self):
         original = ROOT / "docs" / "results" / "benchmark-samples.csv"
         with original.open(newline="", encoding="utf-8-sig") as source:
