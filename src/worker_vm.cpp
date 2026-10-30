@@ -23,6 +23,18 @@ bool empty_nonterminal_result(const RunResult& result) {
            result.useful_workload_ms == 0 && result.execution_ms == 0 &&
            result.teardown_ms == 0 && result.process_start_ms == 0 && result.control_ms == 0;
 }
+bool same_terminal_result(const RunResult& before, const RunResult& after) {
+    // The supervisor supplies process_start_ms and control_ms after each reply.
+    return before.outcome == after.outcome && before.failure_stage == after.failure_stage &&
+           before.exit_reason == after.exit_reason && before.rax == after.rax &&
+           before.rip == after.rip && before.memory_gpa == after.memory_gpa &&
+           before.memory_access == after.memory_access && before.exits == after.exits &&
+           before.data_word == after.data_word && before.output == after.output &&
+           before.diagnostic == after.diagnostic && before.setup_ms == after.setup_ms &&
+           before.first_output_ms == after.first_output_ms &&
+           before.useful_workload_ms == after.useful_workload_ms &&
+           before.execution_ms == after.execution_ms && before.teardown_ms == after.teardown_ms;
+}
 struct HaltExpectation {
     bool allowed = false;
     std::uint64_t rax = 0;
@@ -142,6 +154,10 @@ struct WorkerVm::Impl {
             }
             if (!valid_continuation(snapshot.state, state, command)) {
                 throw std::runtime_error("Worker response state regression");
+            }
+            if (snapshot.state == VmState::stopped && state == VmState::stopped &&
+                !same_terminal_result(snapshot.result, reply.snapshot.result)) {
+                throw std::runtime_error("Worker terminal result changed after completion");
             }
             if (state == VmState::stopping) {
                 throw std::runtime_error("Worker reported transient stopping state in a control reply");

@@ -22,7 +22,7 @@ int main() {
         const std::wstring mode(mode_buffer);
         const auto output = GetStdHandle(STD_OUTPUT_HANDLE);
         const bool terminal_fixture = mode == L"false-terminal-start" || mode == L"false-canceled-start" ||
-                                      mode == L"false-canceled-inspect" ||
+                                      mode == L"false-canceled-inspect" || mode == L"false-canceled-upgrade-inspect" ||
                                       mode == L"false-stopping-start" || mode == L"false-stopping-inspect" ||
                                       mode == L"false-running-result-start" || mode == L"false-running-result-inspect" ||
                                       mode == L"false-failure-erased-stop" || mode == L"false-failure-erased-shutdown" ||
@@ -50,7 +50,8 @@ int main() {
                 }
                 if (terminal) {
                     auto& result = reply.snapshot.result;
-                    result.outcome = mode == L"false-canceled-start" || mode == L"false-canceled-inspect"
+                    result.outcome = mode == L"false-canceled-start" || mode == L"false-canceled-inspect" ||
+                                     (mode == L"false-canceled-upgrade-inspect" && command == hybrid::wire::Command::stop)
                         ? hybrid::Outcome::canceled : hybrid::Outcome::halted;
                     result.exit_reason = WHvRunVpExitReasonX64Halt;
                     result.exits = 2;
@@ -90,7 +91,7 @@ int main() {
                          mode != L"false-running-result-start");
                     break;
                 case hybrid::wire::Command::stop:
-                    if (mode != L"false-failure-erased-stop") { return 2; }
+                    if (mode != L"false-failure-erased-stop" && mode != L"false-canceled-upgrade-inspect") { return 2; }
                     send(next->command, hybrid::VmState::stopped, true);
                     erased_failure = true;
                     break;

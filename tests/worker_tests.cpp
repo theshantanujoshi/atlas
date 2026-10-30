@@ -352,6 +352,22 @@ void terminal_reply_tests() {
         SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     }
 
+    require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"false-canceled-upgrade-inspect") != FALSE,
+            "Cannot select canceled-result upgrade reply");
+    {
+        hybrid::WorkerVm worker(config, fixture);
+        worker.configure(config);
+        worker.start();
+        worker.stop();
+        const auto snapshot = worker.inspect();
+        require(snapshot.state == hybrid::VmState::failed &&
+                snapshot.result.failure_stage == hybrid::FailureStage::protocol &&
+                snapshot.result.diagnostic.find("terminal result changed") != std::string::npos &&
+                !worker.metrics().alive,
+                "Inspect upgraded an accepted cancellation into guest success");
+    }
+    SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+
     for (const auto* mode : {L"valid-terminal-start", L"valid-terminal-inspect"}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select valid terminal reply");
         {

@@ -490,11 +490,24 @@ was processed and failed intermittently with a still-running `list` snapshot;
 the synchronized version passed three repeated real-WHP runs. The full
 Release suite then passed 23/23 in 79.68 seconds.
 
+A worker-reply fixture then reproduced a terminal-result integrity defect:
+after an accepted `stop` reply recorded `stopped/canceled`, a later `inspect`
+reply could replace it with `stopped/halted` and the expected smoke output.
+The focused `worker_terminal_replies` test failed before the fix. The
+supervisor now requires a stopped result to remain identical across subsequent
+stopped replies, excluding only its own process-start and per-command control
+timings. A transition to `failed` remains possible for a real cleanup error.
+The focused test passed after the fix, and the complete Release suite passed
+23/23 on real WHP in 68.83 seconds. This proves the exercised control-reply
+boundary; it does not establish trust in a compromised worker's first
+terminal reply.
+
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure
    results, fabricated stopping replies, and premature nonterminal guest
-   results, and failure-erasing cleanup replies; inspect remaining
+   results, failure-erasing cleanup replies, and cancellation-to-halt
+   replacement after stop; inspect remaining
    state/result combinations before closing this boundary.
 2. Worker launch or shutdown failure could leave a live process or report
    cleanup success without observing termination. The real post-creation
