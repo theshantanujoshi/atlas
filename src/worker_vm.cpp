@@ -14,6 +14,27 @@ namespace {
 using Clock = std::chrono::steady_clock;
 double milliseconds(Clock::duration duration) { return std::chrono::duration<double, std::milli>(duration).count(); }
 bool terminal(VmState state) { return state == VmState::stopped || state == VmState::failed; }
+bool empty_nonterminal_result(const RunResult& result) {
+    return result.outcome == Outcome::failed && result.failure_stage == FailureStage::none &&
+           result.exit_reason == 0 && result.rax == 0 && result.rip == 0 &&
+           result.memory_gpa == 0 && result.memory_access == 0 && result.exits == 0 &&
+           result.data_word == 0 && result.output.empty() && result.diagnostic.empty() &&
+           result.setup_ms == 0 && result.first_output_ms == -1 &&
+           result.useful_workload_ms == 0 && result.execution_ms == 0 &&
+           result.teardown_ms == 0 && result.process_start_ms == 0 && result.control_ms == 0;
+}
+bool same_terminal_result(const RunResult& before, const RunResult& after) {
+    // The supervisor supplies process_start_ms and control_ms after each reply.
+    return before.outcome == after.outcome && before.failure_stage == after.failure_stage &&
+           before.exit_reason == after.exit_reason && before.rax == after.rax &&
+           before.rip == after.rip && before.memory_gpa == after.memory_gpa &&
+           before.memory_access == after.memory_access && before.exits == after.exits &&
+           before.data_word == after.data_word && before.output == after.output &&
+           before.diagnostic == after.diagnostic && before.setup_ms == after.setup_ms &&
+           before.first_output_ms == after.first_output_ms &&
+           before.useful_workload_ms == after.useful_workload_ms &&
+           before.execution_ms == after.execution_ms && before.teardown_ms == after.teardown_ms;
+}
 struct HaltExpectation {
     bool allowed = false;
     std::uint64_t rax = 0;
@@ -39,6 +60,32 @@ FailureStage command_stage(wire::Command command) {
     }
     return FailureStage::protocol;
 }
+bool valid_continuation(VmState before, VmState after, wire::Command command) {
+    if (command == wire::Command::initialize) { return before == VmState::created && after == VmState::created; }
+    if (command == wire::Command::configure) {
+        return (before == VmState::created || before == VmState::stopped) && after == VmState::ready;
+    }
+    if (command == wire::Command::start) {
+        return (before == VmState::ready || before == VmState::stopped) &&
+               after != VmState::created && after != VmState::ready;
+    }
+    if (command == wire::Command::inspect) {
+        switch (before) {
+        case VmState::created: return after == VmState::created;
+        case VmState::ready: return after == VmState::ready;
+        case VmState::running:
+        case VmState::stopping: return after != VmState::created && after != VmState::ready;
+        case VmState::stopped: return after == VmState::stopped || after == VmState::failed;
+        case VmState::failed: return after == VmState::failed;
+        }
+    }
+    if (command == wire::Command::stop || command == wire::Command::shutdown) {
+        return before == VmState::created ? after == VmState::created || after == VmState::failed
+               : before == VmState::failed ? after == VmState::failed
+                                          : after == VmState::stopped || after == VmState::failed;
+    }
+    return false;
+}
 } // namespace
 
 struct WorkerVm::Impl {
@@ -51,13 +98,20 @@ struct WorkerVm::Impl {
     Clock::time_point execution_bound = Clock::time_point::max();
     std::optional<HaltExpectation> expected_halt;
     bool started = false;
+    bool stop_seen_since_start = false;
 
     void fail(const std::string& diagnostic, FailureStage stage = FailureStage::protocol) {
         broken = true;
+        const bool preserve_original = snapshot.state == VmState::failed &&
+                                       snapshot.result.failure_stage != FailureStage::none &&
+                                       !snapshot.result.diagnostic.empty();
+        const std::string message = preserve_original
+            ? snapshot.result.diagnostic.substr(0, 3000) + "; later worker failure: " + diagnostic.substr(0, 900)
+            : diagnostic;
         snapshot.state = VmState::failed;
         snapshot.result.outcome = Outcome::failed;
-        snapshot.result.failure_stage = stage;
-        snapshot.result.diagnostic = diagnostic.substr(0, 4000);
+        if (!preserve_original) { snapshot.result.failure_stage = stage; }
+        snapshot.result.diagnostic = message.substr(0, 4000);
         if (!child->terminate()) { snapshot.result.diagnostic += "; worker termination failed"; }
         emit_diagnostic("vm_failure", snapshot.config.name, failure_stage_name(stage),
                         "failed", snapshot.result.diagnostic);
@@ -79,15 +133,15 @@ struct WorkerVm::Impl {
             if (frame.command != command) { throw std::runtime_error("Worker response command mismatch"); }
             reply = wire::decode_reply(frame.body);
             if (reply.snapshot.config.name != snapshot.config.name) { throw std::runtime_error("Worker response VM identity mismatch"); }
+            if (!reply.accepted) {
+                stage = command_stage(command);
+                throw std::runtime_error("Worker rejected command: " + reply.error);
+            }
             const auto expected_config = command == wire::Command::configure ? wire::decode_config(body) : snapshot.config;
             const auto& received_config = reply.snapshot.config;
             if (received_config.payload != expected_config.payload || received_config.ram_bytes != expected_config.ram_bytes ||
                 received_config.deadline_ms != expected_config.deadline_ms || received_config.seed != expected_config.seed) {
                 throw std::runtime_error("Worker response VM configuration mismatch");
-            }
-            if (!reply.accepted) {
-                stage = command_stage(command);
-                throw std::runtime_error("Worker rejected command: " + reply.error);
             }
             const auto state = reply.snapshot.state;
             if ((command == wire::Command::initialize && state != VmState::created) ||
@@ -97,6 +151,30 @@ struct WorkerVm::Impl {
                 ((command == wire::Command::stop || command == wire::Command::shutdown) &&
                  state != VmState::created && state != VmState::stopped && state != VmState::failed)) {
                 throw std::runtime_error("Worker response state does not match command");
+            }
+            if (!valid_continuation(snapshot.state, state, command)) {
+                throw std::runtime_error("Worker response state regression");
+            }
+            if (command != wire::Command::start &&
+                snapshot.state == VmState::stopped && state == VmState::stopped &&
+                !same_terminal_result(snapshot.result, reply.snapshot.result)) {
+                throw std::runtime_error("Worker terminal result changed after completion");
+            }
+            if (state == VmState::stopping) {
+                throw std::runtime_error("Worker reported transient stopping state in a control reply");
+            }
+            if (!terminal(state) && !empty_nonterminal_result(reply.snapshot.result)) {
+                throw std::runtime_error("Worker reported nonterminal worker result fields");
+            }
+            if (state == VmState::failed &&
+                (reply.snapshot.result.failure_stage == FailureStage::none ||
+                 reply.snapshot.result.diagnostic.find_first_not_of(" \t\r\n") == std::string::npos)) {
+                throw std::runtime_error("Worker terminal failure lacks a stage or diagnostic");
+            }
+            if (state == VmState::stopped && reply.snapshot.result.outcome == Outcome::canceled &&
+                (command == wire::Command::start ||
+                 (command == wire::Command::inspect && !stop_seen_since_start))) {
+                throw std::runtime_error("Worker reported terminal cancellation without a stop command");
             }
             if (state == VmState::stopped && reply.snapshot.result.outcome == Outcome::halted) {
                 const auto& result = reply.snapshot.result;
@@ -111,6 +189,11 @@ struct WorkerVm::Impl {
         } catch (const std::exception& error) {
             fail(error.what(), child->alive() ? stage : FailureStage::worker);
             throw;
+        }
+        if (command == wire::Command::configure || command == wire::Command::start) {
+            stop_seen_since_start = false;
+        } else if (command == wire::Command::stop) {
+            stop_seen_since_start = true;
         }
         const bool newly_failed = snapshot.state != VmState::failed && reply.snapshot.state == VmState::failed;
         snapshot = std::move(reply.snapshot);

@@ -7,10 +7,6 @@
 #include <string_view>
 #include <vector>
 
-namespace hybrid::detail {
-void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread);
-}
-
 namespace {
 void require(bool condition, const char* message) {
     if (!condition) { throw std::runtime_error(message); }
@@ -19,9 +15,9 @@ void require(bool condition, const char* message) {
 DWORD WINAPI finished_thread(void*) { return 0; }
 
 struct SimulatedCleanup {
-    std::array<DWORD, 2> waits{WAIT_OBJECT_0, WAIT_OBJECT_0};
-    std::array<DWORD, 2> wait_errors{};
-    std::array<DWORD, 2> timeouts{};
+    std::array<DWORD, 3> waits{WAIT_OBJECT_0, WAIT_OBJECT_0, WAIT_OBJECT_0};
+    std::array<DWORD, 3> wait_errors{};
+    std::array<DWORD, 3> timeouts{};
     std::size_t wait_calls = 0;
     DWORD last_error = 0;
     DWORD request_error = 0;
@@ -105,10 +101,22 @@ void cleanup_state_tests() {
     simulated.request_result = FALSE;
     simulated.request_error = ERROR_ACCESS_DENIED;
     result = hybrid::detail::cleanup_process(process, job, true, api);
-    require(!result.confirmed_terminated() && simulated.job_requests == 1 &&
-            simulated.process_requests == 0 && result.after.state == ProcessState::running &&
+    require(result.confirmed_terminated() && simulated.job_requests == 1 &&
+            simulated.process_requests == 1 && simulated.wait_calls == 3 &&
+            result.fallback_attempted && !result.fallback_succeeded &&
+            result.fallback_error == ERROR_ACCESS_DENIED &&
+            hybrid::detail::cleanup_diagnostic(result).find("request_error=5") != std::string::npos,
+            "Failed job termination did not fall back to the exact child process");
+
+    simulated = {};
+    simulated.waits = {WAIT_TIMEOUT, WAIT_TIMEOUT, WAIT_TIMEOUT};
+    simulated.request_result = FALSE;
+    simulated.request_error = ERROR_ACCESS_DENIED;
+    result = hybrid::detail::cleanup_process(process, job, true, api);
+    require(!result.confirmed_terminated() && result.after.state == ProcessState::running &&
+            simulated.job_requests == 1 && simulated.process_requests == 1 && simulated.wait_calls == 3 &&
             hybrid::detail::cleanup_diagnostic(result).find("confirmed_terminated=0") != std::string::npos,
-            "Unresolved job cleanup was reported as successful");
+            "Unresolved job and process termination was reported as cleanup success");
 }
 
 void rejected_launch_stays_suspended(bool configure_limit) {
@@ -182,6 +190,35 @@ void failed_creation_is_not_admitted() {
     }
     require(rejected, "Failed process creation was admitted as a worker");
 }
+
+hybrid::detail::Handle injected_child_process;
+void fail_after_process_creation(HANDLE process) {
+    HANDLE duplicate = nullptr;
+    require(DuplicateHandle(GetCurrentProcess(), process, GetCurrentProcess(), &duplicate,
+                            0, FALSE, DUPLICATE_SAME_ACCESS) != FALSE,
+            "Cannot retain injected child process handle");
+    injected_child_process.reset(duplicate);
+    require(WaitForSingleObject(process, 0) == WAIT_TIMEOUT,
+            "Post-creation fixture child was not suspended");
+    throw std::runtime_error("Injected post-creation verification failure");
+}
+
+void failed_verification_terminates_real_child() {
+    std::vector<wchar_t> module(32768);
+    const auto length = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
+    require(length > 0 && length < module.size(), "Cannot locate launch test executable");
+    bool rejected_with_cleanup = false;
+    try {
+        (void)hybrid::detail::launch_worker(std::wstring(module.data(), length), fail_after_process_creation);
+    } catch (const std::runtime_error& error) {
+        const std::string_view message(error.what());
+        rejected_with_cleanup = message.find("Injected post-creation verification failure") != std::string_view::npos &&
+                                message.find("confirmed_terminated=1") != std::string_view::npos;
+    }
+    require(rejected_with_cleanup && static_cast<bool>(injected_child_process) &&
+            WaitForSingleObject(injected_child_process.get(), 0) == WAIT_OBJECT_0,
+            "Post-creation failure admitted or left the exact child alive");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -216,6 +253,7 @@ int main(int argc, char** argv) {
         rejected_launch_stays_suspended(true);
         real_launch_has_owned_job();
         failed_creation_is_not_admitted();
+        failed_verification_terminates_real_child();
         std::cout << "PASS creation-time worker job assignment and pre-resume verification\n";
         return 0;
     } catch (const std::exception& error) {

@@ -37,9 +37,12 @@ tested isolation guarantee.
 Tests show distinct per-worker guest data at identical GPAs, code-write,
 data-execute and unmapped-access failures, an unchanged host sentinel, bounded
 IPC rejection, worker crash/timeout handling and job cleanup after supervisor
-death. These are specified scenarios, not a proof that arbitrary guest code
-cannot exploit the VMM or underlying platform. No fuzzing, independent
-penetration test or production security certification has been performed.
+death. The [T7 campaign](results/day-5-t7-fuzz-report.md) also exercised 50,000
+deterministic wire mutations and 66 real-WHP negative guest runs across the
+current and frozen T6 executables. These are specified scenarios, not a proof
+that arbitrary guest code cannot exploit the VMM or underlying platform. No
+independent penetration test or production security certification has been
+performed.
 
 The worker protocol is anonymous-pipe-only and currently version 3. It transmits explicit
 bounded fields rather than pointers/handles. Requests are at most 4,096 bytes,
@@ -84,6 +87,6 @@ current project does not claim the overhead is generally acceptable elsewhere.
 Future milestones are a reviewed device protocol and real storage/network
 backends, explicit guest loader/boot contract, tests on another Windows/CPU
 target, longer and more varied workloads, sustained resource measurements,
-fuzzing of guest exit and worker protocol surfaces, security review of the new
+broader guest-exit and worker-protocol fuzzing, security review of the new
 devices, and possibly concurrent worker startup. Each new capability needs
 its own functional, isolation and performance evidence.

@@ -7,7 +7,8 @@ Target: this Windows machine, printed in the report. Default mode is read-only.
 instructions run, files or boot settings change, or devices are attached. Resources
 are released in finally; reruns create independent empty partitions. Process exit
 also releases owned handles. This is target feasibility evidence, not a C++ test.
-Exit 0: requested checks succeeded. Exit 1: query/setup/cleanup failed or unsupported.
+Exit 0: requested checks succeeded. Exit 1: query/setup/cleanup failed,
+unsupported, or a requested partition probe was skipped by WhatIf/confirmation.
 .EXAMPLE
 pwsh -NoProfile -File tools/probe-whp.ps1
 .EXAMPLE
@@ -34,7 +35,7 @@ $report = [ordered]@{
 function Record-Result([string]$Operation, [int]$Result) {
     $bits = [BitConverter]::ToUInt32([BitConverter]::GetBytes($Result), 0)
     $report.checks.Add([ordered]@{ operation = $Operation; hresult = ('0x{0:X8}' -f $bits) })
-    if ($Result -lt 0) { throw "$Operation failed: $('0x{0:X8}' -f $bits)" }
+    if ($Result -ne 0) { throw "$Operation failed: $('0x{0:X8}' -f $bits)" }
 }
 
 $partitionHandle = [IntPtr]::Zero
@@ -73,7 +74,10 @@ namespace HybridTargetProbe {
     $report['hypervisor_present'] = [BitConverter]::ToInt32($capabilityBuffer, 0) -ne 0
     if (-not $report.hypervisor_present) { throw 'WHP reports no hypervisor present.' }
 
-    if ($ProbePartition -and $PSCmdlet.ShouldProcess('local Windows host', 'Create and delete one empty WHP partition and vCPU')) {
+    if ($ProbePartition) {
+        if (-not $PSCmdlet.ShouldProcess('local Windows host', 'Create and delete one empty WHP partition and vCPU')) {
+            throw 'Requested partition probe was not run (WhatIf or confirmation declined).'
+        }
         $report.partition_probe = 'attempted'
         Record-Result 'WHvCreatePartition' ([HybridTargetProbe.Native]::WHvCreatePartition([ref]$partitionHandle))
         $processorCount = [uint32]1

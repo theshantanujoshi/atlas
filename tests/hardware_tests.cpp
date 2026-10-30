@@ -35,6 +35,10 @@ HRESULT WINAPI fail_second_create(WHV_PARTITION_HANDLE* partition) {
     if (++create_calls == 2) { return E_OUTOFMEMORY; }
     return WHvCreatePartition(partition);
 }
+HRESULT WINAPI positive_create(WHV_PARTITION_HANDLE* partition) {
+    const auto result = WHvCreatePartition(partition);
+    return result == S_OK ? S_FALSE : result;
+}
 
 HRESULT WINAPI counted_delete_partition(WHV_PARTITION_HANDLE partition) {
     ++deleted_partitions;
@@ -59,6 +63,12 @@ HRESULT WINAPI fail_property(WHV_PARTITION_HANDLE, WHV_PARTITION_PROPERTY_CODE, 
     return E_OUTOFMEMORY;
 }
 HRESULT WINAPI fail_processor(WHV_PARTITION_HANDLE, UINT32, UINT32) { return E_OUTOFMEMORY; }
+std::atomic<int> injected_cancel_calls{0};
+HRESULT WINAPI report_failed_cancel_after_real(WHV_PARTITION_HANDLE partition, UINT32 index, UINT32 flags) {
+    ++injected_cancel_calls;
+    (void)WHvCancelRunVirtualProcessor(partition, index, flags);
+    return E_FAIL;
+}
 void* WINAPI fail_allocate(void*, SIZE_T, DWORD, DWORD) {
     SetLastError(ERROR_NOT_ENOUGH_MEMORY);
     return nullptr;
@@ -66,6 +76,7 @@ void* WINAPI fail_allocate(void*, SIZE_T, DWORD, DWORD) {
 HRESULT WINAPI fail_delete_processor(WHV_PARTITION_HANDLE, UINT32) { return E_FAIL; }
 bool fail_unmap_once_pending = false;
 bool fail_delete_partition_once_pending = false;
+bool positive_delete_partition_once_pending = false;
 bool fail_release_once_pending = false;
 HRESULT WINAPI fail_unmap_once(WHV_PARTITION_HANDLE partition, WHV_GUEST_PHYSICAL_ADDRESS gpa, UINT64 size) {
     if (fail_unmap_once_pending) { fail_unmap_once_pending = false; return E_FAIL; }
@@ -73,6 +84,13 @@ HRESULT WINAPI fail_unmap_once(WHV_PARTITION_HANDLE partition, WHV_GUEST_PHYSICA
 }
 HRESULT WINAPI fail_delete_partition_once(WHV_PARTITION_HANDLE partition) {
     if (fail_delete_partition_once_pending) { fail_delete_partition_once_pending = false; return E_FAIL; }
+    return WHvDeletePartition(partition);
+}
+HRESULT WINAPI positive_delete_partition_once(WHV_PARTITION_HANDLE partition) {
+    if (positive_delete_partition_once_pending) {
+        positive_delete_partition_once_pending = false;
+        return S_FALSE;
+    }
     return WHvDeletePartition(partition);
 }
 BOOL WINAPI fail_release_once(void* address, SIZE_T size, DWORD type) {
@@ -132,6 +150,15 @@ void setup_tests() {
     };
     api = counted_api(); api.create_partition = fail_create;
     expect_acquisition_failure(api, "WHvCreatePartition", 0);
+    api = counted_api(); api.create_partition = positive_create;
+    try {
+        hybrid::Backend backend(hybrid::VmConfig{"positive-create"}, api);
+        throw std::runtime_error("Non-S_OK partition creation was accepted");
+    } catch (const hybrid::ApiError& error) {
+        require(error.operation == "WHvCreatePartition" && error.result == S_FALSE,
+                "Positive partition creation result lost its exact status");
+    }
+    require(deleted_partitions == 1, "Non-S_OK partition creation leaked the real partition");
     api = counted_api(); api.allocate = fail_allocate;
     expect_acquisition_failure(api, "VirtualAlloc", 1);
     api = counted_api(); api.set_property = fail_property;
@@ -181,6 +208,18 @@ void setup_tests() {
             "Partition deletion failure did not retain backing RAM for retry");
     require(partition_failure.close().empty() && partition_failure.committed_bytes() == 0,
             "Partition deletion retry did not release retained backing RAM");
+
+    api = counted_api();
+    positive_delete_partition_once_pending = true;
+    api.delete_partition = positive_delete_partition_once;
+    hybrid::Backend positive_delete(hybrid::VmConfig{"positive-delete"}, api);
+    const auto positive_delete_errors = positive_delete.close();
+    require(positive_delete_errors.size() == 1 &&
+            positive_delete_errors.front().find("WHvDeletePartition") != std::string::npos &&
+            positive_delete.committed_bytes() == 1048576,
+            "Non-S_OK partition deletion lost ownership of live backing RAM");
+    require(positive_delete.close().empty() && positive_delete.committed_bytes() == 0,
+            "Non-S_OK partition deletion did not recover on retry");
 
     api = counted_api();
     fail_release_once_pending = true;
@@ -270,6 +309,20 @@ void lifecycle_tests() {
             "Host stop did not preserve a canceled terminal result");
     vm.stop();
 
+    hybrid::WhpApi cancel_api;
+    cancel_api.cancel_processor = report_failed_cancel_after_real;
+    hybrid::Vm cancel_error(hybrid::VmConfig{"cancel-error", "loop", 1048576, 60000}, cancel_api);
+    cancel_error.configure(hybrid::VmConfig{"cancel-error", "loop", 1048576, 60000});
+    cancel_error.start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    cancel_error.stop();
+    const auto canceled_with_error = cancel_error.inspect();
+    require(injected_cancel_calls.load() > 0 && canceled_with_error.state == hybrid::VmState::failed &&
+            canceled_with_error.result.outcome == hybrid::Outcome::failed &&
+            canceled_with_error.result.failure_stage == hybrid::FailureStage::stop &&
+            canceled_with_error.result.diagnostic.find("WHvCancelRunVirtualProcessor") != std::string::npos,
+            "Failed cancellation was reported as a clean stop");
+
     // A failed second acquisition must not preserve the previous halted result.
     for (const bool fail_during_configure : {false, true}) {
         create_calls = 0;
@@ -303,6 +356,23 @@ void lifecycle_tests() {
             snapshot.result.diagnostic.find("Host stop requested") != std::string::npos,
             "Watchdog deadline did not fail the nonterminating guest");
     rejects_state([&] { deadline.start(); });
+
+    // A guest can finish just after its deadline before the watchdog is
+    // scheduled. Such a completion must not be reported as a clean halt.
+    for (int iteration = 0; iteration < 20; ++iteration) {
+        const hybrid::VmConfig timing_config{"timing", "console-burst", 1048576, 17};
+        hybrid::Vm timing(timing_config);
+        timing.configure(timing_config);
+        timing.start();
+        const auto completed = timing.wait();
+        if (completed.result.execution_ms > timing_config.deadline_ms) {
+            require(completed.state == hybrid::VmState::failed &&
+                    completed.result.outcome == hybrid::Outcome::failed &&
+                    completed.result.failure_stage == hybrid::FailureStage::run &&
+                    completed.result.diagnostic.starts_with("Execution deadline exceeded"),
+                    "Guest exceeded its execution deadline without a timeout failure");
+        }
+    }
 
     const auto before = resources();
     for (int iteration = 0; iteration < 50; ++iteration) {

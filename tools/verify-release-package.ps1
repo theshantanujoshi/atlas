@@ -21,12 +21,17 @@ if ($actualHash -ne $expectedHash) { throw 'Archive SHA-256 differs from checksu
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
 try {
+    $seenArchivePaths = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($entry in $zip.Entries) {
         $path = $entry.FullName
+        $logicalPath = $path.TrimEnd('/')
         if ($path.StartsWith('/') -or $path.Contains('\') -or $path.Contains(':') -or
-            @($path.Split('/') | Where-Object { $_ -eq '..' -or $_ -eq '.' }).Count -ne 0) {
+            [string]::IsNullOrEmpty($logicalPath) -or
+            @($logicalPath.Split('/') | Where-Object { $_ -eq '..' -or $_ -eq '.' -or $_ -eq '' }).Count -ne 0) {
             throw "Unsafe archive entry: $path"
         }
+        if (-not $seenArchivePaths.Add($logicalPath)) { throw "Duplicate archive entry: $path" }
     }
 } finally { $zip.Dispose() }
 
@@ -55,10 +60,40 @@ try {
     if ($suite.HasAttribute('errors') -and [int]$suite.GetAttribute('errors') -ne 0) {
         throw 'Bundled CTest JUnit contains errors.'
     }
+    $seenCaseNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($testcase in @($suite.testcase)) {
+        $caseName = [string]$testcase.name
+        if ([string]::IsNullOrWhiteSpace($caseName)) { throw 'Bundled CTest JUnit has an unnamed test case.' }
+        if (-not $seenCaseNames.Add($caseName)) { throw "Bundled CTest JUnit has a duplicate CTest case name: $caseName" }
+        if ($null -ne $testcase.SelectSingleNode("*[local-name()='failure' or local-name()='error' or local-name()='skipped']") -or
+            ($testcase.HasAttribute('status') -and $testcase.GetAttribute('status') -ne 'run')) {
+            throw "Bundled CTest JUnit has a failed CTest case: $caseName"
+        }
+    }
     $preflight = Get-Content -LiteralPath (Join-Path $extract 'verification/whp-preflight.json') -Raw | ConvertFrom-Json
+    $requiredProbeOperations = @(
+        'WHvGetCapability(HypervisorPresent)', 'WHvCreatePartition',
+        'WHvSetPartitionProperty(ProcessorCount=1)', 'WHvSetupPartition',
+        'WHvCreateVirtualProcessor(0)', 'WHvDeleteVirtualProcessor(0)', 'WHvDeletePartition'
+    )
+    $probeOperations = @($preflight.checks | ForEach-Object { [string]$_.operation })
     if ($preflight.success -ne $true -or $preflight.partition_probe -ne 'passed' -or
+        $preflight.mode -ne 'partition-probe' -or $preflight.architecture -ne 'X64' -or
+        $preflight.hypervisor_present -ne $true -or
+        $probeOperations.Count -ne $requiredProbeOperations.Count -or
+        ($probeOperations -join "`n") -cne ($requiredProbeOperations -join "`n") -or
         @($preflight.checks | Where-Object { $_.hresult -ne '0x00000000' }).Count -ne 0) {
         throw 'Bundled WHP preflight contradicts the manifest or contains a failed operation.'
+    }
+    $probeOs = [string]$preflight.os
+    if ($probeOs -notmatch '^Microsoft Windows (\d+)\.(\d+)\.(\d+)(?:\.\d+)?$') {
+        throw 'Bundled WHP preflight host OS is missing or malformed.'
+    }
+    $manifestOs = [version]$manifest.host.os_version
+    if ($manifest.host.architecture -ne 'x64' -or $manifest.host.matrix_row -ne 'A' -or
+        [int]$Matches[1] -ne $manifestOs.Major -or [int]$Matches[2] -ne $manifestOs.Minor -or
+        [int]$Matches[3] -ne $manifestOs.Build) {
+        throw 'Bundled WHP preflight host OS differs from the package manifest.'
     }
 
     $expectedPaths = @{}
@@ -74,6 +109,18 @@ try {
             throw "Manifest size/hash mismatch: $relative"
         }
         $expectedPaths[$relative] = $file.sha256
+    }
+    $requiredPayload = @(
+        'bin/hybrid_vmm.exe', 'bin/hybrid_benchmark.exe',
+        'README.md', 'ARCHITECTURE.md',
+        'docs/cli.md', 'docs/build-and-test.md', 'docs/diagnostic-schema.md',
+        'docs/limitations.md', 'docs/recovery-runbook.md',
+        'docs/release-candidate.md', 'docs/release-contract.md',
+        'verification/whp-preflight.json', 'verification/ctest-results.xml'
+    )
+    if ($expectedPaths.Count -ne $requiredPayload.Count -or
+        @($requiredPayload | Where-Object { -not $expectedPaths.ContainsKey($_) }).Count -ne 0) {
+        throw 'Package manifest does not contain the required payload set.'
     }
     $actualPaths = @(Get-ChildItem -LiteralPath $extract -Recurse -File | ForEach-Object {
         [System.IO.Path]::GetRelativePath($extract, $_.FullName).Replace('\', '/')

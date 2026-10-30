@@ -21,6 +21,9 @@ struct CleanupResult {
     bool request_succeeded = false;
     DWORD request_error = 0;
     bool used_job = false;
+    bool fallback_attempted = false;
+    bool fallback_succeeded = false;
+    DWORD fallback_error = 0;
     bool confirmed_terminated() const {
         return after.state == ProcessState::terminated || after.state == ProcessState::not_created;
     }
@@ -63,7 +66,11 @@ struct ChildProcess {
     bool terminate() noexcept;
 };
 
-std::unique_ptr<ChildProcess> launch_worker(std::filesystem::path executable);
+using BeforeWorkerResume = void (*)(HANDLE process);
+void verify_job_and_resume_worker(HANDLE job, HANDLE process, HANDLE thread,
+                                  BeforeWorkerResume before_resume = nullptr);
+std::unique_ptr<ChildProcess> launch_worker(
+    std::filesystem::path executable, BeforeWorkerResume before_resume = nullptr);
 void win_check(BOOL success, const char* operation);
 struct Frame { wire::Command command; wire::Bytes body; };
 void write_frame(HANDLE output, wire::Command command, std::span<const std::uint8_t> body, std::uint32_t limit);

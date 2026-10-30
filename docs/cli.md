@@ -56,22 +56,22 @@ Run from the repository:
 ./build/Release/hybrid_vmm.exe --script ./demo.txt
 ```
 
-The final inspect record has `state: stopped`, `rax: 42`, `output_hex: 2a` and
+The final inspect record has `state: stopped`, `outcome: halted`, `rax: 42`, `output_hex: 2a` and
 `exit_reason: 8` (WHP halt). Start is asynchronous; a short guest can already be
 stopped when the start snapshot is emitted. Host-requested stop is cancellation;
 deadline expiry is a failed guest outcome with a diagnostic.
 
 ## Output and exit status
 
-Stdout contains one JSON object per event. Snapshots expose name, state, payload,
+Stdout contains one JSON object per event. Snapshots expose name, state, outcome, payload,
 RAM bytes, deadline, exit reason, RAX, byte output encoded as hex, diagnostic,
 failure stage (`none`, `initialize`, `configure`, `start`, `run`, `stop`,
 `worker`, `protocol`, `shutdown`, or `cleanup`),
 process ID, final guest data word, memory-fault GPA/access, setup time,
 first-output time, useful-workload marker interval, host-observed execution,
 teardown, process startup and last control-transaction time in milliseconds.
-First-output time is -1 until output was observed. Empty/unstarted results do
-not imply guest success. List contains a `vms` array. Shutdown emits a final
+First-output time is -1 until output was observed. Outcome is `null` before a
+terminal result, then `halted`, `canceled`, or `failed`. List contains a `vms` array. Shutdown emits a final
 snapshot for each remaining VM, then a quit/eof event.
 
 Command errors produce `event: error` and the loop continues. Once an error or

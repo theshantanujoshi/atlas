@@ -10,7 +10,7 @@ Each record has these string fields:
 |---|---|---:|
 | `event` | `health`, `vm_failure`, or `command_failure` | 32 bytes |
 | `vm` | Validated VM name; empty if failure happened before identity was known or is supervisor-wide | 32 bytes |
-| `stage` | `initialize`, `configure`, `start`, `run`, `stop`, `worker`, `protocol`, `shutdown`, `cleanup`, or the failed CLI command | 32 bytes |
+| `stage` | `initialize`, `input`, `configure`, `start`, `run`, `stop`, `worker`, `protocol`, `shutdown`, `cleanup`, or the failed CLI command | 32 bytes |
 | `outcome` | `ready`, `stopped`, `degraded`, or `failed` | 32 bytes |
 | `message` | Bounded host-side reason and actionable operation/error detail | 512 bytes |
 
@@ -30,7 +30,8 @@ and teardown. The same underlying failure can appear at its origin and again in
 the final VM snapshot; count a failure by VM and incident, not by stderr lines.
 `command_failure` records are failures rejected at the supervisor command
 boundary. For malformed names, the `vm` field is a bounded token and may not be
-a valid VM identity. An empty `vm` means there was no VM token.
+a valid VM identity. The `vm` field is empty for commands that do not target a
+VM, including unknown commands, even if extra tokens were supplied.
 
 Example:
 
