@@ -403,6 +403,20 @@ prevents a faulty worker from publishing guest-result fields before a
 terminal state; it does not claim an untrusted worker process is a security
 boundary.
 
+## Confirmed finding: cleanup reply erased a terminal guest failure
+
+`valid_continuation` allowed `stop` or `shutdown` to replace an already
+`failed` worker snapshot with `stopped`. A faulty-worker fixture first
+reported a real-shaped `run` failure, then returned a fabricated successful
+halt from cleanup. After correcting the fixture to keep its pipe open for the
+reply, the pre-fix focused test showed `stop` changing the supervisor snapshot
+to `stopped` with failure stage `none` while the worker remained alive. The
+transition rule now requires an already failed VM to remain failed through
+both cleanup commands. The focused test passed for `stop` and `shutdown`, and
+the full Release suite passed 23/23 on real WHP in 67.49 seconds. A protocol
+rejection preserves the original `run` stage and diagnostic while terminating
+the faulty worker.
+
 ## Confirmed finding: benchmark summary accepted missing first output
 
 Every measured benchmark workload emits at least one console byte, but the
@@ -480,8 +494,8 @@ Release suite then passed 23/23 in 79.68 seconds.
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure
    results, fabricated stopping replies, and premature nonterminal guest
-   results; inspect remaining state/result combinations before closing this
-   boundary.
+   results, and failure-erasing cleanup replies; inspect remaining
+   state/result combinations before closing this boundary.
 2. Worker launch or shutdown failure could leave a live process or report
    cleanup success without observing termination. The real post-creation
    injection confirms exact-child termination for one failure point; the

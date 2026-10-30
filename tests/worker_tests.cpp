@@ -328,6 +328,29 @@ void terminal_reply_tests() {
         }
         SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     }
+    for (const auto* mode : {L"false-failure-erased-stop", L"false-failure-erased-shutdown"}) {
+        require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE,
+                "Cannot select failure-erasing cleanup reply");
+        {
+            hybrid::WorkerVm worker(config, fixture);
+            worker.configure(config);
+            worker.start();
+            require(worker.inspect().state == hybrid::VmState::failed,
+                    "Fixture did not establish a terminal guest failure");
+            hybrid::VmSnapshot snapshot;
+            if (std::wstring_view(mode) == L"false-failure-erased-stop") {
+                worker.stop();
+                snapshot = worker.inspect();
+            } else { snapshot = worker.shutdown(); }
+            require(snapshot.state == hybrid::VmState::failed &&
+                    snapshot.result.failure_stage == hybrid::FailureStage::run &&
+                    snapshot.result.diagnostic.find("Guest failed before cleanup") != std::string::npos &&
+                    snapshot.result.diagnostic.find("state regression") != std::string::npos &&
+                    !worker.metrics().alive,
+                    "Cleanup reply erased the original terminal guest failure");
+        }
+        SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
+    }
 
     for (const auto* mode : {L"valid-terminal-start", L"valid-terminal-inspect"}) {
         require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", mode) != FALSE, "Cannot select valid terminal reply");

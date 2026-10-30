@@ -69,6 +69,7 @@ bool valid_continuation(VmState before, VmState after, wire::Command command) {
     }
     if (command == wire::Command::stop || command == wire::Command::shutdown) {
         return before == VmState::created ? after == VmState::created || after == VmState::failed
+               : before == VmState::failed ? after == VmState::failed
                                           : after == VmState::stopped || after == VmState::failed;
     }
     return false;
