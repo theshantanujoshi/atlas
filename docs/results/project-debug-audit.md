@@ -426,6 +426,19 @@ not executable provenance or release approval.
 
 ## Current hypotheses and probes
 
+An interactive real-WHP CLI probe exercised a background failure without a
+`wait` command: `create vm loop 1024 20`, `configure`, `start`, a 100 ms pause,
+then `list` and `quit`. The `list` snapshot reported `failed` with stage `run`
+and `Execution deadline exceeded`; shutdown preserved that result, and the
+supervisor exited 1. This closes the specific concern that a background
+deadline observed only through `list` would be reported as a clean exit. It
+does not prove every CLI failure transition. A persistent `cli` regression
+now waits for the actual `start` reply before delaying and checking the later
+`list`/shutdown states. Its first version used a pause measured before `start`
+was processed and failed intermittently with a still-running `list` snapshot;
+the synchronized version passed three repeated real-WHP runs. The full
+Release suite then passed 23/23 in 79.68 seconds.
+
 1. A malformed or fabricated worker terminal reply could be accepted as a
    successful guest or misleading terminal result. The canceled-start case was
    reproduced and fixed, as were canceled-inspect, incomplete terminal failure
