@@ -110,6 +110,18 @@ try {
         }
         $expectedPaths[$relative] = $file.sha256
     }
+    $requiredPayload = @(
+        'bin/hybrid_vmm.exe', 'bin/hybrid_benchmark.exe',
+        'README.md', 'ARCHITECTURE.md',
+        'docs/cli.md', 'docs/build-and-test.md', 'docs/diagnostic-schema.md',
+        'docs/limitations.md', 'docs/recovery-runbook.md',
+        'docs/release-candidate.md', 'docs/release-contract.md',
+        'verification/whp-preflight.json', 'verification/ctest-results.xml'
+    )
+    if ($expectedPaths.Count -ne $requiredPayload.Count -or
+        @($requiredPayload | Where-Object { -not $expectedPaths.ContainsKey($_) }).Count -ne 0) {
+        throw 'Package manifest does not contain the required payload set.'
+    }
     $actualPaths = @(Get-ChildItem -LiteralPath $extract -Recurse -File | ForEach-Object {
         [System.IO.Path]::GetRelativePath($extract, $_.FullName).Replace('\', '/')
     })

@@ -401,6 +401,20 @@ the complete Release suite passed 23/23 on real WHP in 63.39 seconds. This
 fix validates the presence of a reported first-output measurement; it does
 not independently remeasure the historical benchmark run.
 
+## Confirmed finding: package verifier accepted an incomplete archive
+
+The release packager declares two executables, nine operator documents, and
+two verification records, but the verifier previously accepted any
+self-consistent manifest. Its test fixture contained only the two verification
+records and returned `verified_files=2` as a successful candidate. The new
+regression failed before the fix. The verifier now requires the complete
+thirteen-path payload set; the fixture supplies those paths for its valid
+case and still checks malformed evidence and colliding ZIP entries. The
+focused package test passed after the fix, and the complete Release suite
+passed 23/23 on real WHP in 66.02 seconds. The fixture uses placeholder file
+bytes, so this check proves archive completeness and manifest consistency,
+not executable provenance or release approval.
+
 ## Current hypotheses and probes
 
 1. A malformed or fabricated worker terminal reply could be accepted as a

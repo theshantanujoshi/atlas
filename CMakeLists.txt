@@ -163,5 +163,5 @@ if(BUILD_TESTING)
         -Verifier "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify-release-package.ps1"
         -PowerShellExecutable "${POWERSHELL_EXECUTABLE}"
         -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/package verifier fixtures")
-    set_tests_properties(package_verifier PROPERTIES TIMEOUT 30 LABELS "policy;package")
+    set_tests_properties(package_verifier PROPERTIES TIMEOUT 60 LABELS "policy;package")
 endif()

@@ -8,10 +8,16 @@ $ErrorActionPreference = 'Stop'
 $fixtureRoot = [System.IO.Path]::GetFullPath($FixtureDirectory)
 $stage = Join-Path $fixtureRoot 'stage'
 $verification = Join-Path $stage 'verification'
-$null = New-Item -ItemType Directory -Path $verification -Force
 $commit = '0123456789abcdef0123456789abcdef01234567'
 $junitPath = Join-Path $verification 'ctest-results.xml'
 $preflightPath = Join-Path $verification 'whp-preflight.json'
+$requiredPayload = @(
+    'bin/hybrid_vmm.exe', 'bin/hybrid_benchmark.exe',
+    'README.md', 'ARCHITECTURE.md',
+    'docs/cli.md', 'docs/build-and-test.md', 'docs/diagnostic-schema.md',
+    'docs/limitations.md', 'docs/recovery-runbook.md',
+    'docs/release-candidate.md', 'docs/release-contract.md'
+)
 $probeOperations = @(
     'WHvGetCapability(HypervisorPresent)', 'WHvCreatePartition',
     'WHvSetPartitionProperty(ProcessorCount=1)', 'WHvSetupPartition',
@@ -20,7 +26,22 @@ $probeOperations = @(
 
 function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult = '',
                      [bool]$EmptyProbe = $false, [string]$ProbeOs = 'Microsoft Windows 10.0.26300',
-                     [bool]$DuplicateProbe = $false) {
+                     [bool]$DuplicateProbe = $false, [bool]$Sparse = $false) {
+    if (Test-Path -LiteralPath $stage) {
+        $resolvedStage = [System.IO.Path]::GetFullPath($stage)
+        if (-not $resolvedStage.StartsWith($fixtureRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Fixture stage escaped its root.'
+        }
+        Remove-Item -LiteralPath $resolvedStage -Recurse -Force
+    }
+    $null = New-Item -ItemType Directory -Path $verification -Force
+    if (-not $Sparse) {
+        foreach ($relative in $requiredPayload) {
+            $path = Join-Path $stage $relative
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
+            "Fixture payload: $relative" | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+        }
+    }
     $probeChecks = if ($EmptyProbe) { @() } else {
         @($probeOperations | ForEach-Object { [ordered]@{ operation = $_; hresult = '0x00000000' } })
     }
@@ -33,7 +54,9 @@ function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult =
     } else { "<testcase name=`"$SecondCase`"/>" }
     "<testsuite tests=`"2`" failures=`"0`" skipped=`"0`"><testcase name=`"policy`"/>$secondXml</testsuite>" |
         Set-Content -LiteralPath $junitPath -Encoding utf8NoBOM
-    $files = @('verification/ctest-results.xml', 'verification/whp-preflight.json') | ForEach-Object {
+    $manifestFiles = @('verification/ctest-results.xml', 'verification/whp-preflight.json')
+    if (-not $Sparse) { $manifestFiles += $requiredPayload }
+    $files = $manifestFiles | ForEach-Object {
         $path = Join-Path $stage $_
         [ordered]@{
             path = $_
@@ -79,8 +102,12 @@ function Add-DuplicateEntry($Package, [string]$EntryPath) {
         Set-Content -LiteralPath $Package.sidecar -Encoding ascii
 }
 
+$sparse = Invoke-Verification (New-Archive 'sparse' 'wire' '' $false 'Microsoft Windows 10.0.26300' $false $true)
+if ($sparse.exit -eq 0 -or $sparse.output -notmatch 'required payload') {
+    throw "Package without executables and operator documents was accepted: $($sparse.output)"
+}
 $valid = Invoke-Verification (New-Archive 'valid' 'wire')
-if ($valid.exit -ne 0 -or $valid.output -notmatch 'verified_files=2') {
+if ($valid.exit -ne 0 -or $valid.output -notmatch 'verified_files=13') {
     throw "Valid package was rejected: $($valid.output)"
 }
 $duplicate = Invoke-Verification (New-Archive 'duplicate' 'policy')
