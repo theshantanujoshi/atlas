@@ -147,8 +147,13 @@ try {
 
         # First and last 70 minutes of samples for each plateau's supervisor
         # and one worker; $Growth overrides the last window for chosen groups.
-        function Write-ResourceSamples([hashtable]$Growth = @{}) {
+        function Write-ResourceSamples([hashtable]$Growth = @{}, [int]$SkipMinutes = 0) {
             $lines = [System.Collections.Generic.List[string]]::new()
+            # Run-wide per-minute supervisor series; $SkipMinutes opens a gap at hour 10.
+            for ($m = 0; $m -le 1445; $m++) {
+                if ($m -ge 600 -and $m -lt 600 + $SkipMinutes) { continue }
+                $lines.Add(([ordered]@{ at_utc = $start24h.AddMinutes($m).ToString('o'); plateau_vm_count = 0; role = 'supervisor'; pid = 1000; private_bytes = 10MB; handles = 50 } | ConvertTo-Json -Compress))
+            }
             foreach ($plateau in @(1, 2, 4, 8)) {
                 foreach ($group in @(@{ role = 'supervisor'; pid = 1000 + $plateau },
                                      @{ role = 'worker'; vm = "w$plateau"; pid = 2000 + $plateau })) {
@@ -187,6 +192,10 @@ try {
         # Missing resource evidence fails rather than passing vacuously
         Remove-Item -LiteralPath (Join-Path $violationScratch 'resource-samples.jsonl')
         Assert-ResourceGateFails 'Missing resource samples passed the growth gate'
+
+        # A gap in the per-minute series fails the gate even with no growth
+        Write-ResourceSamples -SkipMinutes 5
+        Assert-ResourceGateFails 'A five-minute sampling gap passed the growth gate'
 
         # The harness's own declaration of missing per-minute sampling is honored
         Write-ResourceSamples

@@ -149,6 +149,22 @@ if ($actualDurationMinutes -lt 120.0 -or $resourceSamples.Count -eq 0) {
     $growthViolations.Add('Run duration or resource samples insufficient for first/last 60-minute median comparison')
     $resourceGrowthOk = $false
 } else {
+    # The contract's per-minute series: supervisor samples must span the run
+    # with no gap, including the edges, longer than 60 seconds.
+    $sampleTimes = @($supervisorSamples | ForEach-Object { ConvertTo-DateTimeOffset $_.at_utc } | Sort-Object)
+    if ($sampleTimes.Count -eq 0) {
+        $growthViolations.Add('No supervisor resource samples')
+        $resourceGrowthOk = $false
+    } else {
+        $maxGapSeconds = [math]::Max(($sampleTimes[0] - $startedUtc).TotalSeconds, ($completedUtc - $sampleTimes[-1]).TotalSeconds)
+        for ($index = 1; $index -lt $sampleTimes.Count; $index++) {
+            $maxGapSeconds = [math]::Max($maxGapSeconds, ($sampleTimes[$index] - $sampleTimes[$index - 1]).TotalSeconds)
+        }
+        if ($maxGapSeconds -gt 60) {
+            $growthViolations.Add("Supervisor resource samples are up to $([math]::Round($maxGapSeconds)) s apart (limit 60 s)")
+            $resourceGrowthOk = $false
+        }
+    }
     $firstHourLimit = $startedUtc.AddMinutes(60)
     $lastHourStart = $completedUtc.AddMinutes(-60)
     foreach ($count in @(1, 2, 4, 8)) {

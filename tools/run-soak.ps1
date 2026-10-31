@@ -58,9 +58,14 @@ function Invoke-AtlasScript([string]$Label, [string[]]$Commands, [string]$RunDir
         if (-not $process.Start()) { throw "Could not start candidate for $Label" }
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
-        if (-not $process.WaitForExit(120000)) {
-            $process.Kill()
-            throw "Candidate timed out during $Label"
+        # Keep the resource series going while a batch or drill runs.
+        $timeout = [DateTimeOffset]::UtcNow.AddSeconds(120)
+        while (-not $process.WaitForExit(5000)) {
+            Write-ResourceSampleIfDue
+            if ([DateTimeOffset]::UtcNow -ge $timeout) {
+                $process.Kill()
+                throw "Candidate timed out during $Label"
+            }
         }
         [System.Threading.Tasks.Task]::WaitAll(@($stdout, $stderr))
         [System.IO.File]::WriteAllText($stdoutPath, $stdout.Result, [System.Text.UTF8Encoding]::new($false))
@@ -143,72 +148,141 @@ function Read-AtlasEvent([System.Diagnostics.Process]$Process, [string]$Expected
     }
 }
 
-function Invoke-ResourcePlateau([int]$Count, [string]$RunId, [string]$RunDirectory, [int]$HoldSeconds) {
-    $eventsPath = Join-Path $RunDirectory "plateau-$Count.events.jsonl"
-    $stderrPath = Join-Path $RunDirectory "plateau-$Count.stderr.txt"
-    $process = $null
-    $stderr = $null
-    $workers = [System.Collections.Generic.List[object]]::new()
-    $samples = [System.Collections.Generic.List[object]]::new()
-    try {
-        $start = [System.Diagnostics.ProcessStartInfo]::new()
-        $start.FileName = $resolvedExecutable
-        $start.WorkingDirectory = Split-Path -Parent $resolvedExecutable
-        $start.UseShellExecute = $false
-        $start.CreateNoWindow = $true
-        $start.RedirectStandardInput = $true
-        $start.RedirectStandardOutput = $true
-        $start.RedirectStandardError = $true
-        $process = [System.Diagnostics.Process]::new()
-        $process.StartInfo = $start
-        if (-not $process.Start()) { throw "Could not start resource plateau for $Count VMs" }
-        $stderr = $process.StandardError.ReadToEndAsync()
-        for ($index = 0; $index -lt $Count; $index++) {
-            $name = 'r{0}p{1}v{2}' -f $RunId.Substring(0, 8), $Count, $index
-            foreach ($command in @("create $name loop 1024 60000", "configure $name", "start $name")) {
-                $process.StandardInput.WriteLine($command)
-                $process.StandardInput.Flush()
-                $expected = $command.Split(' ')[0]
-                $event = Read-AtlasEvent -Process $process -ExpectedEvent $expected -ExpectedName $name
-                Write-Event -Path $eventsPath -Value $event
-                if ($expected -eq 'create') { $workers.Add([pscustomobject]@{ name = $name; pid = [int]$event.worker_pid }) }
-            }
-        }
-        $remaining = $HoldSeconds
-        while ($true) {
-            $process.Refresh()
-            $samples.Add([pscustomobject]@{ at_utc = [DateTimeOffset]::UtcNow.ToString('o'); plateau_vm_count = $Count; role = 'supervisor'; pid = $process.Id; private_bytes = $process.PrivateMemorySize64; handles = $process.HandleCount })
-            foreach ($worker in $workers) {
-                $workerProcess = Get-Process -Id $worker.pid -ErrorAction Stop
-                $workerProcess.Refresh()
-                $samples.Add([pscustomobject]@{ at_utc = [DateTimeOffset]::UtcNow.ToString('o'); plateau_vm_count = $Count; role = 'worker'; vm = $worker.name; pid = $worker.pid; private_bytes = $workerProcess.PrivateMemorySize64; handles = $workerProcess.HandleCount })
-            }
-            if ($remaining -le 0) { break }
-            $sleepNow = [math]::Min(45, $remaining)
-            Start-Sleep -Seconds $sleepNow
-            $remaining -= $sleepNow
-        }
-        foreach ($worker in $workers) {
-            foreach ($command in @("stop $($worker.name)", "wait $($worker.name)", "delete $($worker.name)")) {
-                $process.StandardInput.WriteLine($command)
-                $process.StandardInput.Flush()
-                $event = Read-AtlasEvent -Process $process -ExpectedEvent $command.Split(' ')[0] -ExpectedName $worker.name
-                Write-Event -Path $eventsPath -Value $event
-            }
-            if (Test-WorkerAlive $worker.pid) { throw "Candidate worker $($worker.pid) remained after plateau cleanup" }
-        }
-        $process.StandardInput.WriteLine('quit')
-        $process.StandardInput.Flush()
-        Write-Event -Path $eventsPath -Value (Read-AtlasEvent -Process $process -ExpectedEvent 'quit' -ExpectedName '')
-        if (-not $process.WaitForExit(30000) -or $process.ExitCode -ne 0) { throw "Resource plateau $Count exited unsuccessfully" }
-        return @($samples)
-    } finally {
-        if ($null -ne $process) {
-            if (-not $process.HasExited) { $process.Kill(); $null = $process.WaitForExit(5000) }
-            if ($null -ne $stderr) { [System.Threading.Tasks.Task]::WaitAll(@($stderr)); [System.IO.File]::WriteAllText($stderrPath, $stderr.Result, [System.Text.UTF8Encoding]::new($false)) }
-            $process.Dispose()
+# One supervisor and eight loop-VM workers live for the whole soak, so a leak in
+# any of them accumulates where the first/last-hour comparison can see it. A
+# plateau starts the first N VMs, holds, and stops them again; the processes
+# persist. Samples of the supervisor and every worker are written at most
+# $resourceSampleSeconds apart for the whole run, giving the per-minute series.
+$resourceSampleSeconds = 30
+$resourceVmCount = 8
+$script:resourceSupervisor = $null
+
+function Start-ResourceSupervisor([string]$RunId, [string]$RunDirectory, [string]$ResourcesPath) {
+    $start = [System.Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = $resolvedExecutable
+    $start.WorkingDirectory = Split-Path -Parent $resolvedExecutable
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $start
+    if (-not $process.Start()) { throw 'Could not start the resource supervisor' }
+    $state = [pscustomobject]@{
+        Process = $process
+        Stderr = $process.StandardError.ReadToEndAsync()
+        EventsPath = Join-Path $RunDirectory 'resource-supervisor.events.jsonl'
+        StderrPath = Join-Path $RunDirectory 'resource-supervisor.stderr.txt'
+        ResourcesPath = $ResourcesPath
+        Vms = [System.Collections.Generic.List[object]]::new()
+        ActiveCount = 0
+        LastSample = [DateTimeOffset]::MinValue
+    }
+    $script:resourceSupervisor = $state
+    for ($index = 0; $index -lt $resourceVmCount; $index++) {
+        $name = 'r{0}v{1}' -f $RunId.Substring(0, 8), $index
+        $event = Send-ResourceCommand "create $name loop 1024 60000" 'create' $name
+        $state.Vms.Add([pscustomobject]@{ name = $name; pid = [int]$event.worker_pid })
+    }
+    Write-ResourceSample
+}
+
+function Send-ResourceCommand([string]$Command, [string]$ExpectedEvent, [string]$ExpectedName) {
+    $state = $script:resourceSupervisor
+    $state.Process.StandardInput.WriteLine($Command)
+    $state.Process.StandardInput.Flush()
+    $event = Read-AtlasEvent -Process $state.Process -ExpectedEvent $ExpectedEvent -ExpectedName $ExpectedName
+    Write-Event -Path $state.EventsPath -Value $event
+    return $event
+}
+
+function Write-ResourceSample {
+    $state = $script:resourceSupervisor
+    if ($null -eq $state) { return }
+    $at = [DateTimeOffset]::UtcNow
+    $state.Process.Refresh()
+    if ($state.Process.HasExited) { throw 'The resource supervisor exited during the soak' }
+    Write-Event -Path $state.ResourcesPath -Value ([pscustomobject]@{
+        at_utc = $at.ToString('o'); plateau_vm_count = $state.ActiveCount; role = 'supervisor'
+        pid = $state.Process.Id; private_bytes = $state.Process.PrivateMemorySize64; handles = $state.Process.HandleCount
+    })
+    for ($index = 0; $index -lt $state.Vms.Count; $index++) {
+        $vm = $state.Vms[$index]
+        $worker = Get-Process -Id $vm.pid -ErrorAction Stop
+        try {
+            if (-not (Test-WorkerAlive $vm.pid)) { throw "Resource worker $($vm.pid) is no longer the candidate worker" }
+            Write-Event -Path $state.ResourcesPath -Value ([pscustomobject]@{
+                at_utc = $at.ToString('o'); plateau_vm_count = $state.ActiveCount; role = 'worker'
+                vm = $vm.name; active = $index -lt $state.ActiveCount; pid = $vm.pid
+                private_bytes = $worker.PrivateMemorySize64; handles = $worker.HandleCount
+            })
+        } finally { $worker.Dispose() }
+    }
+    $state.LastSample = $at
+}
+
+# Called between and during long operations so sampling never pauses for long.
+function Write-ResourceSampleIfDue {
+    $state = $script:resourceSupervisor
+    if ($null -ne $state -and ([DateTimeOffset]::UtcNow - $state.LastSample).TotalSeconds -ge $resourceSampleSeconds) {
+        Write-ResourceSample
+    }
+}
+
+function Invoke-ResourcePlateau([int]$Count, [int]$HoldSeconds) {
+    $state = $script:resourceSupervisor
+    for ($index = 0; $index -lt $Count; $index++) {
+        $name = $state.Vms[$index].name
+        $null = Send-ResourceCommand "configure $name" 'configure' $name
+        $null = Send-ResourceCommand "start $name" 'start' $name
+    }
+    $state.ActiveCount = $Count
+    $holdEnd = [DateTimeOffset]::UtcNow.AddSeconds($HoldSeconds)
+    while ($true) {
+        Write-ResourceSample
+        $remaining = ($holdEnd - [DateTimeOffset]::UtcNow).TotalSeconds
+        if ($remaining -le 0) { break }
+        Start-Sleep -Milliseconds ([int](1000 * [math]::Min($resourceSampleSeconds, $remaining)))
+    }
+    for ($index = 0; $index -lt $Count; $index++) {
+        $vm = $state.Vms[$index]
+        $null = Send-ResourceCommand "stop $($vm.name)" 'stop' $vm.name
+        $wait = Send-ResourceCommand "wait $($vm.name)" 'wait' $vm.name
+        if ($wait.state -ne 'stopped' -or [int]$wait.worker_pid -ne $vm.pid) {
+            throw "Resource VM $($vm.name) ended $($wait.state) on worker $($wait.worker_pid), expected stopped on $($vm.pid)"
         }
     }
+    $state.ActiveCount = 0
+    Write-ResourceSample
+}
+
+function Stop-ResourceSupervisor {
+    $state = $script:resourceSupervisor
+    if ($null -eq $state) { return }
+    Write-ResourceSample
+    foreach ($vm in $state.Vms) {
+        $null = Send-ResourceCommand "delete $($vm.name)" 'delete' $vm.name
+        if (Test-WorkerAlive $vm.pid) { throw "Candidate worker $($vm.pid) remained after resource cleanup" }
+    }
+    $state.Process.StandardInput.WriteLine('quit')
+    $state.Process.StandardInput.Flush()
+    Write-Event -Path $state.EventsPath -Value (Read-AtlasEvent -Process $state.Process -ExpectedEvent 'quit' -ExpectedName '')
+    if (-not $state.Process.WaitForExit(30000) -or $state.Process.ExitCode -ne 0) {
+        throw 'The resource supervisor exited unsuccessfully'
+    }
+}
+
+# Always runs: kills a supervisor left running by a failure (its kill-on-close
+# jobs then end the workers) and preserves its stderr diagnostics.
+function Close-ResourceSupervisor {
+    $state = $script:resourceSupervisor
+    if ($null -eq $state) { return }
+    $script:resourceSupervisor = $null
+    if (-not $state.Process.HasExited) { $state.Process.Kill(); $null = $state.Process.WaitForExit(5000) }
+    [System.Threading.Tasks.Task]::WaitAll(@($state.Stderr))
+    [System.IO.File]::WriteAllText($state.StderrPath, $state.Stderr.Result, [System.Text.UTF8Encoding]::new($false))
+    $state.Process.Dispose()
 }
 
 function Invoke-RecoveryDrills([string]$RunDirectory) {
@@ -240,6 +314,7 @@ $plan = [ordered]@{
     vm_counts = @(1, 2, 4, 8)
     workloads = @('smoke', 'memory', 'benchmark', 'console-burst')
     required_drills = @('fault-cancel', 'forced-worker-death', 'forced-supervisor-death', 'host-restart')
+    resource_sampling = [ordered]@{ supervisor = 'persistent'; workers = $resourceVmCount; max_interval_seconds = $resourceSampleSeconds }
     evidence_status = if ($PlanOnly) { 'planned' } else { 'not-started' }
 }
 
@@ -266,23 +341,24 @@ $batches = 0
 $faultCancel = @()
 $recoveryDrills = @()
 try {
+    Start-ResourceSupervisor -RunId $plan.run_id -RunDirectory $EvidenceDirectory -ResourcesPath $resourcesPath
     do {
         $cycle++
         foreach ($count in @(1, 2, 4, 8)) {
+            Write-ResourceSampleIfDue
             $batch = Invoke-LifecycleBatch -Count $count -Cycle $cycle -RunId $plan.run_id -RunDirectory $EvidenceDirectory
             Write-Event -Path $eventsPath -Value $batch
             $batches++
         }
-        foreach ($count in @(1, 2, 4, 8)) {
-            $samples = @(Invoke-ResourcePlateau -Count $count -RunId $plan.run_id -RunDirectory $EvidenceDirectory -HoldSeconds $PlateauSeconds)
-            foreach ($sample in $samples) { Write-Event -Path $resourcesPath -Value $sample }
-        }
+        foreach ($count in @(1, 2, 4, 8)) { Invoke-ResourcePlateau -Count $count -HoldSeconds $PlateauSeconds }
     } while ([DateTimeOffset]::UtcNow -lt $deadline -and (-not $PSBoundParameters.ContainsKey('MaximumCycles') -or $cycle -lt $MaximumCycles))
     $faultCancel = @(Invoke-FaultCancelDrills -RunId $plan.run_id -RunDirectory $EvidenceDirectory)
     foreach ($drill in $faultCancel) { Write-Event -Path $eventsPath -Value $drill }
+    Write-ResourceSampleIfDue
     $recoveryDrills = @(Invoke-RecoveryDrills -RunDirectory $EvidenceDirectory)
     foreach ($drill in $recoveryDrills) { Write-Event -Path $eventsPath -Value $drill }
-    $missing = @('host-restart', 'per-minute-resource-samples')
+    Stop-ResourceSupervisor
+    $missing = @('host-restart')
     $status = if ($PSBoundParameters.ContainsKey('MaximumCycles')) { 'partial' } else { 'incomplete' }
     Write-JsonFile -Path (Join-Path $EvidenceDirectory 'result.json') -Value ([ordered]@{
         schema_version = 1
@@ -326,4 +402,6 @@ try {
         & $analyzerScript -EvidenceDirectory $EvidenceDirectory -AllowPartial | Out-Null
     }
     throw
+} finally {
+    Close-ResourceSupervisor
 }
