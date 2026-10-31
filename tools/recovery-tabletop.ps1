@@ -7,7 +7,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $executablePath = (Resolve-Path -LiteralPath $Executable).Path
-$recordPath = [System.IO.Path]::GetFullPath($OutputPath)
+# Resolve against the PowerShell location; .NET would use the process directory.
+$recordPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputPath)
 if (Test-Path -LiteralPath $recordPath) { throw "Refusing to overwrite an existing tabletop record: $recordPath" }
 $parent = Split-Path -Parent $recordPath
 if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "Output directory does not exist: $parent" }

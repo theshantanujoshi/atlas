@@ -110,7 +110,8 @@ foreach ($testcase in @($suite.testcase)) {
     }
 }
 
-$out = [System.IO.Path]::GetFullPath($OutputDirectory)
+# Resolve against the PowerShell location; .NET would use the process directory.
+$out = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if (-not (Test-Path -LiteralPath $out -PathType Container)) {
     $null = New-Item -ItemType Directory -Path $out -Force
 }

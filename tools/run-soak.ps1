@@ -14,6 +14,9 @@ $ErrorActionPreference = 'Stop'
 $expectedCandidateSha256 = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861'
 $resolvedExecutable = (Resolve-Path -LiteralPath $Executable).Path
 $executableSha256 = (Get-FileHash -LiteralPath $resolvedExecutable -Algorithm SHA256).Hash.ToLowerInvariant()
+# Evidence is written with .NET file APIs, which resolve relative paths against
+# the process directory; anchor it to the PowerShell location instead.
+$EvidenceDirectory = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($EvidenceDirectory)
 
 function Write-JsonFile([string]$Path, $Value) {
     [System.IO.File]::WriteAllText($Path, ($Value | ConvertTo-Json -Depth 8), [System.Text.UTF8Encoding]::new($false))
