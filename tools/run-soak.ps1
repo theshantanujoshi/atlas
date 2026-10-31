@@ -17,6 +17,18 @@ $executableSha256 = (Get-FileHash -LiteralPath $resolvedExecutable -Algorithm SH
 # Evidence is written with .NET file APIs, which resolve relative paths against
 # the process directory; anchor it to the PowerShell location instead.
 $EvidenceDirectory = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($EvidenceDirectory)
+# Workers run hybrid_vmm.exe beside the supervisor (worker_transport.cpp).
+$workerExecutable = Join-Path (Split-Path -Parent $resolvedExecutable) 'hybrid_vmm.exe'
+
+# Windows reuses PIDs, so a live PID is a leftover worker only while it still
+# runs the worker executable; an unrelated process may now hold that PID.
+function Test-WorkerAlive([int]$ProcessId) {
+    $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if ($null -eq $process) { return $false }
+    try {
+        return [string]::Equals([string]$process.Path, $workerExecutable, [System.StringComparison]::OrdinalIgnoreCase)
+    } finally { $process.Dispose() }
+}
 
 function Write-JsonFile([string]$Path, $Value) {
     [System.IO.File]::WriteAllText($Path, ($Value | ConvertTo-Json -Depth 8), [System.Text.UTF8Encoding]::new($false))
@@ -87,7 +99,7 @@ function Invoke-LifecycleBatch([int]$Count, [int]$Cycle, [string]$RunId, [string
     }
     $workerPids = @($result.Events | Where-Object { $_.event -eq 'create' } | ForEach-Object { [int]$_.worker_pid })
     foreach ($workerPid in $workerPids) {
-        if (Get-Process -Id $workerPid -ErrorAction SilentlyContinue) {
+        if (Test-WorkerAlive $workerPid) {
             throw "Candidate worker $workerPid remained after lifecycle cleanup"
         }
     }
@@ -183,7 +195,7 @@ function Invoke-ResourcePlateau([int]$Count, [string]$RunId, [string]$RunDirecto
                 $event = Read-AtlasEvent -Process $process -ExpectedEvent $command.Split(' ')[0] -ExpectedName $worker.name
                 Write-Event -Path $eventsPath -Value $event
             }
-            if (Get-Process -Id $worker.pid -ErrorAction SilentlyContinue) { throw "Candidate worker $($worker.pid) remained after plateau cleanup" }
+            if (Test-WorkerAlive $worker.pid) { throw "Candidate worker $($worker.pid) remained after plateau cleanup" }
         }
         $process.StandardInput.WriteLine('quit')
         $process.StandardInput.Flush()

@@ -6,6 +6,16 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
+# Workers run hybrid_vmm.exe beside the supervisor (worker_transport.cpp).
+# Windows reuses PIDs, so a live PID is an orphan only while it still runs it.
+$workerExecutable = Join-Path (Split-Path -Parent $exe) 'hybrid_vmm.exe'
+function Test-WorkerAlive([int]$ProcessId) {
+    $candidate = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if ($null -eq $candidate) { return $false }
+    try {
+        return [string]::Equals([string]$candidate.Path, $workerExecutable, [System.StringComparison]::OrdinalIgnoreCase)
+    } finally { $candidate.Dispose() }
+}
 # Resolve against the PowerShell location; .NET would use the process directory.
 $output = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if (Test-Path -LiteralPath $output) { throw "Refusing to overwrite existing fuzz evidence: $output" }
@@ -64,7 +74,7 @@ foreach ($payload in $cases) {
             $quit = @($events | Where-Object { $_.event -eq 'quit' })
             $orphan = $false
             if ($create.Count -eq 1 -and $create[0].worker_pid -gt 0) {
-                $orphan = $null -ne (Get-Process -Id $create[0].worker_pid -ErrorAction SilentlyContinue)
+                $orphan = Test-WorkerAlive $create[0].worker_pid
             }
             $passed = -not $timedOut -and $process.ExitCode -eq 1 -and
                 $create.Count -eq 1 -and $wait.Count -eq 1 -and $delete.Count -eq 1 -and $quit.Count -eq 1 -and
