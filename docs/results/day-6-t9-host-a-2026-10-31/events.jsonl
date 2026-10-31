@@ -1,0 +1,8 @@
+{"cycle":1,"vm_count":1,"outcome":"passed","log":"docs\\results\\day-6-t9-host-a-2026-10-31\\cycle-1-vms-1.stdout.jsonl"}
+{"cycle":1,"vm_count":2,"outcome":"passed","log":"docs\\results\\day-6-t9-host-a-2026-10-31\\cycle-1-vms-2.stdout.jsonl"}
+{"cycle":1,"vm_count":4,"outcome":"passed","log":"docs\\results\\day-6-t9-host-a-2026-10-31\\cycle-1-vms-4.stdout.jsonl"}
+{"cycle":1,"vm_count":8,"outcome":"passed","log":"docs\\results\\day-6-t9-host-a-2026-10-31\\cycle-1-vms-8.stdout.jsonl"}
+{"drill":"deadline-fault","outcome":"passed","log":"docs\\results\\day-6-t9-host-a-2026-10-31\\fault-deadline.stdout.jsonl"}
+{"drill":"host-cancel","outcome":"passed","log":"docs\\results\\day-6-t9-host-a-2026-10-31\\fault-cancel.stdout.jsonl"}
+{"scenario":"forced-supervisor-death-and-restart","detected_at_utc":"2026-10-31T18:26:14.0339869+05:30","verified_at_utc":"2026-10-31T18:26:14.3068238+05:30","elapsed_ms":267.0,"old_supervisor_pid":4684,"old_worker_pids":[28848,32408],"new_supervisor_pid":5256,"executable_sha256":"3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861","outcome":"passed"}
+{"scenario":"forced-worker-death-and-smoke-recovery","detected_at_utc":"2026-10-31T18:26:14.509647+05:30","verified_at_utc":"2026-10-31T18:26:14.694756+05:30","elapsed_ms":185.0,"supervisor_pid":31592,"victim_worker_pid":23068,"executable_sha256":"3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861","outcome":"passed"}

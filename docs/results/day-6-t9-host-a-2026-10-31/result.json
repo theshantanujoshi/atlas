@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "run_id": "37bdc4aaa5ee4fad9e9eb6a827298355",
+  "status": "partial",
+  "executable_sha256": "3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861",
+  "started_at_utc": "2026-10-31T12:53:03.7411322+00:00",
+  "completed_at_utc": "2026-10-31T12:56:14.7965433+00:00",
+  "lifecycle_batches_completed": 4,
+  "fault_cancel_drills_completed": 2,
+  "recovery_drills_completed": 2,
+  "resource_samples_collected": 38,
+  "missing_required_evidence": [
+    "host-restart",
+    "per-minute-resource-samples"
+  ]
+}

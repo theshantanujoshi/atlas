@@ -1,0 +1,2 @@
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
