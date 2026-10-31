@@ -117,6 +117,9 @@ void reject_known_invalid(const std::vector<Seed>& corpus) {
     if (accepts(Kind::header, header)) { throw std::runtime_error("Accepted oversize request"); }
 
     auto config = corpus[2].bytes;
+    // Drop the name bytes too, so only the zero-length name (not a misread
+    // payload length) can make this otherwise well-formed config invalid.
+    config.erase(config.begin() + 4, config.begin() + 4 + config[0]);
     config[0] = 0; // Zero-length name violates the management contract.
     if (accepts(Kind::config, config)) { throw std::runtime_error("Accepted empty VM name"); }
     config = corpus[2].bytes;

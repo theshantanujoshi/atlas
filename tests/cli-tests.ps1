@@ -60,7 +60,8 @@ $null = Invoke-Case 'duplicate' @('create vm', 'create vm', 'quit') 1
 $quotaCommands = @(0..8 | ForEach-Object { "create vm$_" }) + @('quit')
 $quota = Invoke-Case 'vm-count' $quotaCommands 1
 if (@($quota | Where-Object { $_.event -eq 'create' }).Count -ne 8) { throw 'CLI did not enforce the eight-VM cap' }
-$null = Invoke-Case 'ram-cap' @('create vm smoke 16385', 'quit') 1
+# 16 MiB + 4 KiB: page-aligned, so only the 16 MiB cap can reject it.
+$null = Invoke-Case 'ram-cap' @('create vm smoke 16388', 'quit') 1
 $deadline = Invoke-Case 'deadline' @('create vm loop 1024 20', 'configure vm', 'start vm', 'wait vm', 'quit') 1
 if (@($deadline | Where-Object {
     $_.event -eq 'wait' -and $_.state -eq 'failed' -and $_.outcome -eq 'failed' -and $_.failure_stage -eq 'run'
