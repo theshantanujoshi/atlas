@@ -1,0 +1,5 @@
+Exception: D:\hypervisor\tests\benchmark-acceptance.ps1:12:9
+Line |
+  12 |          throw "$Name is $Actual; limit is $Limit"
+     |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | eight-VM CPU group wall p95 ms is 296.2145; limit is 250

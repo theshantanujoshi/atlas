@@ -1,0 +1,96 @@
+{
+  "csv_sha256": "1839b789d3de9889eefcf9129a62ab688f01335e77634a170de30249fadc058e",
+  "row_count": 930,
+  "checks": [
+    {
+      "name": "1-VM CPU guest/native ratio median",
+      "statistic": "median",
+      "actual": 1.8958571359146157,
+      "limit": 2.5,
+      "passed": true,
+      "summary_matches": true
+    },
+    {
+      "name": "1-VM CPU guest/native ratio p95",
+      "statistic": "p95",
+      "actual": 2.0782911283258745,
+      "limit": 3,
+      "passed": true,
+      "summary_matches": true
+    },
+    {
+      "name": "8-VM CPU guest/native ratio median",
+      "statistic": "median",
+      "actual": 2.2665271747201583,
+      "limit": 2.5,
+      "passed": true,
+      "summary_matches": true
+    },
+    {
+      "name": "8-VM CPU guest/native ratio p95",
+      "statistic": "p95",
+      "actual": 2.6302098358403736,
+      "limit": 3.5,
+      "passed": true,
+      "summary_matches": true
+    },
+    {
+      "name": "eight-VM CPU group wall p95 ms",
+      "statistic": "p95",
+      "actual": 296.2145,
+      "limit": 250,
+      "passed": false,
+      "summary_matches": true
+    },
+    {
+      "name": "eight-VM full lifecycle p95 ms",
+      "statistic": "p95",
+      "actual": 809.3318,
+      "limit": 500,
+      "passed": false,
+      "summary_matches": true
+    },
+    {
+      "name": "eight-VM worker process start p95 ms",
+      "statistic": "p95",
+      "actual": 46.7019,
+      "limit": 60,
+      "passed": true,
+      "summary_matches": true
+    },
+    {
+      "name": "console execution p95 ms",
+      "statistic": "p95",
+      "actual": 34.8576,
+      "limit": 40,
+      "passed": true,
+      "summary_matches": true
+    },
+    {
+      "name": "eight ready workers maximum private bytes",
+      "statistic": "max",
+      "actual": 15454208,
+      "limit": 25165824,
+      "passed": true,
+      "summary_matches": null
+    }
+  ],
+  "all_passed": false,
+  "diagnostic": {
+    "eight_vm_batch_ms": {
+      "median": 262.30965000000003,
+      "p95": 296.2145
+    },
+    "eight_vm_guest_execution_ms": {
+      "median": 136.39195,
+      "p95": 163.8211
+    },
+    "native_ms": {
+      "one_vm_median": 60.24375,
+      "eight_vm_median": 59.91785
+    },
+    "eight_vm_batches_over_250ms": 20,
+    "cpu_overlap_rows": 450,
+    "eight_vm_reported_guest_commit_bytes": 8388608
+  }
+}

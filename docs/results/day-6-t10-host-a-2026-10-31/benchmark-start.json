@@ -1,0 +1,13 @@
+{
+  "started_utc": "2026-10-31T08:28:07.7438061Z",
+  "command": [
+    "D:\\hypervisor\\build\\t7-candidate-4cd75c8\\bin\\hybrid_benchmark.exe",
+    "--samples",
+    "30",
+    "--warmups",
+    "3"
+  ],
+  "samples": 30,
+  "warmups": 3,
+  "timeout_seconds": 600
+}

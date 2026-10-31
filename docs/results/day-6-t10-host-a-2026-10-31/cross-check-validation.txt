@@ -1,0 +1,13 @@
+✔ reports the two observed performance failures without failing the calculation (115.7412ms)
+✔ accepts the historical passing prototype data (125.6752ms)
+✔ rejects a missing target directory (117.9751ms)
+✔ rejects a missing summary statistic (136.6694ms)
+✔ rejects a forged summary statistic (120.7737ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 762.5343

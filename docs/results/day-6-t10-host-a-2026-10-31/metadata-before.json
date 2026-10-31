@@ -1,0 +1,76 @@
+{
+  "collected_utc": "2026-10-31T08:25:50.4346204Z",
+  "matrix_row": "A",
+  "host_id": "LAPTOP-2O63UI8T",
+  "os": {
+    "caption": "Microsoft Windows 11 Home Single Language",
+    "version": "10.0.26300",
+    "build": "26300",
+    "ubr": 9711,
+    "display_version": "26H2",
+    "architecture": "64-bit"
+  },
+  "cpu": {
+    "name": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "cores": 6,
+    "logical_processors": 12
+  },
+  "memory": {
+    "total_visible_kib": 16087140,
+    "free_physical_kib": 815548,
+    "free_virtual_kib": 1097508
+  },
+  "battery": [
+    {
+      "BatteryStatus": 2,
+      "EstimatedChargeRemaining": 58
+    }
+  ],
+  "cpu_load_percent": 28,
+  "process_count": 453,
+  "active_ci_worker_count": 0,
+  "physical_or_nested": "unknown; not independently established",
+  "powershell": "7.6.0-preview.4",
+  "python": "Python 3.12.10",
+  "analysis_commit": "ab05df3d5b1276abc2305f3a7c3ba2228ad9d7af",
+  "candidate_commit": "4cd75c8ff49c55802f1ccff00a6bd7e62de20493",
+  "candidate_toolchain": {
+    "visual_studio_installation": "17.14.37806.7",
+    "msvc_toolset": "14.44.35207",
+    "compiler": "19.44.35229.0",
+    "cmake": "3.31.6-msvc6",
+    "windows_sdk": "10.0.26100.0",
+    "generator": "Visual Studio 17 2022",
+    "configuration": "Release"
+  },
+  "archive_sha256": "1e4ec72a853ce8986b9f404713b4c8124d1b7b66fffaf89aba52db54dfe8295e",
+  "executables": [
+    {
+      "name": "hybrid_vmm.exe",
+      "sha256": "3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861"
+    },
+    {
+      "name": "hybrid_benchmark.exe",
+      "sha256": "8d6c1a15a753e20e887856925b803bd027455129f0b1c899449bb2ae4f61e8ca"
+    }
+  ],
+  "analysis_scripts": [
+    {
+      "path": "tools/summarize-benchmark.py",
+      "sha256": "806744f553aceab32ac921789a33db1d0d3de7ec2bcd66196fadb22225b953e5"
+    },
+    {
+      "path": "tests/benchmark-acceptance.ps1",
+      "sha256": "dca07ab6d1d79e32c36bf7626634561b5ffa5f204d798bd5d431dabb3fc27ddd"
+    },
+    {
+      "path": "tools/probe-whp.ps1",
+      "sha256": "9a7e8a3455ba6615b7b325e61c9f158555809e2fa871e84e1b007407a5e5dc66"
+    },
+    {
+      "path": "tools/verify-release-package.ps1",
+      "sha256": "e24cc3a04f513a2c898ec4e2511170fc15125cbad3fb4f3279a661fc128265c7"
+    }
+  ],
+  "conditions": "Interactive desktop remained in use; no applications stopped, power settings changed, or host reboot performed."
+}

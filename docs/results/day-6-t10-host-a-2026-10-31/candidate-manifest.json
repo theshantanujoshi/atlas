@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "project": "Atlas restricted Windows/WHP release candidate",
+  "commit": "4cd75c8ff49c55802f1ccff00a6bd7e62de20493",
+  "created_at_utc": "2026-10-27T21:02:06.3607741+00:00",
+  "host": {
+    "os_version": "10.0.26300.0",
+    "architecture": "x64",
+    "matrix_row": "A"
+  },
+  "toolchain": {
+    "visual_studio_installation": "17.14.37806.7",
+    "msvc_toolset": "14.44.35207",
+    "compiler": "19.44.35229.0",
+    "cmake": "3.31.6-msvc6",
+    "windows_sdk": "10.0.26100.0",
+    "generator": "Visual Studio 17 2022",
+    "configuration": "Release"
+  },
+  "whp_preflight": {
+    "success": true,
+    "partition_probe": "passed"
+  },
+  "ctest": {
+    "tests": 18,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": [
+    {
+      "path": "bin/hybrid_vmm.exe",
+      "bytes": 179200,
+      "sha256": "3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861"
+    },
+    {
+      "path": "bin/hybrid_benchmark.exe",
+      "bytes": 131584,
+      "sha256": "8d6c1a15a753e20e887856925b803bd027455129f0b1c899449bb2ae4f61e8ca"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2568,
+      "sha256": "2ad2ed5da0409b4d371633c034920361de19e27eae2ab222cad4dbd051780432"
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "bytes": 7304,
+      "sha256": "b8040f5320be82dc13ce8a0442f36b09ebdaa1fb7d3af6676b4333ca1dc285e4"
+    },
+    {
+      "path": "docs/cli.md",
+      "bytes": 4891,
+      "sha256": "9f0209405c9eb670a0520b7f18c7ea576db32a8df5facd97a1041b8e52492b95"
+    },
+    {
+      "path": "docs/build-and-test.md",
+      "bytes": 6259,
+      "sha256": "5dd0832038d1af567da7badb1f992ef28b47be871e7e0919eda74993dbb5944d"
+    },
+    {
+      "path": "docs/diagnostic-schema.md",
+      "bytes": 2433,
+      "sha256": "d6769705141e9a654ae8fa04c4409ecb6cba3ef91248e51505634f35ff4b5c35"
+    },
+    {
+      "path": "docs/limitations.md",
+      "bytes": 5409,
+      "sha256": "60f452d42eff92755b5e8ef09179f5eb491376d040cb1da7213f59b5e7031fb3"
+    },
+    {
+      "path": "docs/recovery-runbook.md",
+      "bytes": 20509,
+      "sha256": "63d4948c9e01b276083935642d54a1964c5a7aea307f784fba16273d441e71e7"
+    },
+    {
+      "path": "docs/release-candidate.md",
+      "bytes": 4162,
+      "sha256": "00094e4dc67662735c96a080debccca3e409dd8f20342c2a534b9abf419826f7"
+    },
+    {
+      "path": "docs/release-contract.md",
+      "bytes": 12735,
+      "sha256": "bb78c6171b223ea0f678b45096b27ebf93c46c6de78d6a7a2e66eb6917fe5923"
+    },
+    {
+      "path": "verification/whp-preflight.json",
+      "bytes": 975,
+      "sha256": "6f4bf704eae9288a3c2ff653b1cf0a5b12fe686f15b63c6f9f88638f826ddfa1"
+    },
+    {
+      "path": "verification/ctest-results.xml",
+      "bytes": 13676,
+      "sha256": "43fee463e1c606094aaee4f8c601c73ffa984a0d330710ac3081a8184abd2d3c"
+    }
+  ]
+}
