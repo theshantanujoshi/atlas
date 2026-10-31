@@ -13,10 +13,11 @@ $summary = & $analyzer -EvidenceDirectory $EvidenceDirectory -AllowPartial
 if (-not $?) { throw 'Failed to run soak analyzer' }
 
 if (-not $summary.overall_passed) {
-    Write-Error "Soak evidence failed acceptance criteria: $($summary.failed_gates -join ', ')"
+    # Write-Error would terminate on its first call under 'Stop', so report the
+    # per-gate detail first and fail once with the summary.
     foreach ($g in $summary.failed_gates) {
         $detail = $summary.gates.$g
-        Write-Error "  - Gate $g : $($detail.required)"
+        [Console]::Error.WriteLine("  - Gate $g : $($detail.required)")
     }
     throw "Soak acceptance failed: $($summary.failed_gates -join ', ')"
 }

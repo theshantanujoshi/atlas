@@ -18,6 +18,33 @@ function Require-File([string]$Path) {
 function Sha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
+# HEAD and a clean tree say nothing about the git-ignored build output. Tie it
+# to this checkout: `git checkout` rewrites every file it changes, so a tracked
+# build input newer than the binaries, or any tracked file newer than the JUnit
+# record, means they were built or tested from a different tree.
+function Assert-BuildMatchesCheckout([string]$Root, [string]$Build, [string[]]$Binaries, [string]$Junit) {
+    $cacheText = Get-Content -LiteralPath (Require-File (Join-Path $Build 'CMakeCache.txt')) -Raw
+    if ($cacheText -notmatch '(?m)^CMAKE_HOME_DIRECTORY:INTERNAL=(.+?)\r?$' -or
+        -not [string]::Equals([System.IO.Path]::GetFullPath($Matches[1]).TrimEnd('\'), $Root.TrimEnd('\'),
+                              [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Build directory was not configured from this checkout.'
+    }
+    $tracked = @(& git -C $Root ls-files)
+    if ($LASTEXITCODE -ne 0 -or $tracked.Count -eq 0) { throw 'Could not list tracked files.' }
+    $newest = {
+        param([string[]]$Paths)
+        @($Paths | ForEach-Object { (Get-Item -LiteralPath (Join-Path $Root $_)).LastWriteTimeUtc } | Sort-Object)[-1]
+    }
+    $binaryTimes = @($Binaries | ForEach-Object { (Get-Item -LiteralPath $_).LastWriteTimeUtc } | Sort-Object)
+    $buildInputs = @('CMakeLists.txt') + @($tracked | Where-Object { $_ -like 'src/*' -or $_ -like 'include/*' })
+    if ((& $newest $buildInputs) -gt $binaryTimes[0]) {
+        throw 'A tracked build input is newer than the packaged binaries; rebuild this checkout before packaging.'
+    }
+    $junitTime = (Get-Item -LiteralPath $Junit).LastWriteTimeUtc
+    if ($junitTime -lt $binaryTimes[-1] -or $junitTime -lt (& $newest $tracked)) {
+        throw 'CTest JUnit predates the packaged binaries or this checkout; rerun the suite before packaging.'
+    }
+}
 
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $build = (Resolve-Path -LiteralPath $BuildDirectory).Path
@@ -109,8 +136,12 @@ foreach ($testcase in @($suite.testcase)) {
         throw "CTest JUnit contains a failed test case: $($testcase.name)"
     }
 }
+Assert-BuildMatchesCheckout -Root $root -Build $build -Junit $junitPath -Binaries @(
+    (Require-File (Join-Path $build 'Release/hybrid_vmm.exe')),
+    (Require-File (Join-Path $build 'Release/hybrid_benchmark.exe')))
 
-$out = [System.IO.Path]::GetFullPath($OutputDirectory)
+# Resolve against the PowerShell location; .NET would use the process directory.
+$out = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if (-not (Test-Path -LiteralPath $out -PathType Container)) {
     $null = New-Item -ItemType Directory -Path $out -Force
 }

@@ -85,8 +85,11 @@ if (@($faultRecords | Where-Object {
     $_.event -eq 'vm_failure' -and $_.vm -eq 'fault' -and
     $_.stage -in @('protocol', 'worker') -and $_.outcome -eq 'failed' -and $_.message
 }).Count -lt 1) { throw 'Injected worker fault lacks a structured VM failure record' }
+# Supervisor-side records always name the VM; only the production worker
+# rejecting a request before initialize has no VM name yet.
 if (@($faultRecords | Where-Object {
-    $_.event -eq 'vm_failure' -and $_.stage -eq 'protocol' -and $_.outcome -eq 'failed' -and $_.message
+    $_.event -eq 'vm_failure' -and $_.vm -ceq '' -and $_.stage -eq 'protocol' -and
+    $_.outcome -eq 'failed' -and $_.message
 }).Count -lt 1) { throw 'Malformed production worker request lacks a structured protocol record' }
 if (@($faultRecords | Where-Object {
     $_.event -eq 'vm_failure' -and $_.vm -eq 'fault' -and $_.message.Length -eq 512 -and

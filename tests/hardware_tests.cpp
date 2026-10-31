@@ -58,6 +58,21 @@ HRESULT WINAPI injected_map(WHV_PARTITION_HANDLE partition, void* source,
     return WHvMapGpaRange(partition, source, gpa, size, flags);
 }
 HRESULT WINAPI fail_setup(WHV_PARTITION_HANDLE) { return E_OUTOFMEMORY; }
+// Delivers one guest exit while the host stop lands, the race Backend::run
+// must resolve in favour of the guest's own result.
+std::atomic<bool> racing_stop{false};
+WHV_RUN_VP_EXIT_REASON racing_exit = WHvRunVpExitReasonMemoryAccess;
+HRESULT WINAPI exit_while_host_stops(WHV_PARTITION_HANDLE, UINT32, void* context, UINT32) {
+    racing_stop.store(true);
+    auto& exit = *static_cast<WHV_RUN_VP_EXIT_CONTEXT*>(context);
+    exit = {};
+    exit.ExitReason = racing_exit;
+    if (racing_exit == WHvRunVpExitReasonMemoryAccess) {
+        exit.MemoryAccess.Gpa = 0x4000;
+        exit.MemoryAccess.AccessInfo.AccessType = WHvMemoryAccessRead;
+    }
+    return S_OK;
+}
 HRESULT WINAPI fail_create(WHV_PARTITION_HANDLE*) { return E_OUTOFMEMORY; }
 HRESULT WINAPI fail_property(WHV_PARTITION_HANDLE, WHV_PARTITION_PROPERTY_CODE, const void*, UINT32) {
     return E_OUTOFMEMORY;
@@ -273,7 +288,32 @@ void io_tests() {
     require(wrong_result.outcome == hybrid::Outcome::failed && wrong_result.exit_reason == WHvRunVpExitReasonX64Halt,
             "An incorrect guest result was accepted because it halted");
     require(wrong.close().empty(), "Incorrect-result guest leaked resources");
-    std::cout << "PASS invalid I/O, exact 64 KiB output cap, and incorrect halt result\n";
+
+    // A fault or halt delivered as a host stop lands keeps the guest's own
+    // result; only the cancellation exit becomes a host stop.
+    for (const auto exit_reason : {WHvRunVpExitReasonMemoryAccess, WHvRunVpExitReasonX64Halt,
+                                   WHvRunVpExitReasonCanceled}) {
+        racing_exit = exit_reason;
+        racing_stop.store(false);
+        hybrid::WhpApi api;
+        api.run_processor = exit_while_host_stops;
+        hybrid::Backend raced(hybrid::VmConfig{"race", "memory"}, api);
+        raced.load(hybrid::make_payload("memory", 0xffffffff)); // Expects RAX 0, the loaded value.
+        const auto result = raced.run(racing_stop);
+        if (exit_reason == WHvRunVpExitReasonMemoryAccess) {
+            require(result.outcome == hybrid::Outcome::failed && result.memory_gpa == 0x4000 &&
+                    result.diagnostic == "Guest memory access outside permitted GPA mappings",
+                    "A host stop hid a racing guest memory fault: " + result.diagnostic);
+        } else if (exit_reason == WHvRunVpExitReasonX64Halt) {
+            require(result.outcome == hybrid::Outcome::halted && result.diagnostic.empty(),
+                    "A host stop relabelled a completed guest halt: " + result.diagnostic);
+        } else {
+            require(result.outcome == hybrid::Outcome::canceled && result.diagnostic == "Host stop requested",
+                    "A cancellation exit was not reported as a host stop: " + result.diagnostic);
+        }
+        require(raced.close().empty(), "Racing-stop guest leaked resources");
+    }
+    std::cout << "PASS invalid I/O, exact 64 KiB output cap, incorrect halt result and stop/exit races\n";
 }
 
 void lifecycle_tests() {

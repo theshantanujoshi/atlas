@@ -1,0 +1,4 @@
+# benchmark-summary.json records the SHA-256 of the CRLF form of this CSV, and
+# benchmark_acceptance compares it with the checked-out bytes. Pin CRLF so the
+# check does not depend on core.autocrlf.
+docs/results/benchmark-samples.csv text eol=crlf

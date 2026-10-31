@@ -34,6 +34,9 @@ function Get-Median([double[]]$Values) {
     return [double]$sorted[$mid]
 }
 
+# .NET file APIs resolve relative paths against the process directory, not
+# the PowerShell location, so resolve once against the PowerShell location.
+$EvidenceDirectory = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($EvidenceDirectory)
 $planPath = Join-Path $EvidenceDirectory 'plan.json'
 $resultPath = Join-Path $EvidenceDirectory 'result.json'
 $eventsPath = Join-Path $EvidenceDirectory 'events.jsonl'
@@ -53,21 +56,26 @@ if ($result.executable_sha256 -ne $expectedCandidateSha256) {
     throw "Result executable hash $($result.executable_sha256) does not match frozen T6 candidate $expectedCandidateSha256"
 }
 
-# 1. Duration check
-$startedUtc = ConvertTo-DateTimeOffset $result.started_at_utc
-$completedUtc = ConvertTo-DateTimeOffset $result.completed_at_utc
-$actualDurationMinutes = ($completedUtc - $startedUtc).TotalMinutes
-$meetsDuration = ($actualDurationMinutes -ge 1440.0) -and ($result.status -eq 'passed')
-
-# 2. Events evaluation
 $events = if (Test-Path -LiteralPath $eventsPath) {
     @(Get-Content -LiteralPath $eventsPath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_ | ConvertFrom-Json })
 } else { @() }
+$hasHarnessFailure = @($events | Where-Object { $_.PSObject.Properties['event'] -and $_.event -eq 'harness_failure' }).Count -gt 0
 
-$lifecycleBatches = @($events | Where-Object { $null -ne $_.PSObject.Properties['batch_wall_ms'] -or ($null -ne $_.PSObject.Properties['vm_count'] -and $_.PSObject.Properties['outcome'].Value -eq 'passed') })
+# 1. Duration check. run-soak.ps1 reports a full-length run as 'incomplete'
+# (or 'partial' when cycle-bounded) because host-restart and per-minute
+# evidence are still missing; gates 4.5 and 4.6 judge those separately.
+$startedUtc = ConvertTo-DateTimeOffset $result.started_at_utc
+$completedUtc = ConvertTo-DateTimeOffset $result.completed_at_utc
+$actualDurationMinutes = ($completedUtc - $startedUtc).TotalMinutes
+$meetsDuration = ($actualDurationMinutes -ge 1440.0) -and
+    ($result.status -in @('passed', 'incomplete', 'partial')) -and (-not $hasHarnessFailure)
+
+# 2. Lifecycle batches count only when the batch itself passed.
+$lifecycleBatches = @($events | Where-Object {
+    $_.PSObject.Properties['vm_count'] -and $_.PSObject.Properties['outcome'] -and $_.outcome -eq 'passed'
+})
 $batchCounts = @($lifecycleBatches | ForEach-Object { [int]$_.vm_count })
 $hasAllVmCounts = ($batchCounts -contains 1) -and ($batchCounts -contains 2) -and ($batchCounts -contains 4) -and ($batchCounts -contains 8)
-$hasHarnessFailure = @($events | Where-Object { $_.PSObject.Properties['event'] -and $_.event -eq 'harness_failure' }).Count -gt 0
 $meetsLifecycle = ($lifecycleBatches.Count -ge 4) -and $hasAllVmCounts -and (-not $hasHarnessFailure)
 
 # 3. Fault and Cancel Drills
@@ -89,9 +97,11 @@ $hostRestart = @($events | Where-Object { $_.PSObject.Properties['drill'] -and $
 $hasHostRestartEvidence = ($hostRestart.Count -ge 1) -and ($result.missing_required_evidence -notcontains 'host-restart')
 
 # 6. Resource Samples Analysis
-$resourceSamples = if (Test-Path -LiteralPath $resourcesPath) {
-    @(Get-Content -LiteralPath $resourcesPath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_ | ConvertFrom-Json })
-} else { @() }
+# Wrap the whole if-expression: its output unrolls one sample to a scalar
+# and zero samples to $null, where strict mode rejects .Count.
+$resourceSamples = @(if (Test-Path -LiteralPath $resourcesPath) {
+    Get-Content -LiteralPath $resourcesPath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_ | ConvertFrom-Json }
+})
 
 $resourceStats = [ordered]@{}
 $resourceGrowthOk = $true
@@ -127,48 +137,82 @@ foreach ($count in @(1, 2, 4, 8)) {
     }
 }
 
-# If continuous run >= 120 minutes, check 60-minute start vs end medians
-$sustainedMedianComparison = $null
-if ($actualDurationMinutes -ge 120.0 -and $supervisorSamples.Count -ge 120) {
+# Release contract: at each 1/2/4/8-VM plateau, compare first and last
+# 60-minute medians for the supervisor and for every surviving worker.
+# Missing evidence fails the gate; it never makes the comparison vacuous.
+$sustainedMedianComparison = [ordered]@{}
+if (@($result.missing_required_evidence) -contains 'per-minute-resource-samples') {
+    $growthViolations.Add('Harness declared per-minute resource samples missing')
+    $resourceGrowthOk = $false
+}
+if ($actualDurationMinutes -lt 120.0 -or $resourceSamples.Count -eq 0) {
+    $growthViolations.Add('Run duration or resource samples insufficient for first/last 60-minute median comparison')
+    $resourceGrowthOk = $false
+} else {
+    # The contract's per-minute series: supervisor samples must span the run
+    # with no gap, including the edges, longer than 60 seconds.
+    $sampleTimes = @($supervisorSamples | ForEach-Object { ConvertTo-DateTimeOffset $_.at_utc } | Sort-Object)
+    if ($sampleTimes.Count -eq 0) {
+        $growthViolations.Add('No supervisor resource samples')
+        $resourceGrowthOk = $false
+    } else {
+        $maxGapSeconds = [math]::Max(($sampleTimes[0] - $startedUtc).TotalSeconds, ($completedUtc - $sampleTimes[-1]).TotalSeconds)
+        for ($index = 1; $index -lt $sampleTimes.Count; $index++) {
+            $maxGapSeconds = [math]::Max($maxGapSeconds, ($sampleTimes[$index] - $sampleTimes[$index - 1]).TotalSeconds)
+        }
+        if ($maxGapSeconds -gt 60) {
+            $growthViolations.Add("Supervisor resource samples are up to $([math]::Round($maxGapSeconds)) s apart (limit 60 s)")
+            $resourceGrowthOk = $false
+        }
+    }
     $firstHourLimit = $startedUtc.AddMinutes(60)
     $lastHourStart = $completedUtc.AddMinutes(-60)
-    $firstHourSup = @($supervisorSamples | Where-Object { (ConvertTo-DateTimeOffset $_.at_utc) -le $firstHourLimit })
-    $lastHourSup = @($supervisorSamples | Where-Object { (ConvertTo-DateTimeOffset $_.at_utc) -ge $lastHourStart })
-    if ($firstHourSup.Count -gt 0 -and $lastHourSup.Count -gt 0) {
-        $firstPvtMed = Get-Median @($firstHourSup | ForEach-Object { [double]$_.private_bytes })
-        $lastPvtMed = Get-Median @($lastHourSup | ForEach-Object { [double]$_.private_bytes })
-        $pvtGrowth = $lastPvtMed - $firstPvtMed
-        $firstHndMed = Get-Median @($firstHourSup | ForEach-Object { [double]$_.handles })
-        $lastHndMed = Get-Median @($lastHourSup | ForEach-Object { [double]$_.handles })
-        $hndGrowth = $lastHndMed - $firstHndMed
-
-        $sustainedMedianComparison = [ordered]@{
-            first_hour_median_private_bytes = $firstPvtMed
-            last_hour_median_private_bytes = $lastPvtMed
-            private_bytes_growth = $pvtGrowth
-            first_hour_median_handles = $firstHndMed
-            last_hour_median_handles = $lastHndMed
-            handle_growth = $hndGrowth
-            private_bytes_limit_exceeded = ($pvtGrowth -gt (8 * 1024 * 1024))
-            handles_limit_exceeded = ($hndGrowth -gt 8)
-        }
-        if ($pvtGrowth -gt (8 * 1024 * 1024)) {
-            $growthViolations.Add("Supervisor private memory grew by $pvtGrowth bytes (limit 8 MiB)")
+    foreach ($count in @(1, 2, 4, 8)) {
+        $plateauSamples = @($resourceSamples | Where-Object { [int]$_.plateau_vm_count -eq $count })
+        $groups = @($plateauSamples | Group-Object -Property {
+            if ($_.role -eq 'worker') { "worker:$($_.vm)" } else { [string]$_.role }
+        })
+        if (@($groups | Where-Object { $_.Name -eq 'supervisor' }).Count -eq 0) {
+            $growthViolations.Add("No supervisor resource samples at the $count-VM plateau")
             $resourceGrowthOk = $false
         }
-        if ($hndGrowth -gt 8) {
-            $growthViolations.Add("Supervisor handles grew by $hndGrowth handles (limit 8)")
-            $resourceGrowthOk = $false
+        foreach ($group in $groups) {
+            $label = "plateau_${count}_vms/$($group.Name)"
+            $first = @($group.Group | Where-Object { (ConvertTo-DateTimeOffset $_.at_utc) -le $firstHourLimit })
+            $last = @($group.Group | Where-Object { (ConvertTo-DateTimeOffset $_.at_utc) -ge $lastHourStart })
+            if ($first.Count -eq 0 -or $last.Count -eq 0) {
+                # A worker absent from either window did not survive across them.
+                if ($group.Name -eq 'supervisor') {
+                    $growthViolations.Add("Insufficient first/last 60-minute samples for $label")
+                    $resourceGrowthOk = $false
+                }
+                continue
+            }
+            $firstPvtMed = Get-Median @($first | ForEach-Object { [double]$_.private_bytes })
+            $lastPvtMed = Get-Median @($last | ForEach-Object { [double]$_.private_bytes })
+            $firstHndMed = Get-Median @($first | ForEach-Object { [double]$_.handles })
+            $lastHndMed = Get-Median @($last | ForEach-Object { [double]$_.handles })
+            $pvtGrowth = $lastPvtMed - $firstPvtMed
+            $hndGrowth = $lastHndMed - $firstHndMed
+            $sustainedMedianComparison[$label] = [ordered]@{
+                first_hour_median_private_bytes = $firstPvtMed
+                last_hour_median_private_bytes = $lastPvtMed
+                private_bytes_growth = $pvtGrowth
+                first_hour_median_handles = $firstHndMed
+                last_hour_median_handles = $lastHndMed
+                handle_growth = $hndGrowth
+                private_bytes_limit_exceeded = ($pvtGrowth -gt (8 * 1024 * 1024))
+                handles_limit_exceeded = ($hndGrowth -gt 8)
+            }
+            if ($pvtGrowth -gt (8 * 1024 * 1024)) {
+                $growthViolations.Add("$label private memory grew by $pvtGrowth bytes (limit 8 MiB)")
+                $resourceGrowthOk = $false
+            }
+            if ($hndGrowth -gt 8) {
+                $growthViolations.Add("$label handles grew by $hndGrowth (limit 8)")
+                $resourceGrowthOk = $false
+            }
         }
-    } else {
-        $growthViolations.Add('Insufficient 60-minute window samples for median comparison')
-        $resourceGrowthOk = $false
-    }
-} else {
-    # If run did not reach sustained 24-hour threshold
-    if (-not $meetsDuration) {
-        $growthViolations.Add('Run duration insufficient for 24-hour 60-minute median plateau comparison')
-        $resourceGrowthOk = $false
     }
 }
 

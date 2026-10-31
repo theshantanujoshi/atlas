@@ -247,11 +247,13 @@ RunResult Backend::run(const std::atomic<bool>& stop_requested) {
     const auto elapsed = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); };
     while (!stop_requested.load()) {
         WHV_RUN_VP_EXIT_CONTEXT context{};
-        check(WHvRunVirtualProcessor(impl_->partition, 0, &context, sizeof(context)), "WHvRunVirtualProcessor");
+        check(impl_->api.run_processor(impl_->partition, 0, &context, sizeof(context)), "WHvRunVirtualProcessor");
         ++result.exits;
         result.exit_reason = context.ExitReason;
         result.rip = context.VpContext.Rip;
-        if (stop_requested.load() || context.ExitReason == WHvRunVpExitReasonCanceled) {
+        // Classify by exit reason first. A halt, I/O or memory exit is the
+        // guest's own result even if a host stop arrived meanwhile.
+        if (context.ExitReason == WHvRunVpExitReasonCanceled) {
             result.outcome = Outcome::canceled;
             result.diagnostic = "Guest execution interrupted by host";
             break;
@@ -296,10 +298,23 @@ RunResult Backend::run(const std::atomic<bool>& stop_requested) {
             result.diagnostic = "Guest memory access outside permitted GPA mappings";
             break;
         }
+        if (stop_requested.load()) {
+            // Any other exit during a host stop is attributed to the stop.
+            result.outcome = Outcome::canceled;
+            result.diagnostic = "Guest execution interrupted by host";
+            break;
+        }
         result.diagnostic = "Unsupported guest exit: " + std::to_string(context.ExitReason);
         break;
     }
-    if (stop_requested.load()) { result.outcome = Outcome::canceled; result.diagnostic = "Host stop requested"; }
+    // Only a run the guest did not end itself becomes a host stop; a halt or
+    // a rejected guest exit that raced with the stop keeps its own result.
+    const bool guest_ended = result.outcome == Outcome::halted ||
+                             (result.outcome == Outcome::failed && !result.diagnostic.empty());
+    if (stop_requested.load() && !guest_ended) {
+        result.outcome = Outcome::canceled;
+        result.diagnostic = "Host stop requested";
+    }
     result.execution_ms = elapsed();
     return result;
 }
