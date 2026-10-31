@@ -1,0 +1,18 @@
+{
+  "started_utc": "2026-10-31T08:28:07.7438061Z",
+  "ended_utc": "2026-10-31T08:31:22.3047476Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "free_memory_kib": 1487480,
+  "free_virtual_kib": 1180032,
+  "cpu_load_percent": 29,
+  "process_count": 455,
+  "battery": [
+    {
+      "BatteryStatus": 2,
+      "EstimatedChargeRemaining": 64
+    }
+  ],
+  "executable_sha256_after": "8d6c1a15a753e20e887856925b803bd027455129f0b1c899449bb2ae4f61e8ca",
+  "vmm_sha256_after": "3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861"
+}

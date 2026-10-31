@@ -1,0 +1,41 @@
+{
+  "utc": "2026-10-31T08:25:52.8562420Z",
+  "target": "local Windows host",
+  "os": "Microsoft Windows 10.0.26300",
+  "architecture": "X64",
+  "mode": "partition-probe",
+  "partition_probe": "passed",
+  "checks": [
+    {
+      "operation": "WHvGetCapability(HypervisorPresent)",
+      "hresult": "0x00000000"
+    },
+    {
+      "operation": "WHvCreatePartition",
+      "hresult": "0x00000000"
+    },
+    {
+      "operation": "WHvSetPartitionProperty(ProcessorCount=1)",
+      "hresult": "0x00000000"
+    },
+    {
+      "operation": "WHvSetupPartition",
+      "hresult": "0x00000000"
+    },
+    {
+      "operation": "WHvCreateVirtualProcessor(0)",
+      "hresult": "0x00000000"
+    },
+    {
+      "operation": "WHvDeleteVirtualProcessor(0)",
+      "hresult": "0x00000000"
+    },
+    {
+      "operation": "WHvDeletePartition",
+      "hresult": "0x00000000"
+    }
+  ],
+  "success": true,
+  "error": null,
+  "hypervisor_present": true
+}
