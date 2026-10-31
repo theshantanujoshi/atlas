@@ -158,6 +158,16 @@ if(BUILD_TESTING)
         -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/benchmark integrity fixtures"
         -PowerShellExecutable "${POWERSHELL_EXECUTABLE}")
     set_tests_properties(benchmark_integrity PROPERTIES TIMEOUT 15 LABELS "policy;benchmark")
+    # The benchmark summarizer is Python; run its regression tests when an
+    # interpreter exists, and say so loudly when it does not.
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME benchmark_summary COMMAND Python3::Interpreter -I
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_summarize_benchmark.py")
+        set_tests_properties(benchmark_summary PROPERTIES TIMEOUT 30 LABELS "policy;benchmark")
+    else()
+        message(WARNING "Python 3 was not found; the benchmark_summary test is not registered.")
+    endif()
     add_test(NAME package_verifier COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/package-verifier-tests.ps1"
         -Verifier "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify-release-package.ps1"
