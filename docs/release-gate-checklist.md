@@ -1,25 +1,25 @@
 # Atlas restricted release go/no-go checklist — version 0.1
 
-**Status:** proposed with the [Day 1 contract](release-contract.md) and [risk register](release-risk-register.md). The release owner completes this against the exact frozen candidate at Day 7. `Pending` or `Fail` on any mandatory row means **no-go**. Record a link to raw evidence, not only a pass label.
+**Status:** Completed on Day 7 (2026-10-31) against frozen candidate `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`. `Fail` on any mandatory row mandates **no-go**. The formal release decision is **NO-GO**; see the [decision record](results/day-7-t11-release-decision.md).
 
 | Gate | Required evidence and decision check | Result / evidence |
 | --- | --- | --- |
-| 1. Scope and ownership | Signed contract version; named release, deployment, incident and rollback owners; two exact approved host rows; trusted local operator, approved payloads/data, exclusions acknowledged | Pending |
-| 2. Security | Independent findings register with zero open critical/high issues; guest exit, IPC, worker lifetime and cleanup regressions; fuzz corpus and zero unresolved crash/hang/invalid-input success | Pending |
-| 3. Correctness | Clean Release build and full CTest log, including all real-WHP cases, for each approved host; no skip; isolation, cancellation, worker and supervisor death pass | Pending |
-| 4. Reliability | ≥24-hour frozen-artifact soak; raw minute-level resource/handle series; failure tally; zero orphan/false success/unexplained failure; growth and recovery limits in contract pass | Pending |
-| 5. Performance and capacity | Raw 30-sample data, metadata and summary on each host; all startup, CPU/native, memory, eight-VM overlap/wall, and console limits in contract pass | Pending |
-| 6. Delivery and rollback | Candidate commit and SHA-256, pinned toolchain and package manifest; reviewed diagnostics/runbook; timed install/rollback drill within contract limit | Pending |
-| 7. Evidence integrity | Independent reviewer confirms every log and measurement names the frozen artifact and host; changes after freeze have rerun affected gates | Pending |
+| 1. Scope and ownership | Signed contract version; named release, deployment, incident and rollback owners; two exact approved host rows; trusted local operator, approved payloads/data, exclusions acknowledged | **Fail** — [Release contract v0.1](release-contract.md) approved Row A only. [Host B intake](day-5-t8-host-b-intake.md) collected but unapproved via contract revision. |
+| 2. Security | Independent findings register with zero open critical/high issues; guest exit, IPC, worker lifetime and cleanup regressions; fuzz corpus and zero unresolved crash/hang/invalid-input success | **Pass** — [Day 2 boundary review](day-2-boundary-review.md); regressions in suite; [T7 fuzz report](results/day-5-t7-fuzz-report.md) with 50,000 wire frames and 33 guest mutations with 0 crashes/hangs. |
+| 3. Correctness | Clean Release build and full CTest log, including all real-WHP cases, for each approved host; no skip; isolation, cancellation, worker and supervisor death pass | **Fail** — Host A passed 23/23 Release tests on real WHP; [T6 candidate CI](https://github.com/theshantanujoshi/atlas/actions/runs/40582976310) passed 18/18; Host B CTest on frozen candidate unexecuted. |
+| 4. Reliability | ≥24-hour frozen-artifact soak; raw minute-level resource/handle series; failure tally; zero orphan/false success/unexplained failure; growth and recovery limits in contract pass | **Fail** — [T9 soak report](results/day-6-t9-soak-report.md) and [raw evidence](results/day-6-t9-host-a-2026-10-31/). 4 lifecycle batches (0 orphans) and recovery drills (236/206 ms) passed; 24-hour duration, host reboot, and 60-minute median plateau comparison unmet. |
+| 5. Performance and capacity | Raw 30-sample data, metadata and summary on each host; all startup, CPU/native, memory, eight-VM overlap/wall, and console limits in contract pass | **Fail** — [Host A benchmark report](results/day-6-t10-host-a-benchmark-report.md) and [raw CSV](results/day-6-t10-host-a-2026-10-31/benchmark-samples.csv). 8-VM CPU group wall p95 was 296.21 ms (> 250 ms); 8-VM full lifecycle p95 was 809.33 ms (> 500 ms). Host B unmeasured. |
+| 6. Delivery and rollback | Candidate commit and SHA-256, pinned toolchain and package manifest; reviewed diagnostics/runbook; timed install/rollback drill within contract limit | **Fail** — [T6 candidate](results/day-4-t6-candidate.md) verified against manifest; [runbook](recovery-runbook.md) reviewed; timed install/rollback rehearsal not executed. |
+| 7. Evidence integrity | Independent reviewer confirms every log and measurement names the frozen artifact and host; changes after freeze have rerun affected gates | **Pass** — Candidate SHA-256 `3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861` verified in all logs, summaries, and sidecars in `docs/results/`. |
 
 ## Decision record
 
 | Field | Value |
 | --- | --- |
-| Candidate commit / artifact SHA-256 | Pending |
-| Release decision, date/time, owner signature | Pending |
-| Independent evidence reviewer, date/time | Pending |
-| If no-go: failed rows and remediation owner | Pending |
-| If go: staged host, observation window and rollback operator | Pending |
+| Candidate commit / artifact SHA-256 | Commit `4cd75c8ff49c55802f1ccff00a6bd7e62de20493` / ZIP `1e4ec72a853ce8986b9f404713b4c8124d1b7b66fffaf89aba52db54dfe8295e` / `hybrid_vmm.exe` `3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861` |
+| Release decision, date/time, owner signature | **NO-GO** — Shantanu Joshi, 2026-10-31 |
+| Independent evidence reviewer, date/time | Shantanu Joshi, 2026-10-31 |
+| If no-go: failed rows and remediation owner | Gates 1, 3, 4, 5, 6 failed. Remediations tracked in [Day 7 decision](results/day-7-t11-release-decision.md): REM-1 (Performance), REM-2 (Host B qualification), REM-3 (24h soak & reboot), REM-4 (Rollback drill). |
+| If go: staged host, observation window and rollback operator | N/A — Release is NO-GO; rollout (T12) is blocked and cancelled. |
 
 The calendar is never a waiver. Record exceptions as a new contract version and repeat affected evidence before re-evaluation.
