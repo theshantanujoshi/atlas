@@ -47,17 +47,25 @@ try {
     if ($result.fault_cancel_drills_completed -ne 2) {
         throw "Expected two fault/cancel drills, got $($result.fault_cancel_drills_completed)"
     }
-    if ($result.missing_required_evidence -contains 'fault-cancel') {
-        throw 'Result did not record fault/cancel coverage'
-    }
     if ($result.resource_samples_collected -lt 19) {
         throw "Expected resource samples for all plateaus, got $($result.resource_samples_collected)"
     }
     if ($result.recovery_drills_completed -ne 2) {
         throw "Expected two recovery drills, got $($result.recovery_drills_completed)"
     }
-    if ($result.missing_required_evidence -contains 'forced-worker-death' -or $result.missing_required_evidence -contains 'forced-supervisor-death') {
-        throw 'Result did not record recovery-drill coverage'
+    # missing_required_evidence is a fixed list in run-soak.ps1, so check the
+    # recorded drill events themselves for fault/cancel and recovery coverage.
+    $runEvents = @(Get-Content -LiteralPath (Join-Path $scratch 'events.jsonl') |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_ | ConvertFrom-Json })
+    foreach ($drill in @('deadline-fault', 'host-cancel')) {
+        if (@($runEvents | Where-Object { $_.PSObject.Properties['drill'] -and $_.drill -eq $drill -and $_.outcome -eq 'passed' }).Count -ne 1) {
+            throw "Events did not record a passing $drill drill"
+        }
+    }
+    foreach ($scenario in @('forced-supervisor-death-and-restart', 'forced-worker-death-and-smoke-recovery')) {
+        if (@($runEvents | Where-Object { $_.PSObject.Properties['scenario'] -and $_.scenario -eq $scenario -and $_.outcome -eq 'passed' }).Count -ne 1) {
+            throw "Events did not record a passing $scenario drill"
+        }
     }
 
     $summaryPath = Join-Path $scratch 'soak-summary.json'
@@ -137,32 +145,76 @@ try {
         $eventsList.Add(([ordered]@{ drill = 'host-restart'; outcome = 'passed' } | ConvertTo-Json -Compress))
         [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'events.jsonl'), $eventsList.ToArray())
 
-        # Samples with memory violation: 10 MiB growth (> 8 MiB)
-        $samplesList = [System.Collections.Generic.List[string]]::new()
-        for ($m = 0; $m -lt 70; $m++) {
-            $samplesList.Add(([ordered]@{ at_utc = $start24h.AddMinutes($m).ToString('o'); plateau_vm_count = 1; role = 'supervisor'; pid = 1000; private_bytes = 10MB; handles = 50 } | ConvertTo-Json -Compress))
+        # First and last 70 minutes of samples for each plateau's supervisor
+        # and one worker; $Growth overrides the last window for chosen groups.
+        function Write-ResourceSamples([hashtable]$Growth = @{}) {
+            $lines = [System.Collections.Generic.List[string]]::new()
+            foreach ($plateau in @(1, 2, 4, 8)) {
+                foreach ($group in @(@{ role = 'supervisor'; pid = 1000 + $plateau },
+                                     @{ role = 'worker'; vm = "w$plateau"; pid = 2000 + $plateau })) {
+                    $key = if ($group.role -eq 'worker') { "worker:$plateau" } else { "supervisor:$plateau" }
+                    $last = if ($Growth.ContainsKey($key)) { $Growth[$key] } else { @{ bytes = 12MB; handles = 52 } }
+                    for ($m = 0; $m -lt 70; $m++) {
+                        foreach ($window in @(@{ at = $start24h.AddMinutes($m); bytes = 10MB; handles = 50 },
+                                              @{ at = $end24h.AddMinutes(-70 + $m); bytes = $last.bytes; handles = $last.handles })) {
+                            $sample = [ordered]@{ at_utc = $window.at.ToString('o'); plateau_vm_count = $plateau; role = $group.role }
+                            if ($group.ContainsKey('vm')) { $sample.vm = $group.vm }
+                            $sample.pid = $group.pid
+                            $sample.private_bytes = $window.bytes
+                            $sample.handles = $window.handles
+                            $lines.Add(($sample | ConvertTo-Json -Compress))
+                        }
+                    }
+                }
+            }
+            [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'resource-samples.jsonl'), $lines.ToArray())
         }
-        for ($m = 0; $m -lt 70; $m++) {
-            $samplesList.Add(([ordered]@{ at_utc = $end24h.AddMinutes(-70 + $m).ToString('o'); plateau_vm_count = 1; role = 'supervisor'; pid = 1000; private_bytes = 20MB; handles = 50 } | ConvertTo-Json -Compress))
+        function Assert-ResourceGateFails([string]$Message) {
+            $summary = & $analyzer -EvidenceDirectory $violationScratch -AllowPartial
+            if ($summary.overall_passed -or $summary.failed_gates -notcontains 'gate_4_6_resource_growth_limits') {
+                throw $Message
+            }
         }
-        [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'resource-samples.jsonl'), $samplesList.ToArray())
 
-        $vSummary = & $analyzer -EvidenceDirectory $violationScratch -AllowPartial
-        if ($vSummary.overall_passed) { throw 'Resource memory violation was not flagged' }
-        if ($vSummary.failed_gates -notcontains 'gate_4_6_resource_growth_limits') {
-            throw 'gate_4_6_resource_growth_limits was not in failed_gates'
+        # Supervisor memory violation: 10 MiB growth (> 8 MiB) at the 1-VM plateau
+        Write-ResourceSamples @{ 'supervisor:1' = @{ bytes = 20MB; handles = 50 } }
+        Assert-ResourceGateFails 'Supervisor memory violation was not flagged'
+
+        # Surviving-worker violations are gated like the supervisor's
+        Write-ResourceSamples @{ 'worker:8' = @{ bytes = 200MB; handles = 5000 } }
+        Assert-ResourceGateFails 'Worker resource growth was not flagged'
+
+        # Missing resource evidence fails rather than passing vacuously
+        Remove-Item -LiteralPath (Join-Path $violationScratch 'resource-samples.jsonl')
+        Assert-ResourceGateFails 'Missing resource samples passed the growth gate'
+
+        # The harness's own declaration of missing per-minute sampling is honored
+        Write-ResourceSamples
+        $vResult.missing_required_evidence = @('per-minute-resource-samples')
+        [System.IO.File]::WriteAllText((Join-Path $violationScratch 'result.json'), ($vResult | ConvertTo-Json))
+        Assert-ResourceGateFails 'Declared missing per-minute samples passed the growth gate'
+
+        # A full-length run reported as incomplete still meets the duration gate
+        $vResult.status = 'incomplete'
+        [System.IO.File]::WriteAllText((Join-Path $violationScratch 'result.json'), ($vResult | ConvertTo-Json))
+        $incompleteSummary = & $analyzer -EvidenceDirectory $violationScratch -AllowPartial
+        if (-not $incompleteSummary.gates.gate_4_1_duration_24h.passed) {
+            throw 'A 24-hour incomplete run was reported as failing the duration gate'
         }
+        $vResult.status = 'passed'
+        $vResult.missing_required_evidence = @()
+        [System.IO.File]::WriteAllText((Join-Path $violationScratch 'result.json'), ($vResult | ConvertTo-Json))
+
+        # A failed batch does not count toward lifecycle coverage
+        $failedBatchEvents = @($eventsList | Where-Object { $_ -notmatch '"vm_count":8' }) +
+            @(([ordered]@{ vm_count = 8; batch_wall_ms = 10.0; outcome = 'failed' } | ConvertTo-Json -Compress))
+        [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'events.jsonl'), [string[]]$failedBatchEvents)
+        $batchSummary = & $analyzer -EvidenceDirectory $violationScratch -AllowPartial
+        if ($batchSummary.gates.gate_4_2_lifecycle_batches.passed) { throw 'A failed lifecycle batch counted as passed' }
+        [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'events.jsonl'), $eventsList.ToArray())
 
         # Clean 24-hour pass with memory growth within 8 MiB (+2 MiB) and handles (+2)
-        $samplesList.Clear()
-        for ($m = 0; $m -lt 70; $m++) {
-            $samplesList.Add(([ordered]@{ at_utc = $start24h.AddMinutes($m).ToString('o'); plateau_vm_count = 1; role = 'supervisor'; pid = 1000; private_bytes = 10MB; handles = 50 } | ConvertTo-Json -Compress))
-        }
-        for ($m = 0; $m -lt 70; $m++) {
-            $samplesList.Add(([ordered]@{ at_utc = $end24h.AddMinutes(-70 + $m).ToString('o'); plateau_vm_count = 1; role = 'supervisor'; pid = 1000; private_bytes = 12MB; handles = 52 } | ConvertTo-Json -Compress))
-        }
-        [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'resource-samples.jsonl'), $samplesList.ToArray())
-
+        Write-ResourceSamples
         $passSummary = & $analyzer -EvidenceDirectory $violationScratch -AllowPartial
         if (-not $passSummary.overall_passed) {
             throw "Synthetic 24h pass failed gates: $($passSummary.failed_gates -join ', ')"
