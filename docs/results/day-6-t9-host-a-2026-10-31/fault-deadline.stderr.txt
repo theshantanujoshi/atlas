@@ -1,0 +1,4 @@
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"vm_failure","vm":"f37bdc4aa","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"f37bdc4aa","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}

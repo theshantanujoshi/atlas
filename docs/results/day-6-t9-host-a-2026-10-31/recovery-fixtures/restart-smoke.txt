@@ -1,0 +1,6 @@
+create recovered smoke
+configure recovered
+start recovered
+wait recovered
+delete recovered
+quit

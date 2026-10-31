@@ -17,6 +17,16 @@ $startInfo.RedirectStandardError = $true
 $supervisor = [System.Diagnostics.Process]::new()
 $supervisor.StartInfo = $startInfo
 $workers = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
+
+function Test-HaltedSmokeSnapshot($Snapshot) {
+    $outcome = $Snapshot.PSObject.Properties['outcome']
+    return $Snapshot.state -eq 'stopped' -and
+        $Snapshot.failure_stage -eq 'none' -and
+        ($null -eq $outcome -or $outcome.Value -eq 'halted') -and
+        $Snapshot.rax -eq 42 -and
+        $Snapshot.output_hex -eq '2a'
+}
+
 try {
     if (-not $supervisor.Start()) { throw 'Cannot start test-owned supervisor' }
     foreach ($command in @(
@@ -69,11 +79,7 @@ try {
         [System.Threading.Tasks.Task]::WaitAll(@($stdout, $stderr))
         if ($restarted.ExitCode -ne 0) { throw "Restarted supervisor failed: $($stdout.Result) $($stderr.Result)" }
         $events = @($stdout.Result -split "`r?`n" | Where-Object { $_.StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json })
-        $smoke = @($events | Where-Object {
-            $_.event -eq 'wait' -and $_.name -eq 'recovered' -and $_.state -eq 'stopped' -and
-            $_.outcome -eq 'halted' -and
-            $_.rax -eq 42 -and $_.output_hex -eq '2a'
-        })
+        $smoke = @($events | Where-Object { $_.event -eq 'wait' -and $_.name -eq 'recovered' -and (Test-HaltedSmokeSnapshot $_) })
         if ($smoke.Count -ne 1) { throw 'Restarted supervisor did not complete the supported smoke workload' }
         $newWorkers = @($events | Where-Object { $_.event -eq 'create' } | ForEach-Object { [int]$_.worker_pid })
         foreach ($workerPid in $newWorkers) {
@@ -156,11 +162,7 @@ try {
         $_.event -eq 'inspect' -and $_.name -eq 'victim' -and $_.state -eq 'failed' -and
         $_.failure_stage -eq 'worker'
     }).Count -ne 1) { throw 'Forced worker death was not diagnosed as worker failure' }
-    if (@($events | Where-Object {
-        $_.event -eq 'wait' -and $_.name -eq 'recovered' -and $_.state -eq 'stopped' -and
-        $_.outcome -eq 'halted' -and
-        $_.rax -eq 42 -and $_.output_hex -eq '2a'
-    }).Count -ne 1) { throw 'Supported smoke workload did not recover after worker death' }
+    if (@($events | Where-Object { $_.event -eq 'wait' -and $_.name -eq 'recovered' -and (Test-HaltedSmokeSnapshot $_) }).Count -ne 1) { throw 'Supported smoke workload did not recover after worker death' }
     $watch.Stop()
     if ($watch.Elapsed.TotalMinutes -ge 10) { throw 'Worker recovery exceeded the approved 10-minute limit' }
     [pscustomobject]@{

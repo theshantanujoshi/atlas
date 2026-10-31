@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "evidence_directory": "D:\\hypervisor\\docs\\results\\day-6-t9-host-a-2026-10-31",
+  "executable_sha256": "3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861",
+  "run_id": "37bdc4aaa5ee4fad9e9eb6a827298355",
+  "started_at_utc": "2026-10-31T18:23:03.7411322+05:30",
+  "completed_at_utc": "2026-10-31T18:26:14.7965433+05:30",
+  "duration_minutes": 3.18,
+  "harness_status": "partial",
+  "overall_passed": false,
+  "failed_gates": [
+    "gate_4_1_duration_24h",
+    "gate_4_5_host_restart_drill",
+    "gate_4_6_resource_growth_limits"
+  ],
+  "gates": {
+    "gate_4_1_duration_24h": {
+      "required": "Continuous >= 24 hours (1440 minutes) on frozen candidate",
+      "observed_minutes": 3.18,
+      "passed": false
+    },
+    "gate_4_2_lifecycle_batches": {
+      "required": "Batches at 1, 2, 4, 8 VMs with zero unhandled crashes/orphans",
+      "completed_batches": 4,
+      "vm_counts_covered": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "passed": true
+    },
+    "gate_4_3_fault_cancel_drills": {
+      "required": "Deadline fault diagnosed as run failure; host cancel cleanly stopped",
+      "deadline_fault_passed": true,
+      "host_cancel_passed": true,
+      "passed": true
+    },
+    "gate_4_4_recovery_drills": {
+      "required": "Supervisor and worker death recovered within 10-minute limit",
+      "supervisor_recovery_passed": true,
+      "worker_recovery_passed": true,
+      "under_10_minutes": true,
+      "passed": true
+    },
+    "gate_4_5_host_restart_drill": {
+      "required": "Real host restart drill recorded with real-WHP full CTest pass",
+      "restart_drill_recorded": false,
+      "passed": false
+    },
+    "gate_4_6_resource_growth_limits": {
+      "required": "First/last 60-minute medians <= +8 MiB and <= +8 handles; zero orphan accumulation",
+      "violations": [
+        "Run duration insufficient for 24-hour 60-minute median plateau comparison"
+      ],
+      "passed": false
+    }
+  },
+  "resource_stats": {
+    "supervisor": {
+      "sample_count": 8,
+      "min_private_bytes": 770048.0,
+      "max_private_bytes": 880640.0,
+      "median_private_bytes": 825344.0,
+      "min_handles": 64.0,
+      "max_handles": 92.0,
+      "median_handles": 72.0
+    },
+    "plateau_1_vms": {
+      "sample_count": 4,
+      "median_private_bytes": 1452032.0,
+      "max_private_bytes": 2084864.0,
+      "median_handles": 62.5,
+      "max_handles": 64.0
+    },
+    "plateau_2_vms": {
+      "sample_count": 6,
+      "median_private_bytes": 2021376.0,
+      "max_private_bytes": 2097152.0,
+      "median_handles": 61.0,
+      "max_handles": 68.0
+    },
+    "plateau_4_vms": {
+      "sample_count": 10,
+      "median_private_bytes": 2027520.0,
+      "max_private_bytes": 2093056.0,
+      "median_handles": 61.0,
+      "max_handles": 76.0
+    },
+    "plateau_8_vms": {
+      "sample_count": 18,
+      "median_private_bytes": 2023424.0,
+      "max_private_bytes": 2084864.0,
+      "median_handles": 61.0,
+      "max_handles": 92.0
+    }
+  },
+  "sustained_median_comparison": null
+}

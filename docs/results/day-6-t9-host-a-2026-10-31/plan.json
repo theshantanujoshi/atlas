@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "executable": "D:\\hypervisor\\build\\t6-candidate-package\\atlas-4cd75c8ff49c-windows-x64\\bin\\hybrid_vmm.exe",
+  "executable_sha256": "3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861",
+  "duration_minutes": 1,
+  "vm_counts": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "workloads": [
+    "smoke",
+    "memory",
+    "benchmark",
+    "console-burst"
+  ],
+  "required_drills": [
+    "fault-cancel",
+    "forced-worker-death",
+    "forced-supervisor-death",
+    "host-restart"
+  ],
+  "evidence_status": "incomplete",
+  "run_id": "37bdc4aaa5ee4fad9e9eb6a827298355",
+  "started_at_utc": "2026-10-31T12:53:03.7180583+00:00"
+}
