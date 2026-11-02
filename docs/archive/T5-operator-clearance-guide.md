@@ -21,7 +21,7 @@ If Devaansh will be the operator *unfamiliar with the implementation*, do this t
 
 ### Owner-led alternative (not needed for the Devaansh-only route)
 
-1. Send Devaansh only [the recovery runbook](docs/recovery-runbook.md). Arrange a call or screen share. Do not send him the [observer guide](docs/recovery-tabletop-observer.md) yet.
+1. Send Devaansh only [the recovery runbook](../recovery-runbook.md). Arrange a call or screen share. Do not send him the [observer guide](../recovery-tabletop-observer.md) yet.
 2. On **your** machine, from the repository root, start the recorder command in [How to produce the missing qualification record](#how-to-produce-the-missing-qualification-record). You need the repository and the local executable because the recorder hashes them. Devaansh needs neither.
 3. Enter Devaansh's name, why he is unfamiliar with the implementation, and your name as observer. Press Enter to reveal **card 1 only**. Read or share the scenario. Allow him to search the runbook.
 4. Ask him for the three prompted answers: **diagnosis**, **immediate safe action**, and **evidence before return to use**. Type his words into the matching prompts without supplying missing steps or moving an answer to another card. Repeat for cards 2–6, revealing each only after the preceding card is complete. The recorder timestamps each reveal and completed answer.
@@ -34,7 +34,7 @@ If Devaansh will be the operator *unfamiliar with the implementation*, do this t
 
 The deliverables are a reviewed recovery runbook, a timed six-scenario operator tabletop, and recorded forced-death/restart recovery results. The six scenarios are unsupported Windows Hypervisor Platform (WHP), failed guest, unresponsive worker/control timeout, supervisor death, host restart, and rollback. The operator must diagnose each scenario, choose a safe action, and state exactly how supported service is verified. Atlas supports the built-in `smoke` workload on an approved Windows x64/WHP host; successful smoke means a fresh VM creates, configures, starts, waits for the expected result, and is deleted. The service is ephemeral: a restarted supervisor does not resume old VMs.
 
-The authoritative procedure is [the recovery runbook](docs/recovery-runbook.md). The [release contract](docs/release-contract.md) sets practical recovery clocks; the [observer guide](docs/recovery-tabletop-observer.md) defines what each tabletop answer must contain. Current task acceptance is recorded in [tasks/todo.md](tasks/todo.md).
+The authoritative procedure is [the recovery runbook](../recovery-runbook.md). The [release contract](../release-contract.md) sets practical recovery clocks; the [observer guide](../recovery-tabletop-observer.md) defines what each tabletop answer must contain. Current task acceptance is recorded in [tasks/todo.md](../../tasks/todo.md).
 
 ## Does Devaansh need the codebase or host?
 
@@ -92,7 +92,7 @@ Use a new filename for each run and retain the exit code, host identity, UTC sta
 
 ## How to produce the missing qualification record
 
-From the repository root, use the [tabletop worksheet](docs/recovery-tabletop.md) and the recorder. The observer may operate the recorder for a remote operator, but must transcribe the operator's words verbatim and record that method. Use a new output path so earlier evidence is not overwritten:
+From the repository root, use the [tabletop worksheet](../recovery-tabletop.md) and the recorder. The observer may operate the recorder for a remote operator, but must transcribe the operator's words verbatim and record that method. Use a new output path so earlier evidence is not overwritten:
 
 ```powershell
 pwsh -NoProfile -File tools/recovery-tabletop.ps1 -Executable .\build\Release\hybrid_vmm.exe -OutputPath .\docs\results\day-3-t5-operator-tabletop-new.json
@@ -108,9 +108,9 @@ The WHP probe is `pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition`. Fo
 
 ## Current evidence and exact gap
 
-- The current runbook and observer criteria exist. A reference-host practical refresh reported 18/18 Release CTests, a successful WHP probe and smoke, and test-owned supervisor/worker recovery in 252/191 ms; see the [practical record](docs/results/day-3-t5-current-practical-verification.md). The [T6 candidate record](docs/results/day-4-t6-candidate.md) also reports a clean real-WHP 18/18 CI run. These prove test-owned behavior on the recorded artifacts, not unfamiliar-human operation.
-- Devaansh Pathak was reported as an unfamiliar operator. The [owner-submitted 12-minute session review](docs/results/day-3-t5-devaansh-owner-submitted-tabletop-review.md) found a missing required check in every card and no drill artifacts for claimed live actions. Later [follow-up answers](docs/results/day-3-t5-follow-up-response-review.md) complete the timeout content route, but have no timing record tying them to that session; companion values were explicitly mock data.
-- A later [timed recorder JSON review](docs/results/day-3-t5-operator-tabletop-review.md) found six measured intervals and matching hashes, but answers shifted across cards, one empty action, and five empty verification fields. Its timestamps cannot be reassigned to reconstructed answers. It is not a six-card pass.
+- The current runbook and observer criteria exist. A reference-host practical refresh reported 18/18 Release CTests, a successful WHP probe and smoke, and test-owned supervisor/worker recovery in 252/191 ms; see the [practical record](../results/day-3-t5-current-practical-verification.md). The [T6 candidate record](../results/day-4-t6-candidate.md) also reports a clean real-WHP 18/18 CI run. These prove test-owned behavior on the recorded artifacts, not unfamiliar-human operation.
+- Devaansh Pathak was reported as an unfamiliar operator. The [owner-submitted 12-minute session review](../results/day-3-t5-devaansh-owner-submitted-tabletop-review.md) found a missing required check in every card and no drill artifacts for claimed live actions. Later [follow-up answers](../results/day-3-t5-follow-up-response-review.md) complete the timeout content route, but have no timing record tying them to that session; companion values were explicitly mock data.
+- A later [timed recorder JSON review](../results/day-3-t5-operator-tabletop-review.md) found six measured intervals and matching hashes, but answers shifted across cards, one empty action, and five empty verification fields. Its timestamps cannot be reassigned to reconstructed answers. It is not a six-card pass.
 - Consequently, the immediate T5 gap is a correctly recorded, timed, unfamiliar-human six-card pass with review and owner acceptance tied to the practical evidence. Claims of a human-run incident drill, actual host reboot, or actual rollback need separate raw host/process/artifact records and clock endpoints before being counted. Host reboot and rollback are also later release/soak gates; T5 completion by itself does not waive those gates.
 
 ## Final T5 deliverables
@@ -119,13 +119,13 @@ Hand over these local files and records together. Each must identify the same se
 
 | Deliverable | What it must contain | Current state |
 |---|---|---|
-| Reviewed recovery runbook | Six recovery routes, hold/escalation decisions, commands, expected results, and owner review | [Runbook](docs/recovery-runbook.md) exists and has owner review; update it if the final tabletop exposes ambiguity. |
+| Reviewed recovery runbook | Six recovery routes, hold/escalation decisions, commands, expected results, and owner review | [Runbook](../recovery-runbook.md) exists and has owner review; update it if the final tabletop exposes ambiguity. |
 | Raw timed tabletop JSON | One unfamiliar human operator's six complete cards, each with its own diagnosis, safe action, verification, reveal/answer UTC times; operator/observer identities, unfamiliarity basis, method, host, and runbook/executable hashes | A usable six-card pass is **missing**. The prior timed JSON has shifted and empty fields. |
-| Tabletop review | Raw JSON path and SHA-256; pass/fail/not-scored decision with reasons for each card; any runbook correction and affected-card rerun | Final passing review is **missing**. Use the [observer guide](docs/recovery-tabletop-observer.md). |
-| Practical recovery evidence | Approved host and executable identity; retained detailed real-WHP drill output for worker failure, control timeout, and supervisor death/restart; detection-to-verified-smoke times within 10 minutes; affected PID/VM, no-orphan/peer checks, failures/skips, probe and smoke output | Historical test-owned [drill record](docs/results/day-3-t5-current-practical-verification.md) and CI result exist. Reviewer must decide whether they sufficiently identify and support the exact practical checks; new claims or reruns need new raw logs. |
+| Tabletop review | Raw JSON path and SHA-256; pass/fail/not-scored decision with reasons for each card; any runbook correction and affected-card rerun | Final passing review is **missing**. Use the [observer guide](../recovery-tabletop-observer.md). |
+| Practical recovery evidence | Approved host and executable identity; retained detailed real-WHP drill output for worker failure, control timeout, and supervisor death/restart; detection-to-verified-smoke times within 10 minutes; affected PID/VM, no-orphan/peer checks, failures/skips, probe and smoke output | Historical test-owned [drill record](../results/day-3-t5-current-practical-verification.md) and CI result exist. Reviewer must decide whether they sufficiently identify and support the exact practical checks; new claims or reruns need new raw logs. |
 | Final delegated T5 decision | Dated, named assistant review/acceptance under Shantanu's 2026-10-28 delegation, linking the passing tabletop review, runbook version/hash, and practical evidence, with unresolved gaps stated | **Missing.** Previous sign-off covered runbook/responses but did not establish T5 acceptance. |
 
-Once these are complete and reviewed, update the T5 checkbox and evidence links in [tasks/todo.md](tasks/todo.md). A real host reboot, real rollback rehearsal, frozen-candidate 24-hour soak, second-host testing, and overall release decision have separate later gates. If one of those is claimed as T5 practical evidence, attach its actual host/artifact logs and timestamps; a plan or tabletop answer cannot stand in for execution.
+Once these are complete and reviewed, update the T5 checkbox and evidence links in [tasks/todo.md](../../tasks/todo.md). A real host reboot, real rollback rehearsal, frozen-candidate 24-hour soak, second-host testing, and overall release decision have separate later gates. If one of those is claimed as T5 practical evidence, attach its actual host/artifact logs and timestamps; a plan or tabletop answer cannot stand in for execution.
 
 ### Owner-led alternative: what Shantanu would provide
 

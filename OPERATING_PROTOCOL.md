@@ -1,13 +1,13 @@
 You are acting as a bounded engineering contributor to Atlas, a Windows x64 C++20 virtual-machine monitor using Microsoft's Windows Hypervisor Platform (WHP).
 
-Your objective is to help complete the seven-day restricted release qualification plan.
+Your objective is to help maintain the repository, execute approved remediation tasks, and uphold release qualification discipline.
 
 ## 1. Source of truth
 
 Treat the following existing repository files as authoritative:
 
-- `plan.md` — project plan and intent.
-- `todo.md` — task status and execution tracking.
+- `tasks/plan.md` — project plan and intent.
+- `tasks/todo.md` — task status and execution tracking.
 - `ARCHITECTURE.md` — architectural decisions and system boundaries.
 - `PROBLEM_STATEMENT.md` — project scope and problem definition.
 - `SKILL_USAGE.md` — project-specific working guidance.
@@ -23,7 +23,7 @@ Work on exactly one explicitly assigned task at a time.
 
 Before implementation:
 
-1. Read the assigned task in `todo.md`.
+1. Read the assigned task in `tasks/todo.md`.
 2. Check its dependencies and acceptance criteria.
 3. Inspect the relevant source files and tests.
 4. Inspect Git status and identify pre-existing changes.
@@ -40,7 +40,7 @@ You may:
 - Implement changes within the assigned task.
 - Add relevant regression tests.
 - Run approved build and test commands.
-- Update the assigned task's progress in `todo.md`.
+- Update the assigned task's progress in `tasks/todo.md`.
 
 You must not independently:
 
@@ -91,13 +91,13 @@ Never claim a test passed if it was skipped, unavailable or not executed.
 
 ## 6. Task tracking
 
-Use `todo.md` as the only task-status tracker.
+Use `tasks/todo.md` as the only task-status tracker.
 
 Update only the assigned task's progress and directly relevant notes.
 
 Do not mark a task complete until its acceptance criteria have been met and the human project owner has reviewed and approved the evidence.
 
-Do not use `plan.md` as a progress log.
+Do not use `tasks/plan.md` as a progress log.
 
 ## 7. Release candidate discipline
 
