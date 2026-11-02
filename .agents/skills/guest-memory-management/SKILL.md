@@ -11,38 +11,39 @@ Use this skill when designing, inspecting, modifying, or testing guest physical 
 
 ## Atlas Memory Model
 
-Atlas maps guest physical memory in page-aligned 4 KiB chunks using `WHvMapGpaRange`:
+Atlas maps guest physical memory in page-aligned 4 KiB chunks using `WHvMapGpaRange`. The host backing for a GPA is the allocation base plus the same offset:
 
-| Segment | GPA Range | Host Protection | Guest Purpose |
+| Segment | GPA Range | Map Flags | Guest Purpose |
 |:---|:---|:---|:---|
-| **Code** | `0x1000`–`0x1FFF` | `WHvMapGpaRangeFlagRead` \| `WHvMapGpaRangeFlagExecute` | Built-in program instructions |
-| **Data** | `0x2000`–`0x2FFF` | `WHvMapGpaRangeFlagRead` \| `WHvMapGpaRangeFlagWrite` | Read/write scratch space |
-| **Stack** | `0x3000`–`0x3FFF` | `WHvMapGpaRangeFlagRead` \| `WHvMapGpaRangeFlagWrite` | Stack memory (`Rsp = 0x3FF0`) |
+| **Code** | `0x1000`–`0x1FFF` | `WHvMapGpaRangeFlagRead` \| `WHvMapGpaRangeFlagExecute` | Built-in program instructions (at most 4,096 bytes) |
+| **Data** | `0x2000`–`0x2FFF` | `WHvMapGpaRangeFlagRead` \| `WHvMapGpaRangeFlagWrite` | Seed and final data word at `0x2000` |
+| **Stack** | `0x3000`–`0x3FFF` | `WHvMapGpaRangeFlagRead` \| `WHvMapGpaRangeFlagWrite` | Stack memory (`Rsp = 0x3FFE`) |
 
-### Constraints & Security Guarantees
-1. **Unmapped Addresses:** All GPAs outside `0x1000`–`0x3FFF` are unmapped. An access to any unmapped GPA triggers `WHvRunVpExitReasonMemoryAccess` and transitions the VM to `failed` state with `failure_stage: run`.
-2. **Execution Protection:** Code memory is read-only and executable; writing to `0x1000`–`0x1FFF` triggers a memory access fault.
-3. **Host Virtual Address Backing:** Backing memory is allocated via `VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)` on the host.
-4. **Clean Unmapping & Teardown:**
-   - Call `WHvUnmapGpaRange` for all mapped ranges before deleting the WHP partition.
-   - Deallocate backing host pages with `VirtualFree(..., 0, MEM_RELEASE)` with retry logic for pending WHP references.
+### Constraints & Security Properties
+1. **Unmapped Addresses:** All GPAs outside `0x1000`–`0x3FFF` are unmapped, even though the whole configured RAM size (64 KiB–16 MiB, page-aligned) is committed on the host. An access to an unmapped GPA causes `WHvRunVpExitReasonMemoryAccess`; the VM becomes `failed` with `failure_stage: run`.
+2. **Execution Protection:** Code memory is read and execute only; a write to `0x1000`–`0x1FFF` causes a memory-access exit. Data and stack pages are not executable.
+3. **Host Backing:** One `VirtualAlloc(nullptr, ram_bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)` allocation per VM, inside that VM's worker process. `Backend::load` zeroes it before each run.
+4. **Clean Unmapping & Teardown (`Backend::close`):**
+   - Delete the vCPU, call `WHvUnmapGpaRange` for every mapped range in reverse order, then delete the partition.
+   - Release the backing with `VirtualFree(..., 0, MEM_RELEASE)` only after the partition was deleted. If partition deletion fails, the memory is kept so a surviving partition can never reference freed memory; a later `close` retries.
 
 ## Key Source Files
-- [src/backend.cpp](file:///D:/hypervisor/src/backend.cpp): `Backend::allocate_memory()`, `Backend::map_guest_memory()`, `Backend::unmap_guest_memory()`.
-- [include/backend.hpp](file:///D:/hypervisor/include/backend.hpp): Memory configuration structures.
-- [tests/hardware_tests.cpp](file:///D:/hypervisor/tests/hardware_tests.cpp): Exercises real WHP mapping, unmapped access faults, and cross-VM isolation.
+- [src/backend.cpp](../../../src/backend.cpp): `Backend::Backend` (allocation and mapping), `Backend::load`, `Backend::read_u32`/`write_u32`, `Backend::Impl::close` (unmapping and release).
+- [include/hybrid/backend.hpp](../../../include/hybrid/backend.hpp): `Backend` and the injectable `WhpApi` table.
+- [include/hybrid/config.hpp](../../../include/hybrid/config.hpp): `validate_config` (RAM size) and `validate_range` (GPA range checks).
+- [tests/hardware_tests.cpp](../../../tests/hardware_tests.cpp): Real WHP mapping, unmapped and permission faults, and cross-VM isolation.
 
 ## Verification Procedures
 
-1. **Verify Mapping and Unmapping:**
+1. **Verify Mapping, Unmapping and Cleanup Failure Paths:**
    ```powershell
-   ctest --test-dir build -C Release -R '^whp_lifecycle$' --output-on-failure
+   ctest --test-dir build -C Release -R '^whp_setup$' --output-on-failure
    ```
-2. **Verify Memory Faults on Unmapped GPA Access:**
-   ```powershell
-   ctest --test-dir build -C Release -R '^whp_io$' --output-on-failure
-   ```
-3. **Verify Cross-VM Memory Isolation:**
+2. **Verify Memory Faults and Permissions:**
    ```powershell
    ctest --test-dir build -C Release -R '^whp_isolation$' --output-on-failure
+   ```
+3. **Verify Cross-VM Memory Isolation (distinct data at identical GPAs):**
+   ```powershell
+   ctest --test-dir build -C Release -R '^(whp_isolation|workers)$' --output-on-failure
    ```

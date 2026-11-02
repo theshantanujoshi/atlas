@@ -11,32 +11,34 @@ Use this skill when developing, testing, or auditing communication protocols bet
 
 ## Supervisor-Worker Process Architecture
 
-Atlas employs a process-per-VM design to prevent WHP multi-partition contention within a single host process:
-1. **Supervisor Process (`hybrid_vmm.exe`):**
-   - Owns the local CLI/script command interface and VM admission registry (at most 8 concurrent VMs).
-   - Launches worker processes with internal `--worker` CLI flags.
-   - Enforces 5-second control transaction deadlines on all IPC requests.
-2. **Worker Process (`hybrid_vmm.exe --worker ...`):**
-   - Runs in isolated user-mode process space under the operator account.
+Atlas employs a process-per-VM design because a second live WHP partition mapping failed inside one host process on the reference host:
+1. **Supervisor Process (`hybrid_vmm.exe`, or `hybrid_benchmark.exe` for measurement):**
+   - `hybrid_vmm.exe` alone owns the local CLI/script command interface and the VM admission registry (at most 8 VM reservations, 128 MiB of configured RAM). `hybrid_benchmark.exe` creates `WorkerVm` instances directly, without the CLI or admission registry.
+   - Launches each worker as `hybrid_vmm.exe --worker` from its own directory.
+   - Enforces a 5-second bound on every control exchange, and fails a VM still running `deadline_ms` + 5 s after start.
+2. **Worker Process (`hybrid_vmm.exe --worker`):**
+   - Runs under the operator account (same token as the supervisor).
    - Owns exactly one `Vm` instance, one WHP partition, and one vCPU.
-   - Communicates strictly via anonymous pipes (`stdin`/`stdout`).
+   - Communicates only via anonymous pipes on its standard input and output.
 3. **Windows Job Objects & Lifetime Guarantees:**
-   - Worker processes are spawned assigned to individual Windows Job Objects via `PROC_THREAD_ATTRIBUTE_JOB_LIST` at creation.
-   - Configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
-   - If the supervisor terminates (cleanly or abnormally), Windows automatically terminates all child workers, eliminating orphan hypervisor processes.
+   - Workers are created suspended and assigned to their own Job Object at creation via `PROC_THREAD_ATTRIBUTE_JOB_LIST`.
+   - The job is configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; the limit and job membership are verified before `ResumeThread`.
+   - `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` limits inheritance to the worker's three standard handles.
+   - If the supervisor terminates (cleanly or abnormally), Windows terminates its workers.
 4. **Wire Framing Protocol:**
-   - Transport: Anonymous pipes with bounded synchronous I/O.
-   - Frame Header: Magic bytes, protocol version (v3), payload length.
-   - Maximum Request Size: **4,096 bytes**.
-   - Maximum Reply Size: **262,144 bytes (256 KiB)**.
-   - Bounded JSON snapshots on stdout; bounded structured JSON diagnostics on stderr.
+   - Transport: anonymous pipes (65,536-byte buffers), one synchronous request/reply at a time.
+   - Frame header (16 bytes, little-endian): magic `0x31505648`, protocol version 3, command (1–6), body length.
+   - Maximum request body: **4,096 bytes**. Maximum reply body: **262,144 bytes (256 KiB)**.
+   - Worker pipes carry binary frames only. JSON appears on the supervisor's own stdout (snapshots) and stderr (diagnostics).
 
 ## Key Source Files
-- [src/wire.cpp](file:///D:/hypervisor/src/wire.cpp): Frame serialization, deserialization, length and version validation.
-- [src/worker_transport.cpp](file:///D:/hypervisor/src/worker_transport.cpp): Process spawning, pipe creation, handle inheritance mitigation, job object attachment.
-- [src/worker_server.cpp](file:///D:/hypervisor/src/worker_server.cpp): Worker-side command dispatch loop.
-- [tests/worker_launch_tests.cpp](file:///D:/hypervisor/tests/worker_launch_tests.cpp): Unit tests for `PROC_THREAD_ATTRIBUTE_JOB_LIST` and process launch failure handling.
-- [tests/supervisor-death.ps1](file:///D:/hypervisor/tests/supervisor-death.ps1): Validates zero worker orphan accumulation upon abrupt supervisor kill.
+- [src/wire.cpp](../../../src/wire.cpp): Frame, configuration and reply encoding and validation.
+- [src/worker_transport.cpp](../../../src/worker_transport.cpp): Process launch, pipes, handle-inheritance restriction, job assignment, deadline-aware frame reads, termination.
+- [src/worker_vm.cpp](../../../src/worker_vm.cpp): Supervisor-side exchange, reply validation and fail-closed handling.
+- [src/worker_server.cpp](../../../src/worker_server.cpp): Worker-side command dispatch loop.
+- [tests/worker_launch_tests.cpp](../../../tests/worker_launch_tests.cpp): `PROC_THREAD_ATTRIBUTE_JOB_LIST`, pre-resume verification and launch failure handling.
+- [tests/supervisor-death.ps1](../../../tests/supervisor-death.ps1): Workers terminate when the supervisor is killed.
+- [docs/wire-protocol.md](../../../docs/wire-protocol.md): Full message format and validation rules.
 
 ## Verification Procedures
 
@@ -46,7 +48,7 @@ Atlas employs a process-per-VM design to prevent WHP multi-partition contention 
    ```
 2. **Verify Worker Launch and Lifetime Management:**
    ```powershell
-   ctest --test-dir build -C Release -R '^(worker_launch|workers|worker_faults)$' --output-on-failure
+   ctest --test-dir build -C Release -R '^(worker_launch|workers|worker_faults|worker_terminal_replies)$' --output-on-failure
    ```
 3. **Verify Abrupt Supervisor Death and No-Orphan Guarantee:**
    ```powershell
