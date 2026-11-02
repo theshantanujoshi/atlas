@@ -39,7 +39,9 @@ data-execute and unmapped-access failures, an unchanged host sentinel, bounded
 IPC rejection, worker crash/timeout handling and job cleanup after supervisor
 death. The [T7 campaign](results/day-5-t7-fuzz-report.md) also exercised 50,000
 deterministic wire mutations and 66 real-WHP negative guest runs across the
-current and frozen T6 executables. These are specified scenarios, not a proof
+current and frozen T6 executables; their recorded diagnostics also satisfy the
+stricter per-payload check that `tools/fuzz-guest-exits.ps1` applies since
+2026-10-31. These are specified scenarios, not a proof
 that arbitrary guest code cannot exploit the VMM or underlying platform. No
 independent penetration test or production security certification has been
 performed.
@@ -48,7 +50,8 @@ The worker protocol is anonymous-pipe-only and currently version 3. It transmits
 bounded fields rather than pointers/handles. Requests are at most 4,096 bytes,
 replies at most 256 KiB, output at most 64 KiB and diagnostics at most 4,096
 bytes. A five-second supervisor control transaction bound applies separately
-from each guest's 1–60,000 ms worker watchdog. A WHP call or Windows cleanup
+from each guest's 1–60,000 ms worker watchdog, and the supervisor fails a VM
+(stage `worker`) that is still not finished `deadline_ms` + 5 s after `start`. A WHP call or Windows cleanup
 failure can still affect availability; process-level CTest timeouts and failure
 snapshots make tested cases visible.
 
@@ -81,8 +84,13 @@ The native baseline runs the equivalent 32-bit recurrence in optimized C++;
 guest execution uses explicit x86 bytes with WHP transitions. Their instruction
 sequences and setup costs differ. The [benchmark report](results/benchmark-report.md)
 states the paired timing boundary and separate process/WHP/IPC costs. The
-reviewed performance thresholds pass on the recorded host and workload; the
-current project does not claim the overhead is generally acceptable elsewhere.
+2026-10-24 prototype dataset meets the reviewed thresholds on the recorded host.
+The 2026-10-31 [T10 run](results/day-6-t10-host-a-benchmark-report.md) of the
+frozen candidate on the same host failed two release gates: eight-VM CPU batch
+wall-time p95 296.2 ms against 250 ms, and eight-VM full create-through-cleanup
+p95 809.3 ms against 500 ms. The project does not claim the overhead is
+generally acceptable on any host. See [benchmarking](benchmarking.md) for the
+method.
 
 Future milestones are a reviewed device protocol and real storage/network
 backends, explicit guest loader/boot contract, tests on another Windows/CPU
