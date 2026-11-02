@@ -4,3 +4,16 @@
 *.user
 *.pdb
 /docs/results/day-3-t5-*.log
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# IDE and editor files
+.vs/
+.vscode/
+.idea/
+
+# Node dependencies
+node_modules/
+

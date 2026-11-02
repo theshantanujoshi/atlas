@@ -72,8 +72,8 @@ From Developer PowerShell for the installed Build Tools, use:
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
-./build/Release/hybrid_benchmark.exe --samples 30 --warmups 3 > docs/results/benchmark-samples.csv
-D:/python.exe tools/summarize-benchmark.py docs/results/benchmark-samples.csv > docs/results/benchmark-summary.json
+./build/Release/hybrid_benchmark.exe --samples 30 --warmups 3 > build/benchmark-samples.csv
+py -3 tools/summarize-benchmark.py build/benchmark-samples.csv > build/benchmark-summary.json
 ```
 
 CTest runs the script-based checks with PowerShell 7 or newer. Configuration
@@ -85,7 +85,7 @@ The first policy build failed on the three missing validation functions. The
 2026-10-30 local debugging audit ran the then-current Release suite on the
 reference WHP host and passed 23/23, including policy, wire fuzzing, real WHP
 execution and isolation, worker/process failure, CLI, recovery, benchmark,
-probe-contract, and package-verifier checks. Run `ctest` against the source and
+probe-contract, and package-verifier checks. The current suite contains 24 tests on `main`. Run `ctest` against the source and
 build under review; a historical count does not validate a changed suite. The
 dated 2026-10-24
 [functional results](results/functional-results.md) and
