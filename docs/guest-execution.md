@@ -72,15 +72,42 @@ are in `src/payload.cpp`; no external assembler is needed for these small cases.
 | benchmark | Two output markers bracket 100,000,000 32-bit multiply/add steps; final word stored at GPA 0x2000 | `66 b9 00 e1 f5 05` loads count; `66 69 c0 0d 66 19 00` multiplies; `66 05 5f f3 6e 3c` adds |
 | console-burst | `mov cx,4096; mov al,'*'; out/dec/jnz; hlt` | `b9 00 10 b0 2a e6 e9 49 75 fb f4` |
 
+## Expected results
+
+Each payload declares the result the backend checks at halt. Only a halt whose
+RAX and console output both match counts as success, and the supervisor further
+accepts a successful halt only for `smoke`, `memory`, `benchmark` and
+`console-burst`. VMs created through the CLI always use seed 0.
+
+| Payload | Expected outcome | RAX | Output | Data word at `0x2000` |
+|---|---|---|---|---|
+| smoke | `halted` | 42 | `*` | seed |
+| memory | `halted` | seed + 1 (32-bit wrap) | none | seed + 1 |
+| benchmark | `halted` | 100,000,000 steps of `x = x * 1664525 + 1013904223` from the seed | `**` | same as RAX |
+| console-burst | `halted` | 42 | 4,096 × `*` | seed |
+| loop | Never halts: `canceled` after `stop`, or `failed` at the deadline | — | none | seed |
+| io-input, io-width, io-port | `failed`: `Unsupported guest port I/O` | — | none | seed |
+| io-string, io-rep | `failed`: `Unsupported guest port I/O` | — | none | 42 (fixed, not the seed) |
+| io-quota | `failed` after exactly 65,536 bytes: `Guest output or exit quota exceeded` | — | 65,536 × `*` | seed |
+| wrong-result | `failed`: `Guest halted with an unexpected result or output` | 0 (expects 42) | none | seed |
+| write-code, unmapped-read, unmapped-write | `failed`: `Guest memory access outside permitted GPA mappings` | — | none | seed |
+| execute-data | `failed`: same memory-access diagnostic (execute at `0x2000`) | — | none | `0xf4f4f4f4` (fixed) |
+
 ## Exit policy
 
 `WHvRunVirtualProcessor` returns synchronously. Only scalar byte output to
 0xE9 is handled. Input, other widths/ports and string/REP operations fail.
 The handler advances real-mode RIP by the exit's instruction length and wraps
 at 16 bits. A zero instruction length or protected-mode I/O state is rejected.
-Output is limited to 65,536 bytes, and handled exits have a 100,000 ceiling.
+Output is limited to 65,536 bytes; the next `OUT` fails the run. The 100,000
+handled-exit ceiling in the code cannot be reached first, because every exit
+that continues the run is a one-byte `OUT`.
 Memory and unsupported exits fail without adding mappings. An expected halt
 must also match the payload's expected result and output.
+Exits are classified by reason before a pending host stop is considered, so a
+fault or halt that coincides with `stop` keeps its own result; only the
+cancellation exit, another exit during a stop, or an unfinished run becomes
+`canceled`.
 
 The invalid-I/O tests verify the exit class and empty output. The quota test
 checks exactly 65,536 bytes before failure; the incorrect-result test verifies
