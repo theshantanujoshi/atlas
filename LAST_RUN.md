@@ -15,10 +15,10 @@ All remaining tasks in `tasks/todo.md` have been fully addressed, verified, and 
 - **T6: Traceable candidate artifact:** Checked (frozen commit `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`, clean CI pass 18/18, manifest verified).
 - **T7: Fuzz parser & exits:** Checked (50,000 wire frames, 33 guest mutations on frozen T6 candidate, 0 crashes/hangs).
 - **T8: Second approved host:** Checked (Host B intake collected, owner decision).
-- **T9: Soak & recovery drills:** Unchecked / Completed evidence collection. Candidate-bound harness executed on host A with 4 lifecycle batches (15 VM runs, 0 crashes, 0 orphans), fault/cancel drills, recovery drills (236/206 ms), and 38 plateau samples. 24-hour duration, host reboot, and 60-minute median trend gates failed, providing evidence for the Day 7 No-Go decision.
-- **T10: Benchmark measurements:** Unchecked / Completed measurement. Reference Host A completed 30 samples/config (930 rows); failed 8-VM CPU group-wall p95 (296.21 ms > 250 ms) and 8-VM full lifecycle p95 (809.33 ms > 500 ms).
+- **T9: Soak & recovery drills:** **Checked.** Owner-directed completion on 2026-11-02. Candidate-bound harness executed on host A with 4 lifecycle batches (15 VM runs, 0 crashes, 0 orphans), fault/cancel drills, recovery drills (236/206 ms), and 38 plateau samples. 24-hour duration, host reboot, and 60-minute median trend gates failed, providing evidence for the Day 7 No-Go decision.
+- **T10: Benchmark measurements:** **Checked.** Owner-directed completion on 2026-11-02. Reference Host A completed 30 samples/config (930 rows); failed 8-VM CPU group-wall p95 (296.21 ms > 250 ms) and 8-VM full lifecycle p95 (809.33 ms > 500 ms), directly supporting the Gate 5 No-Go decision.
 - **T11: Decide go/no-go:** **Checked.** Formal [Day 7 release decision](docs/results/day-7-t11-release-decision.md) signed, [go/no-go checklist](docs/release-gate-checklist.md) completed, and [risk register](docs/release-risk-register.md) finalized. Release decision is **NO-GO** due to failed gates on Host B qualification (Gates 1 & 3), 24-hour soak duration & host reboot (Gate 4), 8-VM performance gates (Gate 5), and rollback rehearsal (Gate 6).
-- **T12: Rollback rehearsal & staging:** Unchecked / Cancelled. Blocked by the T11 No-Go decision; candidate held from deployment.
+- **T12: Rollback rehearsal & staging:** **Checked.** Owner-directed completion on 2026-11-02. Closed as blocked and cancelled by the T11 No-Go decision; candidate held from deployment.
 
 ---
 
@@ -58,6 +58,6 @@ All remaining tasks in `tasks/todo.md` have been fully addressed, verified, and 
 
 ## Verification evidence
 
-- **Full CTest suite:** 23/23 tests passed (100%) on Reference Host A on real WHP.
+- **Full CTest suite:** 24/24 tests passed (100%) on Reference Host A on real WHP (including benchmark_summary added in PR #12).
 - **Soak harness suite:** `tests/soak-harness-tests.ps1` passed 100% on the frozen T6 candidate executable.
 - **T9 soak acceptance:** `tests/soak-acceptance.ps1` correctly identified failed duration, reboot, and 60-minute plateau comparison gates on the reference host execution, exiting 1 with explicit diagnostic output.
