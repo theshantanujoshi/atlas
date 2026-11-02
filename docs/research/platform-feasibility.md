@@ -1,5 +1,7 @@
 # Platform feasibility research
 
+> **Status note (added 2026-11-03).** Historical research note. The platform decision is recorded in [ADR 0001](../adr/0001-whp.md); the one-partition-per-process constraint found later is recorded in the [process amendment](../architecture-process-amendment.md) and [ADR 0002](../adr/0002-worker-processes.md).
+
 Research date: 2026-10-24. Status: provisional recommendation for architecture review; no implementation or local guest execution has been verified.
 
 ## Question and scope

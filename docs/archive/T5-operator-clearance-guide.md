@@ -1,5 +1,7 @@
 # T5 — Recovery runbook and operator clearance
 
+> **Status note (added 2026-11-03).** Archived guide. T5 was checked by owner decision on 2026-10-30; statements below that T5 is open describe the status at the time. See [project status](../project-status.md).
+
 **Status (2026-10-28): Open.** T5 is Day 3 task 5 in the Atlas plan. Its purpose is to show that an operator unfamiliar with the implementation can use the recovery runbook to restore the supported local service after failures. T5 is a prerequisite for the later 24-hour soak and recovery task (T9); it is not itself a release approval.
 
 **Delegation (2026-10-28):** Shantanu Joshi asked Devaansh to be the sole T5 contributor, with no owner participation in the session or drills, and asked the assistant to review the submission and green-flag T5 if the evidence qualifies. The assistant's role is **post-submission evidence reviewer**, not a claimed live witness. No approval is implied before the evidence is reviewed.

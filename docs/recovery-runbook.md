@@ -94,6 +94,15 @@ successful merely because a separate smoke guest passed. If a focused or full
 Release CTest is required by the release gate, run it on real WHP and record
 pass/fail/skip separately; a skip is not success.
 
+> **Note (added 2026-11-03, documentation audit; not part of the signed text):**
+> `tools/recovery-smoke.ps1` requires the `outcome` field in the `wait` snapshot.
+> That field was added to the CLI on 2026-10-30 (commit `642992b`), after the
+> frozen T6 candidate (`4cd75c8`). Against the frozen candidate executable the
+> script therefore fails even when the guest succeeds. For that executable, run
+> the same five commands through `hybrid_vmm.exe --script` and check the `wait`
+> event for `state:stopped`, `failure_stage:none`, `rax:42` and `output_hex:2a`,
+> and record that the manual check was used.
+
 From the approved host's Developer PowerShell, use the built Release tests
 for the incident-specific checks below. Preserve complete CTest output and
 identify every failure or skip; an unavailable test binary is missing
@@ -312,4 +321,30 @@ approved artifact, or a frozen-candidate release. The
 [tabletop worksheet](recovery-tabletop-worksheet.md) must preserve actual
 operator answers and review. A process termination, host reboot, binary
 replacement, or direct job-membership validation is a separately authorized
-practical drill. Until the human review and missing evidence exist, T5 is open.
+practical drill. As of 2026-10-30, T5 is checked in the task ledger by an
+explicit owner decision; the timed tabletop and the other missing evidence listed
+above were not produced (see the [tabletop waiver request](results/day-5-t5-tabletop-owner-waiver-request.md)
+and [project status](project-status.md)). This status does not change the evidence
+required by this runbook.
+
+## Diagnosis reference (added 2026-11-03)
+
+This reference was added during a documentation audit and is not part of the
+2026-10-27 sign-off. It maps observable signals to the cards above; the CLI,
+diagnostics and failure stages are defined in the [CLI reference](cli.md),
+[diagnostic schema](diagnostic-schema.md) and [architecture](../ARCHITECTURE.md#failure-propagation-and-diagnostics).
+
+| Signal | Meaning | Card |
+|---|---|---|
+| Probe exit 1, or `failure_stage:configure` naming a WHP call such as `WHvCreatePartition` or `WHvSetupPartition` | WHP unavailable or partition setup failed on this host | 1 |
+| `failure_stage:run` with `Execution deadline exceeded` | Guest exceeded its deadline | 2 |
+| `failure_stage:run` with a memory-access, port I/O or unexpected-result diagnostic | The guest itself failed; for built-in workloads this indicates a defect or a fault fixture | 2 |
+| `failure_stage:protocol` or `worker` mentioning a timed-out control transaction | Unresponsive worker (five-second bound) | 3 |
+| `failure_stage:worker` with `Worker process exited unexpectedly` | Worker died; the VM is failed and its job was terminated | 3 |
+| `failure_stage:worker` with `Worker exceeded its supervisor execution bound` | VM still running `deadline_ms` + 5 s after start; treat like an unresponsive worker | 3 |
+| `failure_stage:shutdown` or `cleanup` | Worker did not exit cleanly, or WHP/memory cleanup reported an error; check for a surviving worker before reuse | 3 |
+| Supervisor process gone; workers should have exited with it | Supervisor death | 4 |
+
+The supervisor exits with code 0 when no command or VM failed, 1 when any did
+(even if later commands succeeded), and 2 for invalid arguments or an unreadable
+script. A failed VM keeps its count and RAM reservation until it is deleted.
