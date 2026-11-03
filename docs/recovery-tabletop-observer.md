@@ -1,5 +1,7 @@
 # Day 3 tabletop observer guide
 
+> **Status note (added 2026-11-03).** This guide and its review record date from 2026-10-27. Later sessions and their reviews are listed under [recorded sessions](recovery-tabletop.md#recorded-sessions). T5 was checked by owner decision on 2026-10-30 without a passing timed tabletop; statements below that T5 is blocked describe the status at that time. See [project status](project-status.md).
+
 Use this only after the operator completes the
 [timed tabletop](recovery-tabletop.md). The operator should use the
 [runbook](recovery-runbook.md), not this guide, while answering. The observer

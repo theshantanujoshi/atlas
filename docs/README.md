@@ -1,0 +1,80 @@
+# Atlas documentation
+
+This index lists every maintained document by audience and labels its status.
+Start with the [project README](../README.md) for an overview.
+
+| Label | Meaning |
+|---|---|
+| **Current** | Describes the implementation or procedure in this revision; kept up to date |
+| **Governed** | Owner-approved release document; changes require the release owner |
+| **Historical** | A dated record of a decision, plan or observation; not updated to match later code |
+| **Evidence** | A dated result tied to a specific commit, executable and host; never edited |
+| **Planned** | Future work; nothing in it is implemented |
+
+## Understanding Atlas
+
+| Document | Status | Contents |
+|---|---|---|
+| [README](../README.md) | Current | What Atlas is, what it supports, quick start, status |
+| [Problem statement](../PROBLEM_STATEMENT.md) | Historical (with current scope note) | The original engineering brief and how Atlas scoped it |
+| [Architecture](../ARCHITECTURE.md) | Current | Components, processes, IPC, VM lifecycle, WHP backend, failure handling |
+| [Glossary](glossary.md) | Current | Terms used across the documentation |
+| [Limitations](limitations.md) | Current | Supported scope, unsupported features, security and measurement limits |
+| [Security model](security-model.md) | Current | Trust boundaries, implemented protections, assumptions, residual risks |
+
+## Using Atlas
+
+| Document | Status | Contents |
+|---|---|---|
+| [CLI reference](cli.md) | Current | Commands, defaults, validation, JSON output, exit codes |
+| [Diagnostic schema](diagnostic-schema.md) | Current | stderr health and failure records |
+| [Guest execution](guest-execution.md) | Current | Built-in payloads, register state, memory map, exits |
+| [Recovery runbook](recovery-runbook.md) | Governed | Operator procedures for the six recovery scenarios |
+
+## Developing Atlas
+
+| Document | Status | Contents |
+|---|---|---|
+| [Contributing](../CONTRIBUTING.md) | Current | Workflow, standards, pull-request checklist |
+| [Build guide](build-and-test.md) | Current | Prerequisites, configuration, build, first run, troubleshooting |
+| [Testing guide](testing-guide.md) | Current | Test layers, CTest registry, labels, CI, real-WHP runner, evidence retention |
+| [Wire protocol](wire-protocol.md) | Current | Supervisor–worker frame format and validation rules |
+| [Benchmarking](benchmarking.md) | Current | Workloads, metrics, statistics and thresholds |
+| [Roadmap](roadmap.md) | Planned | Future work, including the proposed GitHub integration |
+| [Operating protocol](../OPERATING_PROTOCOL.md) and [skill usage](../SKILL_USAGE.md) | Current | Rules for agent-assisted work in this repository |
+
+## Release governance
+
+| Document | Status | Contents |
+|---|---|---|
+| [Release contract](release-contract.md) | Governed | Scope, host matrix, roles and release gates |
+| [Risk register](release-risk-register.md) | Governed | Release risks and owners |
+| [Go/no-go checklist](release-gate-checklist.md) | Governed | Evidence required for the release decision |
+| [Release candidate](release-candidate.md) | Governed | How a candidate is built, frozen and verified |
+| [Task ledger](../tasks/todo.md) | Governed | Qualification tasks T1–T12 and their recorded decisions |
+| [Project status](project-status.md) | Current summary, with a historical snapshot | Qualification status and where its evidence is |
+
+## Recovery qualification (T5)
+
+| Document | Status |
+|---|---|
+| [Tabletop guide](recovery-tabletop.md), [observer guide](recovery-tabletop-observer.md), [worksheet](recovery-tabletop-worksheet.md) | Governed procedure and record |
+| [T5 operator clearance guide](archive/T5-operator-clearance-guide.md) | Historical (archived) |
+
+## Design history
+
+| Document | Status |
+|---|---|
+| [Approved design](architecture-design.md), [process amendment](architecture-process-amendment.md) | Historical; superseded in detail by the [architecture](../ARCHITECTURE.md) |
+| [ADR 0001: WHP](adr/0001-whp.md), [ADR 0002: worker processes](adr/0002-worker-processes.md) | Historical decisions |
+| [Platform feasibility research](research/platform-feasibility.md) | Historical |
+| [Implementation progress](implementation-progress.md), [implementation plans](superpowers/plans/), [project plan](../tasks/plan.md) | Historical |
+| [Day 2 boundary review](day-2-boundary-review.md), [T7 fuzz plan](day-5-t7-fuzz-plan.md), [T8 host B intake](day-5-t8-host-b-intake.md), [T10 reference-host plan](day-6-t10-reference-host-plan.md) | Historical plans and reviews |
+| [Archive](archive/) | Historical |
+
+## Evidence
+
+[`results/`](results/) holds dated qualification and test evidence: candidate
+records, logs, benchmark data, soak data, tabletop records and reviews. Each file
+applies only to its stated commit, executable and host. Do not edit, reformat or
+delete these files; record new results in new files.

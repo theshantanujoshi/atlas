@@ -1,5 +1,9 @@
 # Problem Statement
 
+> This is the original project brief, preserved as written. How Atlas scoped and
+> answered it is summarised in [How Atlas scopes this problem](#how-atlas-scopes-this-problem),
+> added on 2026-11-03.
+
 ## Project Title
 
 **Design and Development of a Hybrid Type-1 and Type-2 Hypervisor Architecture**
@@ -113,3 +117,41 @@ Metrics should only be reported for features actually implemented. Comparisons m
 - Functional and isolation test cases.
 - Performance measurement results and baseline comparisons.
 - A record of limitations, risks, and future improvements.
+
+## How Atlas scopes this problem
+
+*Added 2026-11-03. This section summarises decisions recorded elsewhere; it does
+not change the brief above.*
+
+**Selected platform.** Atlas targets Windows x64 and uses the Windows Hypervisor
+Platform. The existing Microsoft hypervisor is the privileged, Type-1-like layer;
+Atlas is the host-side, Type-2-like layer that owns VM lifecycle, guest memory
+policy, exit handling, devices and management. The choice and the alternatives
+considered are recorded in [ADR 0001](docs/adr/0001-whp.md) and the
+[platform feasibility note](docs/research/platform-feasibility.md).
+
+**Engineering problem as implemented.** The boundary the brief asks about is
+placed at the WHP API. Atlas puts each VM in its own worker process, supervised
+by a separate process over a validated private protocol, so that a failing VM
+affects only itself; see the [architecture](ARCHITECTURE.md) and
+[ADR 0002](docs/adr/0002-worker-processes.md).
+
+**Objectives addressed.** VM lifecycle management, single-vCPU real-mode
+execution, guest physical memory mapping with per-page permissions, a single
+bounded console device, a local management CLI, functional, isolation and fault
+tests, and benchmarks against a native baseline. The coverage of each objective
+as of the prototype's completion is recorded in the
+[historical snapshot](docs/project-status.md#historical-snapshot-2026-10-24).
+
+**Non-goals.** A new privileged hypervisor, operating-system boot, arbitrary guest
+images, storage or network devices, multiple vCPUs, persistence, snapshots, live
+migration, remote or multi-user management, and claims of production security.
+
+**Assumptions.** A trusted local operator; Windows, WHP and the Microsoft
+hypervisor as trusted dependencies; built-in guest programs only. See the
+[security model](docs/security-model.md).
+
+**Current limitations.** Storage and networking (objective 6) are designed as
+future host services but not implemented; I/O measurement covers only the
+console. Results are qualified on one host. See [limitations](docs/limitations.md),
+[project status](docs/project-status.md) and the [roadmap](docs/roadmap.md).

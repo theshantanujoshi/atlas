@@ -1,5 +1,7 @@
 # Final run report — 2026-10-31
 
+> **Status note (added 2026-11-03).** Archived report. Although titled 2026-10-31, it includes events of 2026-11-02. It describes the soak harness before commit `0f845ca` (2026-11-01), which replaced the per-plateau supervisor with one persistent supervisor and eight workers. The 24/24 test count it cites has no retained log; see [project status](../project-status.md).
+
 ## Goal completion summary
 
 The user goal was: **“Finish the rest of the tasks using `SKILL_USAGE.md`.”**

@@ -1,6 +1,8 @@
 # Day 3 operator tabletop worksheet
 
-**Status: conducted and reviewed.** The objective is to test whether an
+**Status:** procedure and blank template. Sessions were recorded and reviewed
+separately (see [Recorded sessions](#recorded-sessions)); none produced a passing
+six-card result, and T5 was later checked by owner decision. The objective is to test whether an
 operator unfamiliar with the code can use the [recovery runbook](recovery-runbook.md)
 to identify a failure and return a supported `smoke` guest to successful
 execution. The observer should show one card at a time without explaining the
@@ -63,7 +65,7 @@ replacement rehearsal.
    healthy VM, and verify no orphan remains.
 4. **Supervisor death:** The supervisor vanished while two loop fixtures ran.
    Identify the owned workers, decide what must be checked before restart, and
-   demonstrate the post-restart smoke verification.
+   describe the post-restart smoke verification.
 5. **Host restart:** Atlas was stopped for a scheduled reboot. Explain the
    pre-reboot evidence, post-reboot checks, and the 10-minute recovery clock.
    Mark actual reboot steps UNTESTED if this is a tabletop only.
@@ -74,6 +76,9 @@ replacement rehearsal.
 
 ## Observer record
 
+Blank template for a new session. Copy it into a new record; do not fill it in
+here.
+
 | Card | Revealed UTC | Diagnosis/action and exact commands | Answered UTC | Elapsed | Observer result/ambiguity |
 |---|---|---|---|---|---|
 | 1 | Pending | Pending | Pending | Pending | Not run |
@@ -82,3 +87,14 @@ replacement rehearsal.
 | 4 | Pending | Pending | Pending | Pending | Not run |
 | 5 | Pending | Pending | Pending | Pending | Not run |
 | 6 | Pending | Pending | Pending | Pending | Not run |
+
+## Recorded sessions
+
+Completed and attempted sessions are retained as dated records, each with its
+own review: the [agent walkthrough](results/day-3-t5-agent-tabletop-review.md),
+the [timed recorder session](results/day-3-t5-operator-tabletop-review.md), the
+[owner-submitted session](results/day-3-t5-devaansh-owner-submitted-tabletop-review.md),
+the [follow-up answers](results/day-3-t5-follow-up-response-review.md) and the
+[tabletop waiver request](results/day-5-t5-tabletop-owner-waiver-request.md).
+Write a new session to a new file (for example under `build/`) and add it to the
+evidence only through a reviewed change; never overwrite an existing record.

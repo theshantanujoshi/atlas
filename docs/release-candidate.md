@@ -30,7 +30,11 @@ Use a clean checkout of the recorded candidate commit and Developer
 PowerShell with the recorded Visual Studio 2022 toolchain. The packaging
 script enforces the exact toolset, compiler, CMake and SDK recorded in
 [`results/toolchain.json`](results/toolchain.json), Windows build 26300,
-and successful WHP preflight. From the checkout root:
+and successful WHP preflight. Run the block in a PowerShell 7 (`pwsh`)
+session with the Visual Studio developer environment loaded (for example
+`Launch-VsDevShell.ps1` from the Visual Studio installation). The default
+Developer PowerShell shortcut opens Windows PowerShell 5.1, which rejects
+`-Encoding utf8NoBOM`. From the checkout root:
 
 ```powershell
 $commit = (git rev-parse HEAD).Trim()

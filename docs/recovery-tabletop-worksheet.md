@@ -1,5 +1,7 @@
 # T5 six-card operator tabletop worksheet
 
+> **Status note (added 2026-11-03).** This is the signed 2026-10-27 response record. A timed recorder session ran on 2026-10-28 and did not pass review ([review](results/day-3-t5-operator-tabletop-review.md)), and T5 was checked by owner decision on 2026-10-30. Statements below that the timed qualification has not run or that T5 is blocked describe the status at the time they were written.
+
 **Human response review: Passed — Shantanu Joshi, 2026-10-27 08:20 UTC.
 Timed qualification: Not run.**
 This is a hypothetical, nondestructive exercise.

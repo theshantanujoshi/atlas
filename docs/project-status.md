@@ -1,11 +1,84 @@
-# Project requirements and evidence ledger
+# Project status
+
+**Status as of 2026-11-03.** This page summarises where each qualification task
+stands and what evidence supports it. The authoritative record of task decisions
+is the [task ledger](../tasks/todo.md); evidence is under [`results/`](results/).
+Where a statement below differs from a dated record, the dated record and its raw
+files take precedence.
+
+## Release decision
+
+The Day 7 go/no-go review recorded an evidence-based **NO-GO** for the frozen
+candidate ([decision record](results/day-7-t11-release-decision.md)). Atlas is
+not released or deployed, no staged rollout or rollback rehearsal has taken place,
+and the decision lists open remediations (REM-1 to REM-4). Completing the task
+ledger did not change that decision.
+
+## Qualification tasks
+
+All twelve tasks are checked in the ledger, and the project owner reports them
+complete. The evidence in this repository supports that in two different ways:
+
+| Label | Meaning |
+|---|---|
+| **Evidence** | The acceptance criterion in the ledger is supported by retained records |
+| **Owner decision** | The task was checked by an explicit owner instruction recorded in the ledger; the records show that its acceptance criterion was not met in full |
+
+| Task | Status | Basis | Evidence and recorded gaps |
+|---|---|---|---|
+| T1 Release scope | Done | Evidence | [Release contract](release-contract.md), [risk register](release-risk-register.md) and [checklist](release-gate-checklist.md) approved by the owner |
+| T2 Guest execution and cleanup review | Done | Evidence | [Day 2 boundary review](day-2-boundary-review.md) and Day 2 CTest logs |
+| T3 Worker IPC and lifetime review | Done | Evidence | Same review and logs. Later fixes to reply validation (for example commit `01ac4f9`) are not in the frozen candidate. |
+| T4 Diagnostics and health | Done | Evidence | [`day-3-t4-ctest.log`](results/day-3-t4-ctest.log) and the `diagnostics` test |
+| T5 Recovery runbook and rehearsal | Done | Owner decision (2026-10-30) | [Runbook](recovery-runbook.md) and test-owned drills exist. No timed six-card tabletop pass, host reboot or rollback was recorded; the [waiver request](results/day-5-t5-tabletop-owner-waiver-request.md) was not completed. |
+| T6 Traceable candidate | Done | Evidence | [Candidate record](results/day-4-t6-candidate.md): commit `4cd75c8`, ZIP SHA-256 `1e4ec72a…`, 18/18 real-WHP tests in CI |
+| T7 Fuzzing | Done | Evidence | [T7 report](results/day-5-t7-fuzz-report.md), corpus, logs and guest-run archive; recorded hashes verified |
+| T8 Second host | Done | Owner decision (2026-10-30) | Only the [host B intake](day-5-t8-host-b-intake.md) exists. Host B is not in the approved host matrix and no test suite ran on it. |
+| T9 Soak and recovery drills | Done | Owner decision (2026-11-02) | The [soak run](results/day-6-t9-soak-report.md) lasted 3.18 minutes, not 24 hours, with no host restart; its analyzer result is `overall_passed: false`. Raw recovery-drill records show 267 ms and 185 ms (the report cites 236 ms and 206 ms); both are within the 10-minute limit. |
+| T10 Release benchmark | Done | Owner decision (2026-11-02) | The [T10 run](results/day-6-t10-host-a-benchmark-report.md) on host A failed two gates (eight-VM CPU batch p95 296.2 ms against 250 ms; eight-VM full lifecycle p95 809.3 ms against 500 ms); no second host |
+| T11 Go/no-go | Done | Evidence | [Decision record](results/day-7-t11-release-decision.md): **NO-GO** |
+| T12 Rollback and staging | Closed | Owner decision (2026-11-02) | Closed as not applicable under the NO-GO; no install, rollback or staging was performed |
+
+## Current source and the frozen candidate
+
+The frozen candidate is commit `4cd75c8` (2026-10-28). Twenty-four later commits
+on `main` change `src/` or `include/`, among them reply-validation, cleanup,
+deadline and stop-race fixes and the `outcome` field in CLI snapshots
+(`642992b`). Tests and documentation describe the current source unless they say
+otherwise; the candidate's evidence applies to the candidate only. A release
+from current source needs a new candidate and new evidence.
+
+## Known inconsistencies in the records
+
+These are recorded here rather than corrected, because the affected files are
+dated records or governed documents:
+
+- The T9 recovery times quoted in the soak report, decision record, checklist,
+  risk register and ledger (236 ms and 206 ms) differ from the raw drill records
+  (267 ms and 185 ms).
+- The ledger and the Day 7 archive report cite a 24/24 test run that has no
+  retained log; the decision record cites 23/23. The latest retained full-suite
+  logs show 19/19. The current suite registers 24 tests (23 without Python).
+- The soak and T10 reports each say their task "remains open"; the ledger later
+  checked both by owner decision.
+- The release contract and host B intake still describe host B as pending and
+  unapproved, while the ledger checks T8.
+- The recorded SHA-256 of
+  [`day-3-t5-devaansh-submission-raw.md`](results/day-3-t5-devaansh-submission-raw.md)
+  matches the committed (LF) bytes, not a CRLF checkout.
+
+## Historical snapshot (2026-10-24)
+
+The section below is the original requirements and evidence ledger, preserved as
+written on 2026-10-24 except for its headings. It describes the prototype as it
+stood then, before the release qualification tasks.
 
 Historical snapshot dated 2026-10-24. Later task and test status is in
 [the task tracker](../tasks/todo.md) and [the debugging audit](results/project-debug-audit.md).
 Source requirements: [problem statement](../PROBLEM_STATEMENT.md)
 and [skill usage guide](../SKILL_USAGE.md).
 
-## Current state
+### State at that time
 
 The workspace began with only the two source documents. It is now a Git
 repository with an approved design, implementation plan,
@@ -24,7 +97,7 @@ mock backend, successful compilation, or documentation alone cannot satisfy it.
 Platform selection must explicitly distinguish reuse of an existing privileged
 hypervisor from implementation of a new privileged hypervisor.
 
-## Observed environment
+### Observed environment
 
 Environment observations and the explicitly requested local feasibility probe:
 
@@ -54,7 +127,7 @@ where capability code 0 is `WHvCapabilityCodeHypervisorPresent`. The failed
 Python attempt was superseded by the successful PowerShell query; it did not
 require changing any Windows feature or boot configuration.
 
-## Objective coverage
+### Objective coverage
 
 Implementation and guest-runtime evidence are recorded. Platform research
 is available in [the feasibility note](research/platform-feasibility.md), and
@@ -75,7 +148,7 @@ not establish runtime correctness or replace owner approval.
 | 9. Performance | Raw repeatable startup, CPU, memory and supported I/O measurements; VM-count experiment where supported; equivalent baseline workload and environment |
 | 10. Limitations | Supported platform matrix, security assumptions, unsupported behavior, measured trade-offs, risks, and future work |
 
-## Success criteria and deliverables
+### Success criteria and deliverables
 
 | Requirement | Completion evidence |
 |---|---|
@@ -98,7 +171,7 @@ Metric coverage must follow the problem statement's evaluation table: lifecycle,
 CPU, memory, implemented I/O, scalability, reliability and security. Unsupported
 metrics must be identified as unsupported rather than reported as passing or zero.
 
-## Next action
+### Next action at that time
 
 The owner selected and approved a Windows Hypervisor Platform VMM and then
 approved the process-per-VM amendment. The full implementation, raw functional

@@ -1,5 +1,7 @@
 # T10 reference-host benchmark plan
 
+> **Status note (added 2026-11-03).** This plan was executed; results are in the [T10 report](results/day-6-t10-host-a-benchmark-report.md), which records two failed gates. T10 was later checked by owner decision on 2026-11-02; instructions below to leave the checkbox open describe the plan at the time.
+
 ## Scope
 
 Collect one new benchmark evidence bundle on reference host A using the frozen

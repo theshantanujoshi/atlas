@@ -1,5 +1,7 @@
 # Day 2 boundary review — implementation evidence
 
+> **Status note (added 2026-11-03).** T2 and T3 were subsequently checked in the [task ledger](../tasks/todo.md). Statements below that they await acceptance describe the status on the review date.
+
 **Date:** 2026-10-27. **Scope:** Day 2 tasks T2 and T3 under the approved
 [restricted release contract](release-contract.md). This is an implementation
 review by Codex; the named reviewer approval is recorded below. Retrospective

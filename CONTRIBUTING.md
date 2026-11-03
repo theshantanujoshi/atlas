@@ -1,87 +1,113 @@
 # Contributing to Atlas
 
-Thank you for contributing to the Atlas Windows x64 virtual-machine monitor prototype.
+Atlas is a Windows x64 C++20 virtual-machine monitor prototype built on the
+Windows Hypervisor Platform (WHP). This guide covers how to set up, change, test
+and submit work. Agent-assisted contributions also follow the
+[operating protocol](OPERATING_PROTOCOL.md) and [skill usage guide](SKILL_USAGE.md).
 
-Atlas is governed by strict engineering standards, reproducible build discipline, and the Codex Operating Protocol.
+## Ground rules
 
----
+- **Scope is governed.** Release scope, acceptance criteria, host matrix and
+  release gates are set in the [release contract](docs/release-contract.md) and
+  the [task ledger](tasks/todo.md). Do not change them as part of an unrelated
+  change; propose them to the release owner.
+- **One concern per change.** Keep each pull request to one task or fix, with the
+  smallest change that is complete.
+- **Evidence over assertion.** A build, a policy-only run or a skipped test is not
+  evidence that guests executed. Never turn a failure or a skip into a pass, and
+  do not edit a test to make it pass.
+- **Describe what exists.** Documentation states implemented behaviour; planned
+  work goes in the [roadmap](docs/roadmap.md).
 
-## 1. Operating Protocol & Bounded Authority
+## Environment
 
-All contributors (human and agentic) must follow the rules defined in [`OPERATING_PROTOCOL.md`](OPERATING_PROTOCOL.md):
-
-- **Authority is Bounded:** Do not independently alter release scope, acceptance criteria, or architectural boundaries.
-- **One Task at a Time:** Work on exactly one explicitly scoped task.
-- **Task Tracking:** Use [`tasks/todo.md`](tasks/todo.md) as the authoritative task ledger.
-- **Inspect Before Changing:** Verify current Git status, inspect relevant headers and tests before editing.
-- **Minimal Changes:** Favor standard library and native Win32/WHP APIs over new dependencies (follow the `ponytail` principle).
-- **No Hidden Skips:** A test passing on one host does not prove support on another. Never convert a failure or skip into a pass.
-
----
-
-## 2. Prerequisites & Development Environment
-
-- **Host Operating System:** Windows 11 x64 (build 26300 or newer recommended) with Windows Hypervisor Platform (WHP) enabled.
-- **Compiler:** Visual Studio 2022 (MSVC toolset v143 or newer) with C++20 support (`/std:c++20 /permissive- /W4`).
-- **Build System:** CMake 3.20 or newer.
-- **Shell & Tools:** PowerShell 7 (`pwsh`) is required for running the test suite. Python 3 (`py -3`) is used for benchmark summarization.
-- **Windows SDK:** Windows 10/11 SDK containing `WinHvPlatform.h` and `WinHvPlatform.lib`.
-
----
-
-## 3. Local Build & Test Workflow
-
-From an x64 Developer PowerShell:
+Follow the [build guide](docs/build-and-test.md). In short: Windows x64, MSVC
+with C++20 and a Windows SDK that provides `WinHvPlatform.h`, CMake 3.20 or newer,
+PowerShell 7, and optionally Python 3. WHP must be enabled to run guests and the
+`hardware` tests. Only row A of the release contract's host matrix is approved
+and tested (no host is qualified for release; the decision is NO-GO). Other
+machines are useful for development but are not release evidence.
 
 ```powershell
-# 1. Verify WHP availability
-pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition
-
-# 2. Configure CMake project
+pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition   # WHP check
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-
-# 3. Build Release configuration
 cmake --build build --config Release
-
-# 4. Run the full CTest suite (24 tests)
-ctest --test-dir build -C Release --output-on-failure
-
-# 5. Run only real-WHP hardware tests
-ctest --test-dir build -C Release -L hardware --output-on-failure
 ```
 
----
+## Testing your change
 
-## 4. Coding Standards
+```powershell
+ctest --test-dir build -C Release --output-on-failure            # full suite, needs WHP
+ctest --test-dir build -C Release -L policy --output-on-failure  # without WHP
+```
 
-- **Standard:** ISO C++20.
-- **Warnings:** Compile cleanly with `/W4` under MSVC. Warnings should be treated as errors.
-- **Architecture Boundaries:**
-  - `hybrid_policy`: Pure policy, configuration validation, deterministic payload definitions. Zero WHP API calls.
-  - `hybrid_backend`: WHP interaction, partition lifecycle, vCPU registers, page mapping, guest execution, diagnostics.
-  - `hybrid_control`: Anonymous pipes, wire protocol framing, worker process supervision, Windows Job Object lifetime.
-  - `hybrid_vmm`: CLI frontend and supervisor admission control.
-- **Memory Safety:** Use RAII for all Win32 handles (`HANDLE`), memory buffers (`VirtualAlloc`/`VirtualFree`), and WHP partition handles (`WHV_PARTITION_HANDLE`).
-- **Error Handling:** Propagate errors explicitly using structured diagnostics on stderr (`docs/diagnostic-schema.md`). Do not leak guest data into host diagnostics.
+If you cannot run the `hardware` tests, say so in the pull request; CI runs the
+full suite on the self-hosted WHP runner. The [testing guide](docs/testing-guide.md)
+lists every test, its labels and timeout, and how to read failures.
 
----
+When adding a test:
 
-## 5. Protected Release Evidence
+- add a scenario to an existing executable or script where one fits, otherwise
+  add a target in [`CMakeLists.txt`](CMakeLists.txt);
+- register it with `add_test` and give it a `TIMEOUT` and `LABELS`: `policy` only
+  if it needs no WHP (the hosted CI job runs exactly these), `hardware` if it
+  executes guests, plus any of `process`, `recovery`, `benchmark`, `fuzz`, `cli`,
+  `diagnostics` or `package`;
+- make it fail, not skip, when its prerequisite is missing;
+- update the [testing guide](docs/testing-guide.md) registry.
 
-Files under [`docs/results/`](docs/results/) contain formal cryptographic evidence, historical qualification records, and frozen candidate artifacts:
+## Code standards
 
-- **DO NOT** edit, reformat, or delete any file in `docs/results/`.
-- **DO NOT** modify the frozen release candidate (`4cd75c8ff49c55802f1ccff00a6bd7e62de20493`).
-- All new benchmark runs must output to `build/` or a separate scratch directory, not overwriting `docs/results/`.
+- ISO C++20 with MSVC `/W4 /permissive- /EHsc`. Warnings are not configured as
+  errors, but changes should build without new warnings.
+- Respect the library boundaries:
+  - `hybrid_policy` — validation, admission budget and payload definitions; no
+    WHP calls (`src/config.cpp`, `src/payload.cpp`);
+  - `hybrid_backend` — WHP backend, VM lifecycle and diagnostics;
+  - `hybrid_control` — wire protocol, worker proxy, worker server and process
+    transport;
+  - `hybrid_vmm` (CLI) and `hybrid_benchmark` — executables built on
+    `hybrid_control`.
+- Prefer the standard library and native Win32/WHP APIs over new dependencies.
+- Own every handle, WHP object and allocation explicitly and release it on every
+  path; report cleanup errors rather than ignoring them.
+- Treat guest-controlled values and worker replies as untrusted: validate before
+  use and fail closed. A change to the wire format must update
+  [`src/wire.cpp`](src/wire.cpp), its tests and the
+  [wire protocol](docs/wire-protocol.md) together.
+- Never write guest output into host diagnostics; see the
+  [diagnostic schema](docs/diagnostic-schema.md).
 
----
+## Release evidence
 
-## 6. Pull Request Checklist
+Files under [`docs/results/`](docs/results/) are dated qualification records,
+logs, hashes and data for specific commits, executables and hosts.
 
-Before submitting a pull request:
+- Do not edit, reformat, rename or delete them. Record new results in new files.
+- Do not modify the frozen release candidate (commit `4cd75c8`, see the
+  [candidate record](docs/results/day-4-t6-candidate.md)).
+- Write new benchmark and soak runs to `build/` or another scratch directory.
+- Some evidence directories carry their own `.gitattributes` that disables line
+  ending conversion so recorded hashes stay valid; keep it.
 
-1. [ ] Ensure the full Release CTest suite passes 100% on a real WHP host.
-2. [ ] Ensure all relative Markdown links in documentation are valid.
-3. [ ] Verify that no untracked binaries or scratch directories are committed.
-4. [ ] Verify that `.gitignore` correctly excludes build artifacts.
-5. [ ] Update [`tasks/todo.md`](tasks/todo.md) with relevant task notes.
+## Commits and pull requests
+
+- Branch from `main` with a descriptive prefix such as `fix/`, `docs/` or the task
+  identifier (for example `t8/`).
+- Commit messages in this repository mostly use `type(scope): summary`, for
+  example `fix(worker): …`, `docs(t8): …` or `test(benchmark): …`, with a body
+  that explains the problem, the change and how it was verified.
+- Pull requests target `main`. The `Atlas Windows Release` workflow must pass:
+  the hosted build and policy tests, and the real-WHP job (skipped for pull
+  requests from forks).
+
+Pull request checklist:
+
+1. [ ] The full suite passes on a WHP host, or the description says which tests
+   were not run and why.
+2. [ ] Documentation that describes the changed behaviour is updated.
+3. [ ] Relative Markdown links resolve.
+4. [ ] No build output, scratch files or credentials are committed.
+5. [ ] Files under `docs/results/` are unchanged, apart from new records.
+6. [ ] Task status in [`tasks/todo.md`](tasks/todo.md) is changed only with the
+   release owner's decision.

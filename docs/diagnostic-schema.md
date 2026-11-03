@@ -10,7 +10,7 @@ Each record has these string fields:
 |---|---|---:|
 | `event` | `health`, `vm_failure`, or `command_failure` | 32 bytes |
 | `vm` | Validated VM name; empty if failure happened before identity was known or is supervisor-wide | 32 bytes |
-| `stage` | `initialize`, `input`, `configure`, `start`, `run`, `stop`, `worker`, `protocol`, `shutdown`, `cleanup`, or the failed CLI command | 32 bytes |
+| `stage` | For `health` and `vm_failure`: `initialize`, `configure`, `start`, `run`, `stop`, `worker`, `protocol`, `shutdown` or `cleanup`. For `command_failure`: the command word as typed (including an unknown word), or `input` for an oversized line or an input read failure | 32 bytes |
 | `outcome` | `ready`, `stopped`, `degraded`, or `failed` | 32 bytes |
 | `message` | Bounded host-side reason and actionable operation/error detail | 512 bytes |
 
@@ -39,7 +39,21 @@ Example:
 {"event":"vm_failure","vm":"demo","stage":"run","outcome":"failed","message":"Execution deadline exceeded"}
 ```
 
-Read stderr records with a JSON-lines parser, then correlate by `vm` and stage
-with the stdout snapshot from the same process invocation. The diagnostic stream
+Worker processes write to the same stderr as their supervisor. A worker that
+receives a malformed request before `initialize` writes a `vm_failure` record
+with stage `protocol` and an empty `vm` field, then exits.
+
+A few rare paths write plain-text lines rather than JSON records: VM or worker
+teardown errors reported from a destructor (`VM teardown:`, `Worker shutdown:`),
+backend cleanup errors after a failed `start` (each is first written as a
+`cleanup`-stage `vm_failure` record, then repeated as a `VM cleanup:` line, and a
+`start`-stage `vm_failure` record follows), a failed handle close
+(`Worker CloseHandle failed:`) and an unconfirmed worker termination
+(`Owned worker cleanup unresolved:`).
+`hybrid_benchmark.exe` also writes plain-text progress and failure lines.
+
+Read stderr line by line, parse lines that begin with `{` as JSON records, and
+keep the other lines as raw text. Correlate records by `vm` and stage with the
+stdout snapshot from the same process invocation. The diagnostic stream
 is local to the process; Atlas does not retain or ship it. The operator must
 capture it for incident evidence as described in the recovery runbook.
