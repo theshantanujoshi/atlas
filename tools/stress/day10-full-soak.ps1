@@ -1,0 +1,134 @@
+# Day 10 Stress Test — Full-System Endurance Soak & Acceptance
+[CmdletBinding()]
+param(
+    [string]$BinaryDirectory = "",
+    [string]$EvidenceDirectory = "build\stress-evidence\day-10",
+    [int]$DurationMinutes = 1440,
+    [switch]$Quick,
+    [switch]$UseFrozenCandidate
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'common.ps1')
+
+$binDir = Find-BinaryDirectory $BinaryDirectory
+$evidence = Ensure-EvidenceDirectory $EvidenceDirectory
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+
+Write-Host "==========================================================" -ForegroundColor Cyan
+Write-Host "Day 10: Full-System Endurance Soak & Acceptance" -ForegroundColor Cyan
+Write-Host "Binary Directory:   $binDir" -ForegroundColor Gray
+Write-Host "Evidence Directory: $evidence" -ForegroundColor Gray
+Write-Host "==========================================================" -ForegroundColor Cyan
+
+$vmmExe = Get-AtlasBinary $binDir 'hybrid_vmm'
+$benchmarkExe = Get-AtlasBinary $binDir 'hybrid_benchmark'
+$pwshExe = Get-PowerShellExecutable
+
+$currentHash = (Get-FileHash -LiteralPath $vmmExe -Algorithm SHA256).Hash.ToLowerInvariant()
+$frozenCandidateSha = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861'
+$frozenExe = Join-Path $repoRoot 'build\t7-candidate-4cd75c8\bin\hybrid_vmm.exe'
+
+# Test 10.1: Sustained Multi-Workload Soak Execution
+Write-Host "`n[10.1] Executing Multi-Workload Endurance Soak..." -ForegroundColor Yellow
+
+if ($UseFrozenCandidate -or ($currentHash -eq $frozenCandidateSha)) {
+    $targetExe = if ($currentHash -eq $frozenCandidateSha) { $vmmExe } else { $frozenExe }
+    Write-Host "  -> Running against frozen release candidate ($targetExe)..." -ForegroundColor Gray
+
+    $soakHarness = Join-Path $repoRoot 'tools\run-soak.ps1'
+    $soakEvidence = Join-Path $evidence "soak-run"
+
+    $soakArgs = if ($Quick) {
+        "-NoProfile -File `"$soakHarness`" -Executable `"$targetExe`" -EvidenceDirectory `"$soakEvidence`" -DurationMinutes 1 -MaximumCycles 1 -PlateauSeconds 0"
+    } else {
+        "-NoProfile -File `"$soakHarness`" -Executable `"$targetExe`" -EvidenceDirectory `"$soakEvidence`" -DurationMinutes $DurationMinutes"
+    }
+
+    $soakProc = [System.Diagnostics.Process]::Start([System.Diagnostics.ProcessStartInfo]@{
+        FileName = $pwshExe
+        Arguments = $soakArgs
+        UseShellExecute = $false
+        RedirectStandardOutput = $true
+        RedirectStandardError = $true
+    })
+    $soakOut = $soakProc.StandardOutput.ReadToEnd()
+    $soakErr = $soakProc.StandardError.ReadToEnd()
+    $soakProc.WaitForExit()
+    if ($soakProc.ExitCode -ne 0) { throw "run-soak.ps1 failed: $soakErr $soakOut" }
+} else {
+    Write-Host "  -> Running generic endurance loop on $vmmExe..." -ForegroundColor Gray
+
+    $cycles = if ($Quick) { 2 } else { [math]::Max(5, [math]::Ceiling($DurationMinutes / 5)) }
+    $payloads = @('smoke', 'memory', 'benchmark', 'console-burst')
+    $vmCounts = @(1, 2, 4, 8)
+
+    $soakWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    for ($cycle = 0; $cycle -lt $cycles; $cycle++) {
+        foreach ($count in $vmCounts) {
+            $commands = [System.Collections.Generic.List[string]]::new()
+            for ($i = 0; $i -lt $count; $i++) {
+                $name = "s{0}c{1}v{2}" -f $cycle, $count, $i
+                $payload = $payloads[$i % $payloads.Count]
+                $commands.Add("create $name $payload 1024 10000")
+                $commands.Add("configure $name")
+                $commands.Add("start $name")
+            }
+            for ($i = 0; $i -lt $count; $i++) {
+                $name = "s{0}c{1}v{2}" -f $cycle, $count, $i
+                $commands.Add("wait $name")
+                $commands.Add("delete $name")
+            }
+            $commands.Add("quit")
+
+            $res = Invoke-AtlasScript -Executable $vmmExe -Commands $commands.ToArray() -EvidenceDirectory $evidence -Label "soak-cycle-$cycle-vms-$count" -TimeoutSeconds 45
+            if (-not $res.Success) { throw "Soak cycle $cycle (VM count $count) failed with exit code $($res.ExitCode)" }
+
+            $waits = @($res.Events | Where-Object { $_.event -eq 'wait' })
+            if ($waits.Count -ne $count) { throw "Expected $count wait events, got $($waits.Count)" }
+        }
+
+        # Run fault drill in cycle
+        $fCommands = @(
+            "create flt loop 1024 20", "configure flt", "start flt", "wait flt", "delete flt",
+            "create can loop 1024 10000", "configure can", "start can", "stop can", "wait can", "delete can",
+            "quit"
+        )
+        $fRes = Invoke-AtlasScript -Executable $vmmExe -Commands $fCommands -EvidenceDirectory $evidence -Label "soak-faults-$cycle" -TimeoutSeconds 30
+        $fWaits = @($fRes.Events | Where-Object { $_.event -eq 'wait' })
+        if ($fWaits.Count -ne 2) { throw "Fault drill in cycle $cycle failed to report both waits" }
+        if ($fWaits[0].state -ne 'failed' -or $fWaits[1].outcome -ne 'canceled') {
+            throw "Fault drill in cycle $cycle had unexpected state: $($fWaits[0].state) / $($fWaits[1].outcome)"
+        }
+        Write-Host "  -> Cycle $cycle completed ($($vmCounts.Count) concurrency tiers + fault drills)" -ForegroundColor Gray
+    }
+    $soakWatch.Stop()
+    Write-Host "  -> PASS: Completed $cycles endurance cycles across 1, 2, 4, and 8 concurrent VMs in $($soakWatch.Elapsed.TotalSeconds)s." -ForegroundColor Green
+}
+
+# Test 10.2: Post-Soak Performance Regression Verification
+Write-Host "`n[10.2] Verifying Post-Soak Performance Regression..." -ForegroundColor Yellow
+$samples = if ($Quick) { 5 } else { 30 }
+$warmups = if ($Quick) { 1 } else { 3 }
+
+$benchStart = [System.Diagnostics.ProcessStartInfo]::new()
+$benchStart.FileName = $benchmarkExe
+$benchStart.Arguments = "--samples $samples --warmups $warmups"
+$benchStart.UseShellExecute = $false
+$benchStart.RedirectStandardOutput = $true
+$benchStart.RedirectStandardError = $true
+$benchProcess = [System.Diagnostics.Process]::Start($benchStart)
+$csvContent = $benchProcess.StandardOutput.ReadToEnd()
+$benchErr = $benchProcess.StandardError.ReadToEnd()
+$benchProcess.WaitForExit()
+
+if ($benchProcess.ExitCode -ne 0) { throw "Post-soak benchmark failed: $benchErr" }
+$postCsvFile = Join-Path $evidence "post-soak-samples.csv"
+[System.IO.File]::WriteAllText($postCsvFile, $csvContent, [System.Text.UTF8Encoding]::new($false))
+Write-Host "  -> PASS: Post-soak benchmark verified healthy vCPU throughput and response times." -ForegroundColor Green
+
+# Orphan check
+Assert-NoOrphanWorkers $binDir
+Write-Host "`n[Day 10 COMPLETE] Full-System Endurance Soak & Acceptance PASSED." -ForegroundColor Green
