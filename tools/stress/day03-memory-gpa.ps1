@@ -107,10 +107,9 @@ try {
     $totalPrivateBytes = 0
     foreach ($p in $workerPids) {
         $proc = Get-Process -Id $p -ErrorAction SilentlyContinue
-        if ($null -ne $proc) {
-            $totalPrivateBytes += $proc.PrivateMemorySize64
-            $proc.Dispose()
-        }
+        if ($null -eq $proc) { throw "Ready worker PID $p exited before memory sampling" }
+        $totalPrivateBytes += $proc.PrivateMemorySize64
+        $proc.Dispose()
     }
 
     for ($i = 0; $i -lt 8; $i++) {
@@ -118,7 +117,8 @@ try {
     }
     $supervisor.StandardInput.WriteLine("quit")
     $supervisor.StandardInput.Flush()
-    $supervisor.WaitForExit(5000)
+    if (-not $supervisor.WaitForExit(5000)) { throw "Supervisor did not exit after memory sampling" }
+    if ($supervisor.ExitCode -ne 0) { throw "Supervisor failed during memory sampling: $($supervisor.StandardError.ReadToEnd())" }
 } finally {
     if (-not $supervisor.HasExited) { $supervisor.Kill() }
     $supervisor.Dispose()
@@ -129,7 +129,7 @@ Write-Host "  -> Aggregate 8-worker private bytes: $totalPrivateBytes bytes ($mi
 Write-Host "  -> Contract gate: <= 25,165,824 bytes (24.0 MiB)" -ForegroundColor Gray
 
 if ($totalPrivateBytes -gt $maxAllowedBytes) {
-    Write-Warning "8-worker memory footprint ($mibObserved MiB) exceeded release gate (24.0 MiB)."
+    throw "8-worker memory footprint ($mibObserved MiB) exceeded release gate (24.0 MiB)."
 } else {
     Write-Host "  -> PASS: 8-worker footprint satisfied contract gate." -ForegroundColor Green
 }

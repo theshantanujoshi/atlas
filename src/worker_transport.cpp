@@ -132,6 +132,12 @@ bool read_exact(HANDLE input, std::span<std::uint8_t> bytes, bool clean_eof) {
 
 bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> bytes,
                       bool clean_eof, std::chrono::steady_clock::time_point deadline) {
+    // A one-millisecond Sleep can take a full system timer tick (about 16 ms).
+    // Reuse a high-resolution kernel timer on this reader thread so a ready
+    // worker reply is not delayed by that tick. Older Windows builds retain
+    // the original polling behavior if this timer is unavailable.
+    thread_local Handle poll_timer(CreateWaitableTimerExW(
+        nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE));
     std::size_t position = 0;
     while (position < bytes.size()) {
         DWORD available = 0;
@@ -164,6 +170,12 @@ bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> byte
         }
         if (std::chrono::steady_clock::now() >= deadline) {
             throw std::runtime_error("Worker control transaction timed out");
+        }
+        LARGE_INTEGER due_time{};
+        due_time.QuadPart = -10'000; // Relative one millisecond in 100 ns units.
+        if (poll_timer && SetWaitableTimer(poll_timer.get(), &due_time, 0, nullptr, nullptr, FALSE)) {
+            if (WaitForSingleObject(poll_timer.get(), INFINITE) == WAIT_OBJECT_0) { continue; }
+            poll_timer.reset();
         }
         Sleep(1);
     }

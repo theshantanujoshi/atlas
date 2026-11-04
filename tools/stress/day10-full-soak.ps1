@@ -4,6 +4,7 @@ param(
     [string]$BinaryDirectory = "",
     [string]$EvidenceDirectory = "build\stress-evidence\day-10",
     [int]$DurationMinutes = 1440,
+    [string]$PythonExecutable = "",
     [switch]$Quick,
     [switch]$UseFrozenCandidate
 )
@@ -36,6 +37,10 @@ Write-Host "`n[10.1] Executing Multi-Workload Endurance Soak..." -ForegroundColo
 
 if ($UseFrozenCandidate -or ($currentHash -eq $frozenCandidateSha)) {
     $targetExe = if ($currentHash -eq $frozenCandidateSha) { $vmmExe } else { $frozenExe }
+    if (-not (Test-Path -LiteralPath $targetExe)) { throw "Frozen candidate executable not found: $targetExe" }
+    $targetBenchmark = Join-Path (Split-Path -Parent $targetExe) 'hybrid_benchmark.exe'
+    if (-not (Test-Path -LiteralPath $targetBenchmark)) { throw "Matching frozen benchmark not found: $targetBenchmark" }
+    $benchmarkExe = $targetBenchmark
     Write-Host "  -> Running against frozen release candidate ($targetExe)..." -ForegroundColor Gray
 
     $soakHarness = Join-Path $repoRoot 'tools\run-soak.ps1'
@@ -58,7 +63,14 @@ if ($UseFrozenCandidate -or ($currentHash -eq $frozenCandidateSha)) {
     $soakErr = $soakProc.StandardError.ReadToEnd()
     $soakProc.WaitForExit()
     if ($soakProc.ExitCode -ne 0) { throw "run-soak.ps1 failed: $soakErr $soakOut" }
+    if (-not $Quick) {
+        & (Join-Path $repoRoot 'tests\soak-acceptance.ps1') -EvidenceDirectory $soakEvidence
+        if (-not $?) { throw "Frozen candidate soak acceptance failed" }
+    }
 } else {
+    if (-not $Quick) {
+        throw "A full Day 10 soak requires the frozen candidate and 24-hour acceptance evidence; use -UseFrozenCandidate"
+    }
     Write-Host "  -> Running generic endurance loop on $vmmExe..." -ForegroundColor Gray
 
     $cycles = if ($Quick) { 2 } else { [math]::Max(5, [math]::Ceiling($DurationMinutes / 5)) }
@@ -127,8 +139,37 @@ $benchProcess.WaitForExit()
 if ($benchProcess.ExitCode -ne 0) { throw "Post-soak benchmark failed: $benchErr" }
 $postCsvFile = Join-Path $evidence "post-soak-samples.csv"
 [System.IO.File]::WriteAllText($postCsvFile, $csvContent, [System.Text.UTF8Encoding]::new($false))
-Write-Host "  -> PASS: Post-soak benchmark verified healthy vCPU throughput and response times." -ForegroundColor Green
+if ($Quick) {
+    Write-Host "  -> Quick benchmark rows recorded; full release gates require 30 samples." -ForegroundColor Gray
+} else {
+    $pythonExe = if ($PythonExecutable) { $PythonExecutable } else { (Get-Command python -ErrorAction SilentlyContinue).Source }
+    if (-not $pythonExe) { throw "Python is required for post-soak benchmark acceptance; pass -PythonExecutable" }
+    if (-not (Test-Path -LiteralPath $pythonExe)) { throw "Python executable not found: $pythonExe" }
+    $summaryPath = Join-Path $evidence 'post-soak-summary.json'
+    $pyStart = [System.Diagnostics.ProcessStartInfo]::new()
+    $pyStart.FileName = $pythonExe
+    $pyStart.ArgumentList.Add((Join-Path $repoRoot 'tools\summarize-benchmark.py'))
+    $pyStart.ArgumentList.Add($postCsvFile)
+    $pyStart.UseShellExecute = $false
+    $pyStart.RedirectStandardOutput = $true
+    $pyStart.RedirectStandardError = $true
+    $pyProc = [System.Diagnostics.Process]::Start($pyStart)
+    $summaryJson = $pyProc.StandardOutput.ReadToEnd()
+    $summaryError = $pyProc.StandardError.ReadToEnd()
+    $pyProc.WaitForExit()
+    if ($pyProc.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($summaryJson)) {
+        throw "Post-soak benchmark summary failed: $summaryError"
+    }
+    [System.IO.File]::WriteAllText($summaryPath, $summaryJson, [System.Text.UTF8Encoding]::new($false))
+    & (Join-Path $repoRoot 'tests\benchmark-acceptance.ps1') -Summary $summaryPath -Samples $postCsvFile
+    if (-not $?) { throw "Post-soak benchmark acceptance failed" }
+    Write-Host "  -> PASS: Post-soak benchmark met all release gates." -ForegroundColor Green
+}
 
 # Orphan check
 Assert-NoOrphanWorkers $binDir
-Write-Host "`n[Day 10 COMPLETE] Full-System Endurance Soak & Acceptance PASSED." -ForegroundColor Green
+if ($Quick) {
+    Write-Host "`n[Day 10 QUICK VALIDATION] Partial soak and benchmark completed; 24-hour acceptance remains untested." -ForegroundColor Yellow
+} else {
+    Write-Host "`n[Day 10 COMPLETE] Full-System Endurance Soak & Acceptance PASSED." -ForegroundColor Green
+}

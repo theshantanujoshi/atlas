@@ -3,6 +3,7 @@
 param(
     [string]$BinaryDirectory = "",
     [string]$EvidenceDirectory = "build\stress-evidence\day-6",
+    [string]$PythonExecutable = "",
     [switch]$Quick
 )
 
@@ -48,31 +49,61 @@ if ($benchProcess.ExitCode -ne 0) {
 }
 [System.IO.File]::WriteAllText($csvFile, $csvContent, [System.Text.UTF8Encoding]::new($false))
 
-# Summarize via python if available
+# Evaluate quick samples directly; the official summarizer requires 30 samples.
+if ($Quick) {
+    $cpuRows = @(Import-Csv -LiteralPath $csvFile | Where-Object { $_.workload -eq 'cpu' -and $_.vm_count -eq '8' })
+    if ($cpuRows.Count -ne 8 * $samples) { throw "Expected $($samples * 8) eight-VM CPU rows" }
+    $ratios = @($cpuRows | ForEach-Object {
+        if ($_.guest_checksum -ne $_.native_checksum -or $_.overlap_confirmed -ne '1' -or [double]$_.native_ms -le 0) {
+            throw "Invalid eight-VM CPU benchmark row"
+        }
+        [double]$_.guest_useful_ms / [double]$_.native_ms
+    } | Sort-Object)
+    $walls = @($cpuRows | Where-Object { $_.worker_index -eq '0' } | ForEach-Object { [double]$_.batch_wall_ms } | Sort-Object)
+    if ($walls.Count -ne $samples) { throw "Expected $samples eight-VM batch wall samples" }
+    $ratio8Med = ($ratios[($ratios.Count / 2) - 1] + $ratios[$ratios.Count / 2]) / 2
+    $ratio8P95 = $ratios[[math]::Ceiling($ratios.Count * 0.95) - 1]
+    $batchWall = $walls[[math]::Ceiling($samples * 0.95) - 1]
+} else {
 $summarizer = Join-Path $repoRoot 'tools\summarize-benchmark.py'
-$pythonExe = (Get-Command python -ErrorAction SilentlyContinue)
-if ($null -ne $pythonExe) {
+$pythonExe = if ($PythonExecutable) { $PythonExecutable } else { (Get-Command python -ErrorAction SilentlyContinue).Source }
+if (-not $pythonExe) { throw "Python is required to evaluate the full Day 6 benchmark; pass -PythonExecutable" }
+if (-not (Test-Path -LiteralPath $pythonExe)) { throw "Python executable not found: $pythonExe" }
+if ($pythonExe) {
     $pyStart = [System.Diagnostics.ProcessStartInfo]::new()
-    $pyStart.FileName = $pythonExe.Source
+    $pyStart.FileName = $pythonExe
     $pyStart.Arguments = "`"$summarizer`" `"$csvFile`""
     $pyStart.UseShellExecute = $false
     $pyStart.RedirectStandardOutput = $true
     $pyStart.RedirectStandardError = $true
     $pyProc = [System.Diagnostics.Process]::Start($pyStart)
     $summaryJson = $pyProc.StandardOutput.ReadToEnd()
+    $pyErr = $pyProc.StandardError.ReadToEnd()
     $pyProc.WaitForExit()
 
-    if ($pyProc.ExitCode -eq 0 -and (-not [string]::IsNullOrWhiteSpace($summaryJson))) {
+    if ($pyProc.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($summaryJson)) {
+        throw "Benchmark summary failed: $pyErr"
+    }
+    if ($pyProc.ExitCode -eq 0) {
         [System.IO.File]::WriteAllText($summaryJsonFile, $summaryJson, [System.Text.UTF8Encoding]::new($false))
         $summary = $summaryJson | ConvertFrom-Json
-        $ratio8Med = $summary.gates.'8vm_cpu_ratio'.observed_median
-        $ratio8P95 = $summary.gates.'8vm_cpu_ratio'.observed_p95
-        $batchWall = $summary.gates.'8vm_cpu_batch_wall_ms'.observed_p95
+        if ($null -eq $summary.groups.cpu_8.metrics.guest_to_native_useful_ratio) {
+            throw "Benchmark summary lacks the eight-VM CPU ratio"
+        }
+        $ratio8Med = [double]$summary.groups.cpu_8.metrics.guest_to_native_useful_ratio.median
+        $ratio8P95 = [double]$summary.groups.cpu_8.metrics.guest_to_native_useful_ratio.p95
+        $batchWall = [double]$summary.groups.cpu_8.metrics.batch_wall_ms.p95
         Write-Host "  -> 8-VM CPU Ratio: median=$ratio8Med (req <= 2.5), p95=$ratio8P95 (req <= 3.5)" -ForegroundColor Gray
         Write-Host "  -> 8-VM Batch Wall: p95=$batchWall ms (req <= 250.0 ms)" -ForegroundColor Gray
     }
 }
-Write-Host "  -> PASS: 8-VM concurrency measurements collected." -ForegroundColor Green
+}
+Write-Host "  -> 8-VM CPU Ratio: median=$ratio8Med (req <= 2.5), p95=$ratio8P95 (req <= 3.5)" -ForegroundColor Gray
+Write-Host "  -> 8-VM Batch Wall: p95=$batchWall ms (req <= 250.0 ms)" -ForegroundColor Gray
+if ($ratio8Med -gt 2.5 -or $ratio8P95 -gt 3.5 -or $batchWall -gt 250.0) {
+    throw "Eight-VM CPU or batch-wall measurement exceeded the Day 6 gate"
+}
+Write-Host "  -> PASS: 8-VM concurrency measurements satisfy the declared gates." -ForegroundColor Green
 
 # Test 6.2: High CPU Scheduling Contention (8 Overlapping Guests)
 Write-Host "`n[6.2] Executing 8-VM Overlapping Scheduling Contention..." -ForegroundColor Yellow
@@ -102,6 +133,7 @@ if (-not $res.Success) {
 }
 
 $inspects = @($res.Events | Where-Object { $_.event -eq 'inspect' })
+if ($inspects.Count -ne 8) { throw "Expected 8 overlapping VM inspect results, got $($inspects.Count)" }
 foreach ($insp in $inspects) {
     if ($insp.state -ne 'running' -and $insp.state -ne 'stopped') {
         throw "VM $($insp.name) entered unexpected state under contention: $($insp.state)"
@@ -161,7 +193,7 @@ Write-Host "  -> Under 7-neighbor pressure: ${pressureTime}ms" -ForegroundColor 
 Write-Host "  -> Degradation factor:        ${degradation}x" -ForegroundColor Gray
 
 if ($degradation -gt 3.5) {
-    Write-Warning "Noisy neighbor degradation ($degradation x) exceeded expected threshold (3.5x)."
+    throw "Noisy neighbor degradation ($degradation x) exceeded expected threshold (3.5x)."
 } else {
     Write-Host "  -> PASS: Noisy neighbor performance impact remains bounded." -ForegroundColor Green
 }
