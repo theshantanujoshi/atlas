@@ -5,6 +5,7 @@ param(
     [switch]$All,
     [switch]$Quick,
     [string]$BinaryDirectory = "",
+    [string]$PythonExecutable = "",
     [string]$EvidenceRoot = "build\stress-evidence"
 )
 
@@ -66,6 +67,7 @@ foreach ($d in $targetDays) {
         '-EvidenceDirectory', $dayEvidence
     )
     if ($Quick) { $argsList += '-Quick' }
+    if ($PythonExecutable -and $d -in @(2, 6, 10)) { $argsList += @('-PythonExecutable', $PythonExecutable) }
 
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $pwshExe
@@ -80,6 +82,7 @@ foreach ($d in $targetDays) {
     $dayPassed = $false
     try {
         if (-not $process.Start()) { throw "Cannot start process for Day $d" }
+        $stderrTask = $process.StandardError.ReadToEndAsync()
 
         # Stream stdout in real-time
         while (-not $process.StandardOutput.EndOfStream) {
@@ -88,7 +91,7 @@ foreach ($d in $targetDays) {
         }
 
         $process.WaitForExit()
-        $stderr = $process.StandardError.ReadToEnd()
+        $stderr = $stderrTask.Result
         $dayWatch.Stop()
 
         if ($process.ExitCode -eq 0) {
