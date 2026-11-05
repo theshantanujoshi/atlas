@@ -93,17 +93,17 @@ if ($pythonExe) {
         $ratio8Med = [double]$summary.groups.cpu_8.metrics.guest_to_native_useful_ratio.median
         $ratio8P95 = [double]$summary.groups.cpu_8.metrics.guest_to_native_useful_ratio.p95
         $batchWall = [double]$summary.groups.cpu_8.metrics.batch_wall_ms.p95
-        Write-Host "  -> 8-VM CPU Ratio: median=$ratio8Med (req <= 2.5), p95=$ratio8P95 (req <= 3.5)" -ForegroundColor Gray
-        Write-Host "  -> 8-VM Batch Wall: p95=$batchWall ms (req <= 250.0 ms)" -ForegroundColor Gray
     }
 }
 }
 Write-Host "  -> 8-VM CPU Ratio: median=$ratio8Med (req <= 2.5), p95=$ratio8P95 (req <= 3.5)" -ForegroundColor Gray
 Write-Host "  -> 8-VM Batch Wall: p95=$batchWall ms (req <= 250.0 ms)" -ForegroundColor Gray
-if ($ratio8Med -gt 2.5 -or $ratio8P95 -gt 3.5 -or $batchWall -gt 250.0) {
-    throw "Eight-VM CPU or batch-wall measurement exceeded the Day 6 gate"
+$benchmarkGateFailed = $ratio8Med -gt 2.5 -or $ratio8P95 -gt 3.5 -or $batchWall -gt 250.0
+if ($benchmarkGateFailed) {
+    Write-Host "  -> FAIL: Eight-VM CPU or batch-wall measurement exceeded the Day 6 gate." -ForegroundColor Red
+} else {
+    Write-Host "  -> PASS: 8-VM concurrency measurements satisfy the declared gates." -ForegroundColor Green
 }
-Write-Host "  -> PASS: 8-VM concurrency measurements satisfy the declared gates." -ForegroundColor Green
 
 # Test 6.2: High CPU Scheduling Contention (8 Overlapping Guests)
 Write-Host "`n[6.2] Executing 8-VM Overlapping Scheduling Contention..." -ForegroundColor Yellow
@@ -155,7 +155,12 @@ $soloCommands = @(
     "quit"
 )
 $soloRes = Invoke-AtlasScript -Executable $vmmExe -Commands $soloCommands -EvidenceDirectory $evidence -Label "noisy-solo" -TimeoutSeconds 30
-$soloInspect = @($soloRes.Events | Where-Object { $_.event -eq 'inspect' })[0]
+if (-not $soloRes.Success) { throw "Solo noisy-neighbor baseline failed with exit code $($soloRes.ExitCode)" }
+$soloInspects = @($soloRes.Events | Where-Object { $_.event -eq 'inspect' -and $_.name -eq 'target' })
+if ($soloInspects.Count -ne 1 -or $soloInspects[0].state -ne 'stopped' -or $soloInspects[0].outcome -ne 'halted') {
+    throw "Solo noisy-neighbor baseline did not halt cleanly"
+}
+$soloInspect = $soloInspects[0]
 $soloTime = [double]$soloInspect.execution_ms
 
 # Step 2: Run target concurrently with 7 noisy neighbors
@@ -184,7 +189,12 @@ $noisyCommands.Add("delete target")
 $noisyCommands.Add("quit")
 
 $noisyRes = Invoke-AtlasScript -Executable $vmmExe -Commands $noisyCommands.ToArray() -EvidenceDirectory $evidence -Label "noisy-under-pressure" -TimeoutSeconds 60
-$noisyInspect = @($noisyRes.Events | Where-Object { $_.event -eq 'inspect' -and $_.name -eq 'target' })[0]
+if (-not $noisyRes.Success) { throw "Noisy-neighbor pressure run failed with exit code $($noisyRes.ExitCode)" }
+$noisyInspects = @($noisyRes.Events | Where-Object { $_.event -eq 'inspect' -and $_.name -eq 'target' })
+if ($noisyInspects.Count -ne 1 -or $noisyInspects[0].state -ne 'stopped' -or $noisyInspects[0].outcome -ne 'halted') {
+    throw "Noisy-neighbor target did not halt cleanly"
+}
+$noisyInspect = $noisyInspects[0]
 $pressureTime = [double]$noisyInspect.execution_ms
 
 $degradation = if ($soloTime -gt 0) { [math]::Round($pressureTime / $soloTime, 2) } else { 1.0 }
@@ -200,4 +210,7 @@ if ($degradation -gt 3.5) {
 
 # Orphan check
 Assert-NoOrphanWorkers $binDir
+if ($benchmarkGateFailed) {
+    throw "Day 6 failed: eight-VM CPU or batch-wall measurement exceeded the benchmark gate"
+}
 Write-Host "`n[Day 6 COMPLETE] Concurrent VM Capacity & Scheduling Pressure PASSED." -ForegroundColor Green

@@ -48,8 +48,13 @@ while ($completed -lt $totalRuns) {
     }
 
     $inspects = @($res.Events | Where-Object { $_.event -eq 'inspect' })
+    if ($inspects.Count -ne $batchSize) {
+        throw "Console burst batch at $completed produced $($inspects.Count) inspect events; expected $batchSize"
+    }
     foreach ($insp in $inspects) {
-        if ($insp.outcome -ne 'halted') { throw "VM $($insp.name) did not halt" }
+        if ($insp.state -ne 'stopped' -or $insp.outcome -ne 'halted' -or $insp.rax -ne 42) {
+            throw "VM $($insp.name) did not halt with the expected result"
+        }
         # 4096 asterisks (0x2a) -> 8192 hex chars of "2a"
         if ($insp.output_hex -ne ('2a' * 4096)) {
             throw "VM $($insp.name) console output corrupted!"
