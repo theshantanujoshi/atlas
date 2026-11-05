@@ -74,7 +74,7 @@ foreach ($line in $allDiagLines) {
 Write-Host "  -> Captured $($allDiagLines.Count) diagnostic lines across $batches batches." -ForegroundColor Gray
 Write-Host "  -> Malformed JSON: $malformed | Oversized (>512 bytes): $oversized | Schema errors: $schemaErrors" -ForegroundColor Gray
 
-if ($malformed -gt 0 -or $oversized -gt 0 -or $schemaErrors -gt 0) {
+if ($allDiagLines.Count -ne (2 * $batches) -or $malformed -gt 0 -or $oversized -gt 0 -or $schemaErrors -gt 0) {
     throw "Diagnostic stream failed validation: malformed=$malformed oversized=$oversized schemaErrors=$schemaErrors"
 }
 Write-Host "  -> PASS: 100% of emitted diagnostics adhere to RFC 8259 schema constraints." -ForegroundColor Green
@@ -116,10 +116,17 @@ $advProc = [System.Diagnostics.Process]::Start($start)
 $advOut = $advProc.StandardOutput.ReadToEnd()
 $advErr = $advProc.StandardError.ReadToEnd()
 $advProc.WaitForExit(15000)
+[System.IO.File]::WriteAllText((Join-Path $evidence 'adversarial-cli.stdout.jsonl'), $advOut)
+[System.IO.File]::WriteAllText((Join-Path $evidence 'adversarial-cli.stderr.jsonl'), $advErr)
 
 # Expected: Exit code 1 due to syntax/input failure, but no crash/unhandled exception (code 2)
 if ($advProc.ExitCode -ne 1) {
     throw "Expected supervisor to exit with code 1 under adversarial input, got $($advProc.ExitCode)"
+}
+$rejections = @($advErr -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } |
+    Where-Object { $_.event -eq 'command_failure' })
+if ($rejections.Count -ne ($adversarialCases.Count - 1)) {
+    throw "Expected $($adversarialCases.Count - 1) command failures, observed $($rejections.Count)"
 }
 Write-Host "  -> PASS: Supervisor rejected all malformed inputs cleanly without crashing." -ForegroundColor Green
 
