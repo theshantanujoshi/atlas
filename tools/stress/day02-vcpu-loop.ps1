@@ -63,11 +63,10 @@ while ($completedRuns -lt $runs) {
     }
 
     foreach ($insp in $inspects) {
-        if ($insp.outcome -ne 'halted') {
-            throw "VM $($insp.name) failed with outcome: $($insp.outcome)"
-        }
-        if ($insp.output_hex.Length -ne (4096 * 2)) {
-            throw "VM $($insp.name) output length mismatch: expected 8192 hex chars, got $($insp.output_hex.Length)"
+        if ($insp.state -ne 'stopped' -or $insp.outcome -ne 'halted' -or
+            $insp.rax -ne 42 -or $insp.failure_stage -ne 'none' -or
+            $insp.output_hex -cne ('2a' * 4096)) {
+            throw "VM $($insp.name) failed console-burst result or output integrity verification"
         }
         $executionTimes.Add([double]$insp.execution_ms)
     }
