@@ -1,13 +1,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$EvidenceDirectory,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedCandidateSha256 = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861',
     [switch]$AllowPartial
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$expectedCandidateSha256 = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861'
+$expectedCandidateSha256 = $ExpectedCandidateSha256.ToLowerInvariant()
 
 function ConvertTo-DateTimeOffset($Value) {
     if ($null -eq $Value) { return [DateTimeOffset]::UtcNow }

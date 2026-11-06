@@ -6,7 +6,9 @@ param(
     [int]$DurationMinutes = 1440,
     [string]$PythonExecutable = "",
     [switch]$Quick,
-    [switch]$UseFrozenCandidate
+    [switch]$UseFrozenCandidate,
+    [string]$CandidateDirectory = '',
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$CandidateSha256 = ''
 )
 
 Set-StrictMode -Version Latest
@@ -29,15 +31,21 @@ $benchmarkExe = Get-AtlasBinary $binDir 'hybrid_benchmark'
 $pwshExe = Get-PowerShellExecutable
 
 $currentHash = (Get-FileHash -LiteralPath $vmmExe -Algorithm SHA256).Hash.ToLowerInvariant()
-$frozenCandidateSha = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861'
-$frozenExe = Join-Path $repoRoot 'build\t7-candidate-4cd75c8\bin\hybrid_vmm.exe'
+if ([bool]$CandidateDirectory -ne [bool]$CandidateSha256) {
+    throw 'CandidateDirectory and CandidateSha256 must be supplied together'
+}
+$frozenCandidateSha = if ($CandidateSha256) { $CandidateSha256.ToLowerInvariant() } else { '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861' }
+$frozenExe = if ($CandidateDirectory) { Join-Path $CandidateDirectory 'hybrid_vmm.exe' } else { Join-Path $repoRoot 'build\t7-candidate-4cd75c8\bin\hybrid_vmm.exe' }
 
 # Test 10.1: Sustained Multi-Workload Soak Execution
 Write-Host "`n[10.1] Executing Multi-Workload Endurance Soak..." -ForegroundColor Yellow
 
 if ($UseFrozenCandidate -or ($currentHash -eq $frozenCandidateSha)) {
-    $targetExe = if ($currentHash -eq $frozenCandidateSha) { $vmmExe } else { $frozenExe }
+    $targetExe = if ($CandidateDirectory) { $frozenExe } elseif ($currentHash -eq $frozenCandidateSha) { $vmmExe } else { $frozenExe }
     if (-not (Test-Path -LiteralPath $targetExe)) { throw "Frozen candidate executable not found: $targetExe" }
+    if ((Get-FileHash -LiteralPath $targetExe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $frozenCandidateSha) {
+        throw "Candidate executable hash does not match $frozenCandidateSha"
+    }
     $targetBenchmark = Join-Path (Split-Path -Parent $targetExe) 'hybrid_benchmark.exe'
     if (-not (Test-Path -LiteralPath $targetBenchmark)) { throw "Matching frozen benchmark not found: $targetBenchmark" }
     $benchmarkExe = $targetBenchmark
@@ -47,9 +55,9 @@ if ($UseFrozenCandidate -or ($currentHash -eq $frozenCandidateSha)) {
     $soakEvidence = Join-Path $evidence "soak-run"
 
     $soakArgs = if ($Quick) {
-        "-NoProfile -File `"$soakHarness`" -Executable `"$targetExe`" -EvidenceDirectory `"$soakEvidence`" -DurationMinutes 1 -MaximumCycles 1 -PlateauSeconds 0"
+        "-NoProfile -File `"$soakHarness`" -Executable `"$targetExe`" -EvidenceDirectory `"$soakEvidence`" -DurationMinutes 1 -MaximumCycles 1 -PlateauSeconds 0 -ExpectedCandidateSha256 $frozenCandidateSha"
     } else {
-        "-NoProfile -File `"$soakHarness`" -Executable `"$targetExe`" -EvidenceDirectory `"$soakEvidence`" -DurationMinutes $DurationMinutes"
+        "-NoProfile -File `"$soakHarness`" -Executable `"$targetExe`" -EvidenceDirectory `"$soakEvidence`" -DurationMinutes $DurationMinutes -ExpectedCandidateSha256 $frozenCandidateSha"
     }
 
     $soakProc = [System.Diagnostics.Process]::Start([System.Diagnostics.ProcessStartInfo]@{
@@ -64,7 +72,7 @@ if ($UseFrozenCandidate -or ($currentHash -eq $frozenCandidateSha)) {
     $soakProc.WaitForExit()
     if ($soakProc.ExitCode -ne 0) { throw "run-soak.ps1 failed: $soakErr $soakOut" }
     if (-not $Quick) {
-        & (Join-Path $repoRoot 'tests\soak-acceptance.ps1') -EvidenceDirectory $soakEvidence
+        & (Join-Path $repoRoot 'tests\soak-acceptance.ps1') -EvidenceDirectory $soakEvidence -ExpectedCandidateSha256 $frozenCandidateSha
         if (-not $?) { throw "Frozen candidate soak acceptance failed" }
     }
 } else {
