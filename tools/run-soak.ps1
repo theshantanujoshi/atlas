@@ -5,13 +5,14 @@ param(
     [ValidateRange(1, 10080)][int]$DurationMinutes = 1440,
     [ValidateRange(1, 100000)][int]$MaximumCycles,
     [ValidateRange(0, 50)][int]$PlateauSeconds = 45,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedCandidateSha256 = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861',
     [switch]$PlanOnly
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$expectedCandidateSha256 = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861'
+$expectedCandidateSha256 = $ExpectedCandidateSha256.ToLowerInvariant()
 $resolvedExecutable = (Resolve-Path -LiteralPath $Executable).Path
 $executableSha256 = (Get-FileHash -LiteralPath $resolvedExecutable -Algorithm SHA256).Hash.ToLowerInvariant()
 # Evidence is written with .NET file APIs, which resolve relative paths against
@@ -375,7 +376,7 @@ try {
     })
     $analyzerScript = Join-Path $PSScriptRoot 'analyze-soak.ps1'
     if (Test-Path -LiteralPath $analyzerScript) {
-        & $analyzerScript -EvidenceDirectory $EvidenceDirectory -AllowPartial | Out-Null
+        & $analyzerScript -EvidenceDirectory $EvidenceDirectory -ExpectedCandidateSha256 $expectedCandidateSha256 -AllowPartial | Out-Null
     }
 } catch {
     $err = $_.Exception.Message
@@ -399,7 +400,7 @@ try {
     })
     $analyzerScript = Join-Path $PSScriptRoot 'analyze-soak.ps1'
     if (Test-Path -LiteralPath $analyzerScript) {
-        & $analyzerScript -EvidenceDirectory $EvidenceDirectory -AllowPartial | Out-Null
+        & $analyzerScript -EvidenceDirectory $EvidenceDirectory -ExpectedCandidateSha256 $expectedCandidateSha256 -AllowPartial | Out-Null
     }
     throw
 } finally {
