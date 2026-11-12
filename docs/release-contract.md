@@ -1,6 +1,17 @@
 # Atlas restricted release contract — approved Day 1 scope, version 0.1
 
-**Status:** Day 1 version 0.1 approved by release owner Shantanu Joshi in this task conversation; recorded 2026-10-25 04:33 UTC. Shantanu Joshi subsequently accepted all named operating and review roles. The approved host matrix currently contains **row A only**. On 2026-10-29, Shantanu nominated Devaansh's laptop as the proposed row B; its exact Windows/CPU/WHP configuration and qualification evidence are pending, so it is not yet an approved test or deployment row. A second host must be approved and tested before the Day 7 go decision; without it the decision is no-go. This Day 1 approval is not authorization to deploy. The approved thresholds must not be changed after observing release-candidate results without a new version and fresh affected evidence.
+**Status:** Day 1 version 0.1 approved by release owner Shantanu Joshi in this task conversation; recorded 2026-10-25 04:33 UTC. Shantanu Joshi subsequently accepted all named operating and review roles. On 2026-10-29, Shantanu nominated Devaansh's laptop as the proposed row B; its exact Windows/CPU/WHP configuration and qualification evidence are pending, so it is not yet an approved test or deployment row. A second host must be approved and tested before the Day 7 go decision; without it the decision is no-go. This Day 1 approval is not authorization to deploy. The approved thresholds must not be changed after observing release-candidate results without a new version and fresh affected evidence.
+
+> **Revision 0.2 — 2026-11-12: row B added as an approved but unqualified row.**
+> The release owner approved host B ("Second host is Devaansh's laptop"), so the
+> approved host matrix now contains **row A and row B**. Row B is approved as a
+> *host-matrix row*; it is **not yet qualified**, and no host B test result is
+> claimed. Its exact configuration is recorded in the
+> [host B intake](day-5-t8-host-b-intake.md), and the qualification procedure is
+> in [the host B qualification guide](host-b-qualification.md). Every other
+> clause of version 0.1 stands unchanged, including the thresholds, the
+> prohibited uses, and the rule that no hardware skip counts as success. The
+> Day 7 release decision is unaffected and remains NO-GO.
 
 ## Decision and ownership
 
@@ -24,7 +35,7 @@ Only the following positive workloads are approved for the staged service: `smok
 | Matrix row | Windows / CPU / WHP | Status and proof required |
 | --- | --- | --- |
 | A, reference host | Windows 11 x64 build 26300; AMD Ryzen 5 5600H, 6 cores/12 logical processors; WHP installed and `WHvCreatePartition`/vCPU setup plus actual guest execution succeed | Prototype evidence exists in [host metadata](results/benchmark-metadata.json) and [functional results](results/functional-results.md). Release status still requires all Day 2–7 gates on the frozen artifact. Physical versus nested status is unknown and must be recorded rather than assumed. |
-| B, proposed compatibility host | **Devaansh's laptop**, nominated by Shantanu Joshi on 2026-10-29; exact Windows x64 build, CPU model, and WHP configuration pending | Not yet in the approved host matrix. Follow the [host B intake](day-5-t8-host-b-intake.md); owner approval and real-WHP full Release CTest plus lifecycle/isolation/failure checks on the frozen artifact are required. No hardware skip counts as success. If no row B qualifies, Day 7 is no-go. |
+| B, compatibility host | **Devaansh's laptop**, Lenovo Yoga Slim 7 14IMH9 (83CV): Windows 11 Pro x64, version 26H2, OS build **26300.9818**; Intel Core Ultra 9 185H, 16 cores / 22 logical processors; 32 GiB RAM; Windows Hypervisor Platform enabled, Hyper-V disabled. Approved as a host-matrix row on 2026-11-12; **not yet qualified**. | Approved, pending qualification. The exact configuration is recorded in the [host B intake](day-5-t8-host-b-intake.md) and the procedure in the [host B qualification guide](host-b-qualification.md): the real-WHP full Release CTest plus lifecycle, isolation and failure checks on the candidate, executed by a validated instrument that fails on any skip or missing prerequisite. No hardware skip counts as success. If no row B qualifies, the release is no-go. |
 
 No other Windows build, CPU, or WHP configuration is approved by this contract. A changed build or CPU needs a new matrix row and its own evidence. Row A's physical-versus-nested state is unknown, so this contract makes no claim about either mode as a supported class. The WMI SLAT flag alone is not a readiness check: it reported false on row A while actual WHP execution passed.
 
