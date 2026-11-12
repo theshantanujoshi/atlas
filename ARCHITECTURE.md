@@ -17,10 +17,13 @@ built-in 16-bit real-mode programs; there is no guest image loader.
 
 ## Contents
 
+- [How to read this document](#how-to-read-this-document)
 - [System overview](#system-overview)
 - [Components and ownership](#components-and-ownership)
 - [Supervisor](#supervisor)
+- [Supervisor lifecycle](#supervisor-lifecycle)
 - [Worker launch and job ownership](#worker-launch-and-job-ownership)
+- [Worker lifecycle](#worker-lifecycle)
 - [Supervisor–worker communication](#supervisorworker-communication)
 - [VM lifecycle](#vm-lifecycle)
 - [WHP backend](#whp-backend)
@@ -31,7 +34,24 @@ built-in 16-bit real-mode programs; there is no guest image loader.
 - [Threads and synchronization](#threads-and-synchronization)
 - [Trust boundaries](#trust-boundaries)
 - [Source map](#source-map)
-- [Design history](#design-history)
+- [Design history and known differences](#design-history-and-known-differences)
+
+## How to read this document
+
+The document separates five kinds of statement, so that a reader can tell which
+rules may change and which may not:
+
+| Kind | Meaning | Where |
+|---|---|---|
+| **Architecture** | Structure and ownership: processes, components, boundaries, state machines | Most sections below |
+| **Implementation detail** | How the current code realises the architecture; may change without changing the architecture | Source map, and the file/line pointers throughout |
+| **Policy** | A deliberate choice about what Atlas will and will not do | Trust boundaries, the CLI reference, the security model |
+| **Operational behaviour** | What an operator observes, including output formats and failure stages | Failure propagation and diagnostics, the CLI reference, the diagnostic schema |
+| **Known limitation** | Something the current implementation does not do, or does not guarantee | [Design history and known differences](#design-history-and-known-differences), [limitations](docs/limitations.md), [security model](docs/security-model.md) |
+
+Behavioural statements refer to the current source. Where a dated record or an
+older design document disagrees, this document and the code describe the
+implementation; the other documents remain historical.
 
 ## System overview
 
@@ -102,6 +122,27 @@ the [CLI reference](docs/cli.md).
 - **Shutdown.** On `quit` or end of input, the supervisor shuts down every
   remaining worker and emits a final `shutdown` snapshot for each.
 
+## Supervisor lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> starting
+    starting --> ready: arguments accepted, health/initialize/ready emitted
+    starting --> failed: invalid invocation or unreadable script
+    failed --> [*]: exit 2
+    ready --> ready: command accepted (one JSON event per command)
+    ready --> ready: command rejected (error event, VM unaffected)
+    ready --> ready: worker failure (VM failed, worker terminated)
+    ready --> stopping: quit or end of input
+    stopping --> stopped: every worker shut down, per-VM shutdown snapshots
+    stopped --> [*]: exit 0 (no failure) or 1 (a command or a VM failed)
+```
+
+The supervisor is single-threaded: it reads one command, produces one JSON
+event, and reads the next. A command that fails does not end the session; it
+emits an `error` event and the loop continues. The exit status is 1 if any
+command was rejected or any VM ended `failed`, even if later commands succeeded.
+
 ## Worker launch and job ownership
 
 ```mermaid
@@ -143,6 +184,27 @@ to five seconds, falls back to `TerminateProcess` if the process is still
 observable, and treats the worker as gone only when it observes the exit. Jobs
 manage lifetime; the worker runs with the supervisor's account and token (see
 [security model](docs/security-model.md)).
+
+## Worker lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> created: CreateProcess suspended, assigned to its job
+    created --> initialized: job limits and membership verified, resumed, initialize accepted
+    created --> [*]: launch verification failed (process terminated, launch fails)
+    initialized --> serving: command loop serving one VM
+    serving --> serving: configure, start, stop, inspect
+    serving --> failed: protocol error, malformed request or reply, or an unreadable request
+    failed --> [*]: exit 2
+    serving --> shut_down: shutdown accepted
+    serving --> shut_down: shutdown rejected
+    shut_down --> [*]: exit 0 (accepted) or 1 (rejected)
+```
+
+A worker owns exactly one VM for its whole life; it never creates a second
+partition or a second `Vm`. The worker exits on `shutdown` (0 when the shutdown
+was accepted, 1 when it was rejected) or with status 2 on a protocol error,
+after which the supervisor observes the exit and fails the VM.
 
 ## Supervisor–worker communication
 
@@ -395,7 +457,7 @@ assumption and residual risk.
 | [`tools/`](tools/) | WHP probe, recovery, soak, fuzz, benchmark summary and release packaging scripts |
 | [`CMakeLists.txt`](CMakeLists.txt) | Targets and the CTest registry |
 
-## Design history
+## Design history and known differences
 
 The [approved design](docs/architecture-design.md) records the original
 in-process design and its rationale. The
@@ -406,7 +468,8 @@ ownership. [ADR 0001](docs/adr/0001-whp.md) records the choice of WHP, and the
 research behind it. These are historical records: where they differ from this
 document, the code and this document describe the current implementation.
 
-Known differences between the approved design and the implementation:
+**Known limitations of the current implementation**, recorded here so that they
+are not mistaken for design intent:
 
 - WHP availability is checked per VM when the backend is created (on
   `configure`), not once at supervisor startup. The supervisor reports itself
@@ -416,3 +479,7 @@ Known differences between the approved design and the implementation:
   defined only by [`src/payload.cpp`](src/payload.cpp) in each build.
 - The command set includes `wait`, which observes completion by polling
   `inspect`.
+
+Further limitations, and the ones that bound what the release contract can
+claim, are in [limitations](docs/limitations.md) and the
+[security model](docs/security-model.md).
