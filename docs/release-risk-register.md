@@ -15,6 +15,22 @@
 | R9 | Guest or host output could contain sensitive data despite bounded lengths. The release has no data protection program for production data. | High | Allow only synthetic or approved nonsensitive data; verify diagnostics do not copy guest output; restrict artifact/log access to named operators; any sensitive-data requirement is no-go pending separate review. | **Closed** — Verified bounded stdout/stderr and synthetic workloads only (`smoke`, `memory`, `benchmark`, `console-burst`). |
 | R10 | Fault injection/fuzz corpus or second-host evidence may be incomplete at Day 7. A green prototype suite alone cannot establish release readiness. | High | Preserve fuzz corpus and triage, two-host full logs, independent evidence review, and signed go/no-go checklist. Any missing mandatory evidence produces no-go. | **Open / Materialized into No-Go** — As predeclared, missing second-host qualification and incomplete 24-hour soak produced an evidence-based No-Go decision. |
 
+## Remediation status update — 2026-11-12
+
+The dispositions above are the dated Day 7 record and are not rewritten. This
+section records the state of each remediation against the current candidate
+`eb4e72a`.
+
+| Remediation | Risk | Status on 2026-11-12 | Evidence |
+|---|---|---|---|
+| REM-1 Performance | R6 | **Closed.** All nine predeclared performance gates pass on the current candidate. The two gates that failed on the frozen candidate now pass without any threshold change: 8-VM CPU group wall p95 193.90 ms (was 296.21 ms, limit 250) and 8-VM full lifecycle p95 490.83 ms (was 809.33 ms, limit 500) | [Benchmark record](results/rem1-benchmark-2026-11-12.md) |
+| REM-4 Rollback rehearsal | R7 | **Closed on host A.** The previous approved artifact was identified, hash-verified against the recorded candidate, restored, and verified to service 70.3 s after detection, against the 15-minute limit | [Rollback record](results/rem4-rollback-2026-11-12.md) |
+| REM-3 24-hour soak and host restart | R5, R7 | **In progress.** A continuous 24-hour soak against the current candidate is running with an unbroken resource series; the host-restart drill is armed to run immediately after it. The gate closes only when the analyzer passes over the combined evidence | [Soak record](results/rem3-soak-2026-11-12.md) |
+| REM-2 Second host qualification | R4, R10 | **Open — owner action required.** Host B is not in the approved host matrix, no second machine was available, and qualifying it needs a contract revision that only the release owner can make. No second-host result is claimed | [Host B intake](day-5-t8-host-b-intake.md) |
+
+The release decision remains NO-GO and is unchanged.
+
+
 ---
 
 ## Day 7 owner review record
