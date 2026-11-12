@@ -1,5 +1,17 @@
 # Atlas — 10-Day Stress Testing Series
 
+> **Status.** The campaign is implemented and runnable: every script in
+> [`tools/stress/`](../tools/stress/) exists, and
+> `pwsh -NoProfile -File tools/stress/run-stress-suite.ps1 -All -Quick` passes
+> all ten stages on the current tree. **The 24-hour endurance soak in Day 10 has
+> not been run.** `day10-full-soak.ps1` refuses a full soak without the frozen
+> candidate and prints "24-hour acceptance remains untested" in quick mode. The
+> formal 24-hour soak qualification was not completed, so that gate is not
+> independently demonstrated. See the
+> [final audit](results/final-release-audit-2026-11-12.md) and the
+> [soak report](results/day-6-t9-soak-report.md) for what was and was not
+> demonstrated.
+
 > **Operational Stress Testing Blueprint & Automated Test Suite**  
 > A progressive, 10-day stress-testing campaign specifically designed for the Atlas
 > Virtual Machine Monitor (VMM) architecture on the Windows Hypervisor Platform (WHP).
