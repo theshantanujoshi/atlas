@@ -127,7 +127,9 @@ struct Vm::Impl {
                 result.diagnostic += " Cleanup: " + std::string(error.what());
             }
             result.teardown_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - teardown_start).count();
-            if (!control_error.empty()) {
+            // A cancellation error is irrelevant once the guest completed on
+            // its own; the halt is the guest's result, not a failed stop.
+            if (!control_error.empty() && result.outcome != Outcome::halted) {
                 result.outcome = Outcome::failed;
                 result.failure_stage = FailureStage::stop;
                 result.diagnostic += " Cancellation: " + control_error;
