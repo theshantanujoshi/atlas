@@ -389,6 +389,11 @@ void lifecycle_tests() {
                 failed_retry.result.outcome == hybrid::Outcome::failed &&
                 failed_retry.result.diagnostic.find("WHvCreatePartition") != std::string::npos,
                 "Failed repeat acquisition retained a successful guest result");
+        require(failed_retry.result.rax == 0 && failed_retry.result.output.empty() &&
+                failed_retry.result.exits == 0 && failed_retry.result.data_word == 0 &&
+                failed_retry.result.exit_reason == 0 && failed_retry.result.rip == 0 &&
+                failed_retry.result.first_output_ms == -1 && failed_retry.result.setup_ms == 0,
+                "Failed repeat acquisition retained stale guest result fields");
     }
 
     hybrid::Vm deadline(hybrid::VmConfig{"deadline", "loop", 1048576, 20});
