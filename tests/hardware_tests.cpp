@@ -250,10 +250,14 @@ void setup_tests() {
 }
 
 void smoke_test() {
+    const auto run_start = std::chrono::steady_clock::now();
     hybrid::Backend backend(hybrid::VmConfig{"smoke"});
     backend.load(hybrid::make_payload("smoke"));
     const std::atomic<bool> stop_requested{false};
     const auto result = backend.run(stop_requested);
+    const auto completed_at = backend.completion_time();
+    require(completed_at >= run_start && completed_at <= std::chrono::steady_clock::now(),
+            "Backend did not record a bounded guest completion time");
     require(result.outcome == hybrid::Outcome::halted,
             "Smoke guest did not complete: " + result.diagnostic);
     require(result.exit_reason == WHvRunVpExitReasonX64Halt && result.rax == 42 && result.output == "*",
