@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "drill": "host-b-qualification",
+  "candidate_commit": "eb4e72a3088ccae4182fca12183134848bf9032f",
+  "candidate_archive_sha256": "74aae445c78b616b05da2328e3046dcc901e8c212894dcd116de77fec2a06556",
+  "host": {
+    "at_utc": "2026-11-12T14:19:23.1841633+00:00",
+    "machine": "LAPTOP-2O63UI8T",
+    "os_caption": "Microsoft Windows 11 Home Single Language",
+    "os_version": "10.0.26300",
+    "os_build": 26300,
+    "os_architecture": "64-bit",
+    "cpu_name": "AMD Ryzen 5 5600H with Radeon Graphics         ",
+    "cpu_cores": 6,
+    "cpu_logical": 12,
+    "total_memory_kib": 16087140,
+    "free_memory_kib": 2164140,
+    "whp_feature_state": "Disabled",
+    "whp_feature_install_state": 2,
+    "whp_feature_note": "The optional-feature state can read Disabled on a host where WHP works, because the hypervisor is already running. The partition probe below is the authoritative check.",
+    "hypervisor_present": true,
+    "processes": 451,
+    "powershell_version": "7.6.0-preview.4",
+    "on_battery": false,
+    "power_plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)"
+  },
+  "toolchain": {
+    "at_utc": "2026-11-12T14:19:23.5230969+00:00",
+    "visual_studio_installation": "17.14.37806.7",
+    "visual_studio_path": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools",
+    "generator": "Visual Studio 17 2022",
+    "cmake": "cmake version 3.31.6-msvc6",
+    "cmake_path": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin\\cmake.exe",
+    "powershell": "7.6.0-preview.4",
+    "architecture": "AMD64",
+    "note": "The candidate was built with Visual Studio 17 14.44 / MSVC 19.44 / CMake 3.31.6-msvc6. A different toolchain here produces a separately rebuilt binary for the test run; the candidate executables are still verified by hash."
+  },
+  "steps": [
+    {
+      "step": "kit-integrity",
+      "outcome": "ok",
+      "detail": "kit files match their recorded SHA-256",
+      "at_utc": "2026-11-12T14:19:21.0141316+00:00"
+    },
+    {
+      "step": "host-identity",
+      "outcome": "ok",
+      "detail": "Windows build 26300 x64, AMD Ryzen 5 5600H with Radeon Graphics         ",
+      "at_utc": "2026-11-12T14:19:23.3048485+00:00"
+    },
+    {
+      "step": "toolchain",
+      "outcome": "ok",
+      "detail": "Visual Studio 17 2022",
+      "at_utc": "2026-11-12T14:19:23.5907106+00:00"
+    },
+    {
+      "step": "whp-preflight",
+      "outcome": "ok",
+      "detail": "probe exit 0",
+      "at_utc": "2026-11-12T14:19:26.2235503+00:00"
+    },
+    {
+      "step": "candidate-identity",
+      "outcome": "ok",
+      "detail": "archive=True executables=True licence=True verifier=0",
+      "at_utc": "2026-11-12T14:19:27.5358745+00:00"
+    },
+    {
+      "step": "build",
+      "outcome": "ok",
+      "detail": "configure/build exit 0",
+      "at_utc": "2026-11-12T14:20:24.4849613+00:00"
+    },
+    {
+      "step": "release-suite",
+      "outcome": "ok",
+      "detail": "tests=24 failures=0 errors=0 skipped=0",
+      "at_utc": "2026-11-12T14:21:45.5090687+00:00"
+    },
+    {
+      "step": "focused-results",
+      "outcome": "ok",
+      "detail": "8 focused hardware cases recorded",
+      "at_utc": "2026-11-12T14:21:45.5617014+00:00"
+    },
+    {
+      "step": "candidate-drills",
+      "outcome": "ok",
+      "detail": "fuzz=0 recovery-drill=0 smoke=0",
+      "at_utc": "2026-11-12T14:21:54.3969521+00:00"
+    }
+  ],
+  "ctest": {
+    "tests": 24,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "passed": true,
+  "failed_steps": [],
+  "completed_utc": "2026-11-12T14:21:54.4707717+00:00",
+  "note": "A skipped hardware test, a failed probe or a missing prerequisite is a failure. One host running twice does not satisfy the two-host gate."
+}

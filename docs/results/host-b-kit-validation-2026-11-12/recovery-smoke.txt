@@ -1,0 +1,1 @@
+{"event":"recovery_smoke","outcome":"passed","elapsed_ms":94.0,"executable_sha256":"f7294c43b7ce04a77adeedc1532616b985b56bb87fae61a2c3be91618f1160f9"}

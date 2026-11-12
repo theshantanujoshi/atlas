@@ -1,0 +1,49 @@
+MSBuild version 17.14.60+43b635718 for .NET Framework
+
+  1>Checking Build System
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  config.cpp
+  payload.cpp
+  Generating Code...
+  hybrid_policy.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\hybrid_policy.lib
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  backend.cpp
+  vm.cpp
+  diagnostics.cpp
+  Generating Code...
+  hybrid_backend.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\hybrid_backend.lib
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  wire.cpp
+  worker_vm.cpp
+  worker_server.cpp
+  worker_transport.cpp
+  Generating Code...
+  hybrid_control.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\hybrid_control.lib
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  main.cpp
+  hybrid_vmm.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\hybrid_vmm.exe
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  hardware_tests.cpp
+  hardware_tests.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\hardware_tests.exe
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  benchmark.cpp
+  hybrid_benchmark.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\hybrid_benchmark.exe
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  policy_tests.cpp
+  policy_tests.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\policy_tests.exe
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  wire_fuzz.cpp
+  wire_fuzz.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\wire_fuzz.exe
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  wire_tests.cpp
+  wire_tests.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\wire_tests.exe
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  worker_fixture.cpp
+  worker_fixture.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\worker_fixture.exe
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  worker_launch_tests.cpp
+  worker_launch_tests.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\worker_launch_tests.exe
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt
+  worker_tests.cpp
+  worker_tests.vcxproj -> D:\hypervisor\build\host-b-kit\work\build\Release\worker_tests.exe
+  Building Custom Rule D:/hypervisor/build/host-b-kit/work/atlas-source/CMakeLists.txt

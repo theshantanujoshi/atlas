@@ -1,0 +1,11 @@
+{
+  "at_utc": "2026-11-12T14:19:23.5230969+00:00",
+  "visual_studio_installation": "17.14.37806.7",
+  "visual_studio_path": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools",
+  "generator": "Visual Studio 17 2022",
+  "cmake": "cmake version 3.31.6-msvc6",
+  "cmake_path": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin\\cmake.exe",
+  "powershell": "7.6.0-preview.4",
+  "architecture": "AMD64",
+  "note": "The candidate was built with Visual Studio 17 14.44 / MSVC 19.44 / CMake 3.31.6-msvc6. A different toolchain here produces a separately rebuilt binary for the test run; the candidate executables are still verified by hash."
+}

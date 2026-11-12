@@ -1,0 +1,34 @@
+[
+  {
+    "name": "workers",
+    "status": "passed"
+  },
+  {
+    "name": "worker_faults",
+    "status": "passed"
+  },
+  {
+    "name": "recovery_timeout",
+    "status": "passed"
+  },
+  {
+    "name": "whp_io",
+    "status": "passed"
+  },
+  {
+    "name": "whp_lifecycle",
+    "status": "passed"
+  },
+  {
+    "name": "whp_isolation",
+    "status": "passed"
+  },
+  {
+    "name": "supervisor_death",
+    "status": "passed"
+  },
+  {
+    "name": "recovery_drill",
+    "status": "passed"
+  }
+]
