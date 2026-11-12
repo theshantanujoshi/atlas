@@ -1,0 +1,4 @@
+create health
+inspect health
+delete health
+quit

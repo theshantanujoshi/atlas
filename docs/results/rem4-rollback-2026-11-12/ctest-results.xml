@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Win32-MSBuild"
+	tests="24"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="LAPTOP-2O63UI8T"
+	time="67"
+	timestamp="2026-11-12T17:38:04"
+	>
+	<testcase name="policy" classname="policy" time="0.236289" status="run">
+		<properties>
+			<property name="cmake_labels" value="policy"/>
+		</properties>
+		<system-out>PASS accepts documented default VM
+PASS accepts permitted name punctuation
+PASS accepts 32-character name
+PASS rejects empty name
+PASS rejects 33-character name
+PASS rejects space in name
+PASS rejects path separator
+PASS rejects non-ASCII name
+PASS rejects punctuation at start
+PASS rejects unknown payload
+PASS rejects empty payload
+PASS accepts loop payload
+PASS benchmark payload has known 100000000-step checksums
+PASS accepts minimum RAM
+PASS accepts maximum RAM
+PASS rejects zero RAM
+PASS rejects RAM below guest layout
+PASS rejects unaligned RAM
+PASS rejects oversized RAM
+PASS accepts shortest deadline
+PASS accepts longest deadline
+PASS rejects zero deadline
+PASS rejects excessive deadline
+PASS admits first VM
+PASS admits eighth VM at total limit
+PASS rejects ninth VM
+PASS rejects byte beyond total limit
+PASS rejects overflow in budget sum
+PASS rejects empty requested allocation
+PASS accepts range ending at capacity
+PASS accepts full range
+PASS rejects empty range
+PASS rejects range starting at capacity
+PASS...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="wire" classname="wire" time="0.0144251" status="run">
+		<properties>
+			<property name="cmake_labels" value="policy"/>
+		</properties>
+		<system-out>PASS literal wire fixtures, bounded lengths, enums, every truncated prefix, trailing data and nonfinite timings
+</system-out>
+	</testcase>
+	<testcase name="wire_fuzz" classname="wire_fuzz" time="0.2223" status="run">
+		<properties>
+			<property name="cmake_labels" value="fuzz;policy"/>
+		</properties>
+		<system-out>SEED name=inspect-header hex=48565031030000000500000000000000
+SEED name=configure-header hex=48565031030000000200000080000000
+SEED name=smoke-config hex=0400000066757a7a05000000736d6f6b650000100000000000d007000078563412
+SEED name=stopped-reply hex=010000000400000066757a7a05000000736d6f6b650000100000000000d007000078563412040000000000000000000000000000002a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f0bf00000000000000000000000000000000000000000000000000000000000000000000000000000000010000002a0000000000000000
+SEED name=failed-reply hex=000000000400000066757a7a05000000736d6f6b650000100000000000d007000078563412050000000200000006000000000000002a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f0bf00000000000000000000000000000000000000000000000000000000000000000000000000000000010000002a000000000d000000776f726b6572206661696c6564
+PASS wire-fuzz campaign_seed=183731704963113 cases_per_seed=10000 total=5...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="worker_launch" classname="worker_launch" time="0.0598271" status="run">
+		<properties>
+			<property name="cmake_labels" value="policy;process"/>
+		</properties>
+		<system-out>PASS creation-time worker job assignment and pre-resume verification
+</system-out>
+	</testcase>
+	<testcase name="workers" classname="workers" time="5.86661" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware;process"/>
+		</properties>
+		<system-out>{"event":"vm_failure","vm":"deadline","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"deadline","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+PASS distinct real worker partitions/data, restart, concurrent wait/stop, deadline, metrics and idle reconfiguration
+</system-out>
+	</testcase>
+	<testcase name="worker_faults" classname="worker_faults" time="6.21094" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware;process"/>
+		</properties>
+		<system-out>{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker frame exceeds its bound"}
+{"event":"vm_failure","vm":"fault","stage":"worker","outcome":"failed","message":"Truncated or closed worker pipe"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker response command mismatch"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker response VM identity mismatch"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker response state does not match command"}
+{"event":"vm_failure","vm":"fault","stage":"initialize","outcome":"failed","message":"Worker rejected command: injected rejection"}
+{"event":"vm_failure","vm":"fault","stage":"initialize","outcome":"failed","message":"Worker rejected command: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="worker_terminal_replies" classname="worker_terminal_replies" time="0.729244" status="run">
+		<properties>
+			<property name="cmake_labels" value="policy;process"/>
+		</properties>
+		<system-out>{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported terminal cancellation without a stop command"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported terminal cancellation without a stop command"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Wor...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="recovery_timeout" classname="recovery_timeout" time="5.07647" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware;process;recovery"/>
+		</properties>
+		<system-out>{"event":"vm_failure","vm":"timed-out","stage":"protocol","outcome":"failed","message":"Worker control transaction timed out"}
+{"scenario":"control-timeout-and-smoke-recovery","detected_unix_ms":1794485303065,"verified_unix_ms":1794485303118,"elapsed_ms":53,"outcome":"passed"}
+</system-out>
+	</testcase>
+	<testcase name="whp_setup" classname="whp_setup" time="0.179849" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware"/>
+		</properties>
+		<system-out>{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvSetupPartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"positive-create","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x00000001"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"VirtualAlloc failed: 0x80070008"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvSetPartitionProperty(ProcessorCount) failed: 0x8007000e"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvCreateVirtualProcessor failed: 0x8007000e"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvMapGpaRange failed: 0x8007000e"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvMapGpaRange failed: 0x8007000e"}
+{...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="whp_smoke" classname="whp_smoke" time="0.0245534" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware"/>
+		</properties>
+		<system-out>PASS actual guest computes 40+2, emits '*', then halts
+</system-out>
+	</testcase>
+	<testcase name="whp_io" classname="whp_io" time="0.419233" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware"/>
+		</properties>
+		<system-out>PASS invalid I/O, exact 64 KiB output cap, incorrect halt result and stop/exit races
+</system-out>
+	</testcase>
+	<testcase name="whp_lifecycle" classname="whp_lifecycle" time="1.20588" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware"/>
+		</properties>
+		<system-out>{"event":"vm_failure","vm":"cancel-error","stage":"stop","outcome":"failed","message":"Host stop requested Cancellation: WHvCancelRunVirtualProcessor failed: 0x80004005"}
+{"event":"vm_failure","vm":"retry","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"retry","stage":"start","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"retry","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"retry","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"deadline","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded"}
+{"ev...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="whp_isolation" classname="whp_isolation" time="1.14786" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware"/>
+		</properties>
+		<system-out>{"event":"vm_failure","vm":"attacker","stage":"run","outcome":"failed","message":"Guest memory access outside permitted GPA mappings"}
+{"event":"vm_failure","vm":"attacker","stage":"run","outcome":"failed","message":"Guest memory access outside permitted GPA mappings"}
+PASS permission write-code gpa=4096 access=1
+PASS permission execute-data gpa=8192 access=2
+PASS permission unmapped-read gpa=16384 access=0
+PASS permission unmapped-write gpa=16384 access=1
+SCALE count=1 guest_commit=1048576 handles=87 supervisor_private_bytes=1269760 ready_worker_private_bytes=1925120 ready_worker_handles=59
+SCALE count=2 guest_commit=2097152 handles=91 supervisor_private_bytes=1269760 ready_worker_private_bytes=3858432 ready_worker_handles=118
+SCALE count=4 guest_commit=4194304 handles=99 supervisor_private_bytes=1277952 ready_worker_private_bytes=7688192 ready_worker_handles=236
+SCALE count=8 guest_commit=8388608 handles=115 supervisor_private_bytes=1282048 ready_worker_private_bytes=15351808 ready_worker_handles=472
+PASS o...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="cli" classname="cli" time="2.21321" status="run">
+		<properties>
+			<property name="cmake_labels" value="cli;hardware"/>
+		</properties>
+		<system-out>{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI lifecycle
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI canceled-outcome
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI comments
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI two-ready-workers
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="diagnostics" classname="diagnostics" time="7.40436" status="run">
+		<properties>
+			<property name="cmake_labels" value="diagnostics;hardware;process"/>
+		</properties>
+		<system-out>PASS bounded supervisor health, guest, worker, protocol, WHP setup and cleanup records
+</system-out>
+	</testcase>
+	<testcase name="supervisor_death" classname="supervisor_death" time="0.663374" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware;process"/>
+		</properties>
+		<system-out>PASS killing only the supervisor terminates both live worker jobs
+</system-out>
+	</testcase>
+	<testcase name="recovery_drill" classname="recovery_drill" time="1.05806" status="run">
+		<properties>
+			<property name="cmake_labels" value="hardware;process;recovery"/>
+		</properties>
+		<system-out>{"scenario":"forced-supervisor-death-and-restart","detected_at_utc":"2026-11-12T12:08:37.0117897+00:00","verified_at_utc":"2026-11-12T12:08:37.1736349+00:00","elapsed_ms":156.0,"old_supervisor_pid":39620,"old_worker_pids":[43508,45648],"new_supervisor_pid":41652,"executable_sha256":"86a97c63087e8de378f6031c84c9d2e248d312f51b3a9063d812a42e32431e61","outcome":"passed"}
+{"scenario":"forced-worker-death-and-smoke-recovery","detected_at_utc":"2026-11-12T12:08:37.2928324+00:00","verified_at_utc":"2026-11-12T12:08:37.3588465+00:00","elapsed_ms":66.0,"supervisor_pid":34312,"victim_worker_pid":42784,"executable_sha256":"86a97c63087e8de378f6031c84c9d2e248d312f51b3a9063d812a42e32431e61","outcome":"passed"}
+</system-out>
+	</testcase>
+	<testcase name="recovery_tabletop" classname="recovery_tabletop" time="3.9577" status="run">
+		<properties>
+			<property name="cmake_labels" value="policy;recovery"/>
+		</properties>
+		<system-out>PASS partial input preserved, existing record protected, and six cards aligned.
+</system-out>
+	</testcase>
+	<testcase name="whp_probe_contract" classname="whp_probe_contract" time="2.85095" status="run">
+		<properties>
+			<property name="cmake_labels" value="policy"/>
+		</properties>
+		<system-out>PASS positive non-S_OK WHP result rejected with exact HRESULT.
+PASS skipped WhatIf partition probe cannot claim success.
+</system-out>
+	</testcase>
+	<testcase name="benchmark_schema" classname="benchmark_schema" time="6.41217" status="run">
+		<properties>
+			<property name="cmake_labels" value="benchmark;hardware"/>
+		</properties>
+		<system-out>Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+</system-out>
+	</testcase>
+	<testcase name="benchmark_acceptance" classname="benchmark_acceptance" time="1.12283" status="run">
+		<properties>
+			<property name="cmake_labels" value="benchmark;policy"/>
+		</properties>
+		<system-out>PASS benchmark acceptance: 30 samples/configuration, saved hash, overlap, CPU/startup/memory/capacity/console thresholds
+</system-out>
+	</testcase>
+	<testcase name="benchmark_integrity" classname="benchmark_integrity" time="4.06874" status="run">
+		<properties>
+			<property name="cmake_labels" value="benchmark;policy"/>
+		</properties>
+		<system-out>PASS inconsistent worker rows, forged summary, and missing first output rejected.
+</system-out>
+	</testcase>
+	<testcase name="benchmark_summary" classname="benchmark_summary" time="0.286367" status="run">
+		<properties>
+			<property name="cmake_labels" value="benchmark;policy"/>
+		</properties>
+		<system-out>..
+----------------------------------------------------------------------
+Ran 2 tests in 0.077s
+
+OK
+</system-out>
+	</testcase>
+	<testcase name="package_verifier" classname="package_verifier" time="15.702" status="run">
+		<properties>
+			<property name="cmake_labels" value="package;policy"/>
+		</properties>
+		<system-out>PASS valid package accepted; duplicate and hidden failed/error/skipped cases rejected.
+</system-out>
+	</testcase>
+</testsuite>

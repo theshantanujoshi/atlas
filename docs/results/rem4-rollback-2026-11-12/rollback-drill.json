@@ -1,0 +1,123 @@
+{
+  "drill": "rollback-rehearsal",
+  "started_utc": "2026-11-12T12:08:00.5184322+00:00",
+  "host": "LAPTOP-2O63UI8T",
+  "steps": [
+    {
+      "step": "detection",
+      "outcome": "detected",
+      "detail": "active artifact health check exited 1",
+      "at_utc": "2026-11-12T12:08:01.6323539+00:00"
+    },
+    {
+      "step": "1-identify",
+      "outcome": "ok",
+      "detail": "previous approved artifact identified: atlas-4cd75c8ff49c-windows-x64.zip",
+      "at_utc": "2026-11-12T12:08:01.6461463+00:00"
+    },
+    {
+      "step": "2-verify-identity",
+      "outcome": "ok",
+      "detail": "zip=True commit=True vmm=True",
+      "at_utc": "2026-11-12T12:08:01.7503582+00:00"
+    },
+    {
+      "step": "3-host-compatibility",
+      "outcome": "ok",
+      "detail": "host build 26300 vs artifact build 26300, x64",
+      "at_utc": "2026-11-12T12:08:02.0183123+00:00"
+    },
+    {
+      "step": "4-preserve-failed",
+      "outcome": "ok",
+      "detail": "failed executable and diagnostics preserved",
+      "at_utc": "2026-11-12T12:08:02.0244569+00:00"
+    },
+    {
+      "step": "5-replace",
+      "outcome": "ok",
+      "detail": "previous approved executables restored into the installation",
+      "at_utc": "2026-11-12T12:08:02.0299172+00:00"
+    },
+    {
+      "step": "6-hash-restored",
+      "outcome": "ok",
+      "detail": "restored hash matches the recorded candidate hash",
+      "at_utc": "2026-11-12T12:08:02.0622683+00:00"
+    },
+    {
+      "step": "7-cli-health",
+      "outcome": "ok",
+      "detail": "cli=0 help=0",
+      "at_utc": "2026-11-12T12:08:02.2241899+00:00"
+    },
+    {
+      "step": "8-whp-preflight",
+      "outcome": "ok",
+      "detail": "probe exit=0",
+      "at_utc": "2026-11-12T12:08:03.3604867+00:00"
+    },
+    {
+      "step": "9-smoke",
+      "outcome": "ok",
+      "detail": "manual check per recovery-runbook.md; rax=42 output=2a",
+      "at_utc": "2026-11-12T12:08:04.5762106+00:00"
+    },
+    {
+      "step": "10-verify-cleanup",
+      "outcome": "ok",
+      "detail": "orphan workers=0",
+      "at_utc": "2026-11-12T12:08:04.6177239+00:00"
+    },
+    {
+      "step": "11-full-suite",
+      "outcome": "ok",
+      "detail": "tests=24 failures=0 skipped=0",
+      "at_utc": "2026-11-12T12:09:11.9088595+00:00"
+    }
+  ],
+  "active_artifact_sha256": "f7294c43b7ce04a77adeedc1532616b985b56bb87fae61a2c3be91618f1160f9",
+  "active_archive_sha256": "74aae445c78b616b05da2328e3046dcc901e8c212894dcd116de77fec2a06556",
+  "t0_utc": "2026-11-12T12:08:01.6255859+00:00",
+  "detection_exit_code": 1,
+  "previous_archive": "D:\\hypervisor\\build\\t6-candidate-package\\atlas-4cd75c8ff49c-windows-x64.zip",
+  "previous_archive_sha256": "487294d55d98b11f0199bac9e82a5bf4937cb234af6a220d50fef71d5a729a38",
+  "previous_recorded_archive_sha256": "487294d55d98b11f0199bac9e82a5bf4937cb234af6a220d50fef71d5a729a38",
+  "previous_commit": "4cd75c8ff49c55802f1ccff00a6bd7e62de20493",
+  "previous_manifest_toolchain": {
+    "visual_studio_installation": "17.14.37806.7",
+    "msvc_toolset": "14.44.35207",
+    "compiler": "19.44.35229.0",
+    "cmake": "3.31.6-msvc6",
+    "windows_sdk": "10.0.26100.0",
+    "generator": "Visual Studio 17 2022",
+    "configuration": "Release"
+  },
+  "previous_manifest_vmm_sha256": "3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861",
+  "failed_executable_sha256": "41711651ab4917440dbf5b5e846f491eb28b1c557dd0032fa49184c1dc49a1de",
+  "failed_executable_preserved": "D:\\hypervisor\\build\\rem4-rollback-2026-11-12\\failed-active-artifact.bin",
+  "restored_executable_sha256": "3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861",
+  "recovery_smoke_tool_exit": 1,
+  "smoke": {
+    "method": "manual five-command check, per recovery-runbook.md note (added 2026-11-03)",
+    "recovery_smoke_tool_exit": 1,
+    "script_exit_code": 0,
+    "state": "stopped",
+    "failure_stage": "none",
+    "rax": 42,
+    "output_hex": "2a",
+    "events": "D:\\hypervisor\\build\\rem4-rollback-2026-11-12\\smoke-run.stdout.jsonl"
+  },
+  "ctest": {
+    "tests": 24,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "t1_utc": "2026-11-12T12:09:11.9129191+00:00",
+  "rollback_seconds": 70.3,
+  "rollback_minutes": 1.171,
+  "limit_minutes": 15,
+  "gate_passed": true,
+  "completed_utc": "2026-11-12T12:09:11.9234232+00:00"
+}

@@ -158,6 +158,7 @@ $payload = [ordered]@{
     'bin/hybrid_benchmark.exe' = (Join-Path $build 'Release/hybrid_benchmark.exe')
     'README.md' = (Join-Path $root 'README.md')
     'ARCHITECTURE.md' = (Join-Path $root 'ARCHITECTURE.md')
+    'LICENSE' = (Join-Path $root 'LICENSE')
     'docs/cli.md' = (Join-Path $root 'docs/cli.md')
     'docs/build-and-test.md' = (Join-Path $root 'docs/build-and-test.md')
     'docs/diagnostic-schema.md' = (Join-Path $root 'docs/diagnostic-schema.md')
@@ -174,7 +175,10 @@ foreach ($relative in $payload.Keys) {
     $destination = Join-Path $stage $relative
     $parent = Split-Path -Parent $destination
     if (-not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent -Force }
-    if ($relative.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase)) {
+    # The licence is text too: a redistributed copy must carry the notice, and
+    # its bytes must not depend on the checkout's line ending policy.
+    if ($relative.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase) -or
+        $relative -eq 'LICENSE') {
         # Git checkouts may use LF or CRLF on Windows; package one canonical form.
         $content = [System.IO.File]::ReadAllText($source).Replace("`r`n", "`n").Replace("`r", "`n")
         [System.IO.File]::WriteAllText($destination, $content, [System.Text.UTF8Encoding]::new($false))

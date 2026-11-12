@@ -1,5 +1,12 @@
 # Owner decisions of 2026-11-12 — licensing and documentation drift
 
+> **Status note (added 2026-11-12, later the same day).** The outstanding
+> package-payload item under Decision 1 has been closed: the MIT `LICENSE` file
+> was added to the release package, the verifier's required payload set and its
+> regression tests, and the archive now carries the copyright notice. The text
+> below is left as it was written, because this is a dated record of the
+> decisions.
+
 **Status.** Two owner decisions taken after the clean-tree verification of
 2026-11-12, and the changes made to implement them. This record supersedes, in
 part, the open owner-decision list in the

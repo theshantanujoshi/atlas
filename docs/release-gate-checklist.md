@@ -22,4 +22,25 @@
 | If no-go: failed rows and remediation owner | Gates 1, 3, 4, 5, 6 failed. Remediations tracked in [Day 7 decision](results/day-7-t11-release-decision.md): REM-1 (Performance), REM-2 (Host B qualification), REM-3 (24h soak & reboot), REM-4 (Rollback drill). |
 | If go: staged host, observation window and rollback operator | N/A — Release is NO-GO; rollout (T12) is blocked and cancelled. |
 
+## Update — 2026-11-12, current candidate `eb4e72a`
+
+The rows above are the dated Day 7 record against frozen candidate `4cd75c8` and
+are not rewritten. This section records fresh evidence produced against the
+current candidate, and the state of each remediation.
+
+| Gate | Day 7 result | 2026-11-12 evidence | State now |
+| --- | --- | --- | --- |
+| 1. Scope and ownership | **Fail** — row A only | Unchanged. Row B is still not in the approved matrix | **Open** |
+| 2. Security | **Pass** | Unchanged; the current tree adds four confirmed P2 fixes with regression tests and a `SECURITY.md` | **Pass** |
+| 3. Correctness | **Fail** — host B CTest unexecuted | Host A: clean Release build, 24/24 CTest on real WHP, 0 failures, 0 skips; candidate verified with 14 payload files | **Open** — host B still unexecuted |
+| 4. Reliability | **Fail** — 24 h soak, host restart | 24-hour soak **in progress** against the current candidate; host-restart drill armed; see [the soak record](results/rem3-soak-2026-11-12.md) | **Open** — in progress |
+| 5. Performance and capacity | **Fail** — two 8-VM p95 gates | **All nine performance gates pass** on the current candidate: 8-VM CPU group wall p95 193.90 ms (≤250), 8-VM full lifecycle p95 490.83 ms (≤500), ratios, startup, console and memory all within the signed limits; see [the benchmark record](results/rem1-benchmark-2026-11-12.md) | **Pass** on host A; host B still unmeasured |
+| 6. Delivery and rollback | **Fail** — no rollback rehearsal | Rollback rehearsal **passes**: previous approved artifact identified, hash-verified and restored, verified service **70.3 s** after detection against the 15-minute limit; see [the rollback record](results/rem4-rollback-2026-11-12.md) | **Pass** on host A |
+| 7. Evidence integrity | **Pass** | The current candidate is bound to commit `eb4e72a…`, archive SHA-256 `74aae445…` and executable SHA-256 `f7294c43…`; every new bundle carries a `SHA256SUMS.txt` | **Pass** |
+
+**The release decision remains NO-GO.** REM-1 and REM-4 are closed with fresh
+evidence; REM-3 is in progress; REM-2 needs a second approved host and a
+contract revision that only the release owner can make. A formal go decision is
+the release owner's and has not been made.
+
 The calendar is never a waiver. Record exceptions as a new contract version and repeat affected evidence before re-evaluation.

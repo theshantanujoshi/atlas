@@ -70,6 +70,20 @@ open remediations REM-1 to REM-4 are unchanged: this audit closes no contract
 gate that requires a 24-hour run, a host restart, a rollback rehearsal, a second
 approved host, a fresh performance benchmark, or human acceptance.
 
+## Release remediation status (2026-11-12)
+
+Fresh evidence against a new candidate built from the current source
+(`eb4e72a`, archive SHA-256 `74aae445…`, executable SHA-256 `f7294c43…`).
+The Day 7 **NO-GO** decision is unchanged, and a go decision remains the
+release owner's.
+
+| Remediation | State | Evidence |
+|---|---|---|
+| REM-1 performance | **Closed.** All nine predeclared performance gates pass on the current candidate, including the two that failed on the frozen candidate: 8-VM CPU group wall p95 193.90 ms (limit 250) and 8-VM full lifecycle p95 490.83 ms (limit 500) | [Benchmark record](results/rem1-benchmark-2026-11-12.md) |
+| REM-4 rollback rehearsal | **Closed on host A.** Verified service 70.3 s after detection, against the 15-minute limit | [Rollback record](results/rem4-rollback-2026-11-12.md) |
+| REM-3 24-hour soak and host restart | **In progress.** A continuous 24-hour soak against the current candidate is running with an unbroken resource series, and the host-restart drill is armed behind it | [Soak record](results/rem3-soak-2026-11-12.md) |
+| REM-2 second host | **Open — owner action required.** No second machine was available, and a matrix row needs a contract revision | [Host B intake](day-5-t8-host-b-intake.md) |
+
 ## Known inconsistencies in the records
 
 These are recorded here rather than corrected, because the affected files are

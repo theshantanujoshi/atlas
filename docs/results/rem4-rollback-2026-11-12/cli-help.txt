@@ -1,0 +1,1 @@
+{"event":"help","message":"hybrid_vmm [--script PATH]; enter help for commands"}

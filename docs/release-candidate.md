@@ -10,17 +10,23 @@ self-hosted WHP runner. Main pushes and manually dispatched runs require
 both jobs through the `Required checks` aggregator.
 
 The archive contains `bin/hybrid_vmm.exe`, `bin/hybrid_benchmark.exe`, the
-named operator/architecture/release documents, `verification/whp-preflight.json`,
-`verification/ctest-results.xml`, and `manifest.json`. The manifest records
-the commit, host build, exact MSVC toolset/compiler, CMake, SDK, test count,
+`LICENSE` file, the named operator/architecture/release documents,
+`verification/whp-preflight.json`, `verification/ctest-results.xml`, and
+`manifest.json`. The licence travels with the archive: MIT requires the
+copyright notice to accompany copies of the software, and a redistributed
+package that omitted it would not satisfy the terms the project is released
+under. The manifest records the
+commit, host build, exact MSVC toolset/compiler, CMake, SDK, test count,
 and SHA-256 and byte count of every other archive file. An adjacent
 `.zip.sha256` identifies the immutable ZIP bytes. The verifier compares the
-sidecar, manifest, bundled evidence, and extracted file hashes. A reference
+sidecar, manifest, bundled evidence, and extracted file hashes, and rejects an
+archive whose payload set does not include the licence. A reference
 manifest may be supplied to compare a later clean rebuild's payload hashes;
 run-specific preflight and JUnit bytes are excluded from that comparison.
 Release executables use MSVC `/Brepro` so clean builds of the same source and
-toolchain produce identical PE bytes. Packaged Markdown is normalized to LF
-and UTF-8 without BOM before hashing, regardless of the checkout's line
+toolchain produce identical PE bytes. Packaged Markdown and the licence are
+normalized to LF and UTF-8 without BOM before hashing, regardless of the
+checkout's line
 ending policy. These rules apply to the archive payload; source files remain
 unchanged.
 

@@ -1,0 +1,6 @@
+create recovery
+configure recovery
+start recovery
+wait recovery
+delete recovery
+quit

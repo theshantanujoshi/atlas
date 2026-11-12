@@ -1,0 +1,1 @@
+[31;1mrecovery-smoke.ps1: [31;1mException calling "Start" with "0" argument(s): "An error occurred trying to start process 'D:\hypervisor\build\rem4-rollback-2026-11-12\install\bin\hybrid_vmm.exe' with working directory 'D:\hypervisor'. The specified executable is not a valid application for this OS platform."[0m

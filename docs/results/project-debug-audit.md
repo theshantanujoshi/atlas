@@ -1,5 +1,12 @@
 # Project debugging audit (completed pass)
 
+> **Status note (added 2026-11-12).** The release package payload described
+> below as a thirteen-path set now carries fourteen paths: the MIT `LICENSE`
+> file was added to the packager, the verifier's required payload set and its
+> regression tests on 2026-11-12, so that a redistributed archive carries the
+> copyright notice. The findings in this record are left as they were written.
+> See [the owner decisions](owner-decisions-2026-11-12.md).
+
 Status: the 2026-10-29 to 2026-10-30 debugging pass is complete. This is not
 a release qualification or T5/T8 clearance. The working tree was clean at
 `8dfa639` when this pass began; the separately modified
