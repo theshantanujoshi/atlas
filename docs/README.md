@@ -22,6 +22,7 @@ Start with the [project README](../README.md) for an overview.
 | [Limitations](limitations.md) | Current | Supported scope, unsupported features, security and measurement limits |
 | [Security model](security-model.md) | Current | Trust boundaries, implemented protections, assumptions, residual risks |
 | [Security policy](../SECURITY.md) | Current | How to report a vulnerability, what is in scope, what the project can do about it |
+| [License](../LICENSE) | Current | MIT terms covering the source, tests, documentation and tooling |
 
 ## Using Atlas
 
