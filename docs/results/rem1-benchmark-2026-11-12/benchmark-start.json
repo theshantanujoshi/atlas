@@ -1,0 +1,23 @@
+{
+  "started_utc": "2026-11-12T11:47:37.5921529+00:00",
+  "command": [
+    "D:\\hypervisor\\build\\install-2026-11-12\\bin\\hybrid_benchmark.exe",
+    "--samples",
+    "30",
+    "--warmups",
+    "3"
+  ],
+  "samples": 30,
+  "warmups": 3,
+  "timeout_seconds": 600,
+  "vmm_sha256": "f7294c43b7ce04a77adeedc1532616b985b56bb87fae61a2c3be91618f1160f9",
+  "benchmark_sha256": "15551af1b84bb0467bf74e955eded478bf292f8322e447fe9a11621648fe9739",
+  "free_memory_kib": 2704564,
+  "free_virtual_kib": 4182708,
+  "cpu_load_percent": 37.0,
+  "processor_count": 12,
+  "os_version": "10.0.26300",
+  "os_caption": "Microsoft Windows 11 Home Single Language",
+  "process_count": 427,
+  "machine": "LAPTOP-2O63UI8T"
+}

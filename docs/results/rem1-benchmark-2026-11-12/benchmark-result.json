@@ -1,0 +1,15 @@
+{
+  "started_utc": "2026-11-12T11:47:37.5921529+00:00",
+  "ended_utc": "2026-11-12T11:50:24.5852870+00:00",
+  "exit_code": 0,
+  "timed_out": false,
+  "elapsed_seconds": 165.879,
+  "free_memory_kib": 2306816,
+  "free_virtual_kib": 3631628,
+  "cpu_load_percent": 48.0,
+  "process_count": 423,
+  "executable_sha256_after": "15551af1b84bb0467bf74e955eded478bf292f8322e447fe9a11621648fe9739",
+  "vmm_sha256_after": "f7294c43b7ce04a77adeedc1532616b985b56bb87fae61a2c3be91618f1160f9",
+  "csv_sha256": "0708629bd4a279838b1115e1975487c14d153955b0a25a9d7d6478435e9e6069",
+  "csv_bytes": 146594
+}
