@@ -1,6 +1,6 @@
 # Project status
 
-**Status as of 2026-11-03.** This page summarises where each qualification task
+**Status as of 2026-11-12.** This page summarises where each qualification task
 stands and what evidence supports it. The authoritative record of task decisions
 is the [task ledger](../tasks/todo.md); evidence is under [`results/`](results/).
 Where a statement below differs from a dated record, the dated record and its raw
@@ -47,6 +47,26 @@ deadline and stop-race fixes and the `outcome` field in CLI snapshots
 (`642992b`). Tests and documentation describe the current source unless they say
 otherwise; the candidate's evidence applies to the candidate only. A release
 from current source needs a new candidate and new evidence.
+
+## Final engineering audit of the current source (2026-11-12)
+
+A five-pass source, build and release-readiness audit of the current tree is
+recorded in [the final audit report](results/final-release-audit-2026-11-12.md).
+It audited base commit `6b6b335` plus four confirmed P2 fixes (stale guest fields
+published as a new failure, a deadline judged against the wrong clock, a failed
+launch that could hang a concurrent wait, and a cancellation failure that erased a
+completed guest). After the fixes the full Release suite passed 24/24 on real WHP
+and a clean independent build reproduced the audited executable byte-for-byte
+(SHA-256 `F7294C43B7CE04A77ADEEDC1532616B985B56BB87FAE61A2C3BE91618F1160F9`).
+
+An accelerated lifecycle/fault stress of 295 iterations (600 complete VM
+lifecycles, 320 start/stop cycles, 60 fault-injection runs, 10 forced supervisor
+deaths) passed with zero failures, zero orphan workers and flat supervisor
+resource usage. The formal 24-hour soak was not completed. Therefore the 24-hour soak gate is not independently demonstrated by this audit.
+The Day 7 **NO-GO** decision and the
+open remediations REM-1 to REM-4 are unchanged: this audit closes no contract
+gate that requires a 24-hour run, a host restart, a rollback rehearsal, a second
+approved host, a fresh performance benchmark, or human acceptance.
 
 ## Known inconsistencies in the records
 
