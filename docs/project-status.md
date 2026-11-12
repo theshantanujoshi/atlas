@@ -41,10 +41,12 @@ complete. The evidence in this repository supports that in two different ways:
 
 ## Current source and the frozen candidate
 
-The frozen candidate is commit `4cd75c8` (2026-10-28). Twenty-four later commits
-on `main` change `src/` or `include/`, among them reply-validation, cleanup,
-deadline and stop-race fixes and the `outcome` field in CLI snapshots
-(`642992b`). Tests and documentation describe the current source unless they say
+The frozen candidate is commit `4cd75c8` (2026-10-28). Later commits on `main`
+change `src/` or `include/`, among them reply-validation, cleanup, deadline and
+stop-race fixes and the `outcome` field in CLI snapshots (`642992b`). The count
+is deliberately not restated here, because it changes with every source change;
+`git log --oneline 4cd75c8..main -- src/ include/` gives the current number.
+Tests and documentation describe the current source unless they say
 otherwise; the candidate's evidence applies to the candidate only. A release
 from current source needs a new candidate and new evidence.
 
