@@ -35,7 +35,6 @@ struct Vm::Impl {
     std::thread watchdog;
     std::atomic<bool> stop_requested{false};
     std::atomic<bool> done{true};
-    std::atomic<bool> timed_out{false};
     std::atomic<bool> host_stop_before_deadline{false};
     std::chrono::steady_clock::time_point execution_deadline = std::chrono::steady_clock::time_point::max();
     std::string control_error; // Protected by resource_mutex.
@@ -83,8 +82,10 @@ struct Vm::Impl {
 
     void execute() {
         RunResult result;
+        bool run_returned = false;
         try {
             result = backend->run(stop_requested);
+            run_returned = true;
             if (result.outcome == Outcome::failed && result.failure_stage == FailureStage::none) {
                 result.failure_stage = FailureStage::run;
             }
@@ -93,12 +94,15 @@ struct Vm::Impl {
             result.failure_stage = FailureStage::run;
             result.diagnostic = error.what();
         }
-        // A guest can return after its deadline before the watchdog thread
-        // gets scheduled. Judge the completion time independently of it.
-        if (std::chrono::steady_clock::now() >= execution_deadline &&
-            (result.outcome == Outcome::halted || !host_stop_before_deadline.load())) {
-            timed_out.store(true);
-        }
+        // Classify the deadline against when the final vCPU exit was observed,
+        // not this thread's later scheduling. The watchdog only requests
+        // cancellation; this classification is authoritative.
+        const auto completed_at = run_returned ? backend->completion_time()
+                                               : std::chrono::steady_clock::now();
+        const bool deadline_expired = completed_at >= execution_deadline;
+        const bool host_stopped = host_stop_before_deadline.load();
+        const bool timed_out = deadline_expired &&
+            (result.outcome == Outcome::halted || !host_stopped);
         {
             std::lock_guard lock(resource_mutex);
             // Cancellation and resource destruction never execute concurrently.
@@ -128,7 +132,7 @@ struct Vm::Impl {
                 result.failure_stage = FailureStage::stop;
                 result.diagnostic += " Cancellation: " + control_error;
             }
-            if (timed_out.load()) {
+            if (timed_out) {
                 result.outcome = Outcome::failed;
                 result.failure_stage = FailureStage::run;
                 result.diagnostic = "Execution deadline exceeded" +
@@ -152,8 +156,8 @@ struct Vm::Impl {
     void watch(std::chrono::steady_clock::time_point deadline) {
         std::unique_lock lock(timer_mutex);
         while (!done.load()) {
-            if (!stop_requested.load() && std::chrono::steady_clock::now() >= deadline) {
-                timed_out.store(true);
+            if (!stop_requested.load() && !host_stop_before_deadline.load() &&
+                std::chrono::steady_clock::now() >= deadline) {
                 stop_requested.store(true);
             }
             if (stop_requested.load()) {
@@ -228,7 +232,6 @@ void Vm::start() {
         }
         impl_->control_error.clear();
         impl_->stop_requested.store(false);
-        impl_->timed_out.store(false);
         impl_->host_stop_before_deadline.store(false);
         impl_->done.store(false);
         {

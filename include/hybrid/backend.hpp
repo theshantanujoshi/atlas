@@ -13,6 +13,7 @@
 #include "hybrid/payload.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
@@ -90,6 +91,10 @@ public:
     std::vector<std::string> close();
     void load(const Payload& payload);
     RunResult run(const std::atomic<bool>& stop_requested);
+    // Time of the final observed vCPU exit from the most recent run. Lets the
+    // owner classify a deadline against execution completion instead of its
+    // own later scheduling.
+    std::chrono::steady_clock::time_point completion_time() const;
     void cancel();
 
 private:
