@@ -216,6 +216,32 @@ void fault_tests() {
     require(survivor.inspect().result.outcome == hybrid::Outcome::canceled, "Surviving worker became unmanageable");
     killed.shutdown(); survivor.shutdown();
 
+    // A worker that dies after a completed run must not publish the old guest
+    // result as the new failure snapshot.
+    const hybrid::VmConfig stale_config{"stale", "smoke", 1048576, 2000};
+    hybrid::WorkerVm stale(stale_config);
+    stale.configure(stale_config);
+    stale.start();
+    const auto completed = stale.wait();
+    require(completed.state == hybrid::VmState::stopped && completed.result.rax == 42 &&
+            completed.result.output == "*",
+            "Stale-result fixture did not complete its first guest");
+    detail::Handle stale_process(OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, stale.process_id()));
+    require(static_cast<bool>(stale_process), "Cannot open the completed worker");
+    require(TerminateProcess(stale_process.get(), 78) != FALSE, "Cannot terminate the completed worker");
+    require(WaitForSingleObject(stale_process.get(), 5000) == WAIT_OBJECT_0,
+            "Completed worker did not exit");
+    bool stale_failed = false;
+    try { stale.configure(stale_config); } catch (const std::exception&) { stale_failed = true; }
+    const auto stale_snapshot = stale.inspect();
+    require(stale_failed && stale_snapshot.state == hybrid::VmState::failed &&
+            stale_snapshot.result.failure_stage == hybrid::FailureStage::worker &&
+            stale_snapshot.result.rax == 0 && stale_snapshot.result.output.empty() &&
+            stale_snapshot.result.exits == 0 && stale_snapshot.result.data_word == 0 &&
+            stale_snapshot.result.exit_reason == 0 && !stale_snapshot.result.diagnostic.empty(),
+            "Worker death after a completed run retained stale guest result fields");
+    stale.shutdown();
+
     auto private_bytes = [] {
         PROCESS_MEMORY_COUNTERS_EX memory{};
         require(GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),
