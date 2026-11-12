@@ -189,8 +189,10 @@ output.
 | `tools/recovery-smoke.ps1 -Executable <exe>` | Create, run, wait for and delete one `smoke` VM | Prints one JSON line with `outcome`, elapsed time and executable hash |
 | `tools/fuzz-guest-exits.ps1 -Executable <exe> -OutputDirectory <new dir>` | Run every negative guest payload at 64/1024/16384 KiB | Each case must fail at `run` with its payload's own diagnostic; refuses an existing output directory |
 | `tools/run-soak.ps1 -Executable <exe> -EvidenceDirectory <new dir> [-DurationMinutes N] [-MaximumCycles N] [-PlateauSeconds N] [-PlanOnly]` | Soak harness: lifecycle batches, resource plateaus on a persistent supervisor, fault, cancellation and recovery drills | Accepts only the frozen T6 candidate executable (SHA-256 `3356fa30…f861`) |
+| `tools/audit-accelerated-stress.ps1 -Executable <exe> -EvidenceDirectory <new dir> [-ExpectedSha256 <hash>] [-LifecycleBatches N] [-FaultCycles N] [-SupervisorKillCycles N] [-ReuseCycles N] [-ResourceRounds N] [-ResourceVmCount N]` | Accelerated lifecycle/fault stress: repeated 1/2/4/8-VM lifecycles, guest reuse, deadline and cancellation drills, repeated fault-injection binaries, a long-lived supervisor resource series, and supervisor-death orphan checks | Audit instrument, **not** a soak. Its summary records `soak_24h_completed: false` and states that the 24-hour soak gate is not demonstrated by the run |
 | `tools/analyze-soak.ps1 -EvidenceDirectory <dir> [-AllowPartial]` | Evaluates soak evidence against the contract's soak gates | Also pinned to the frozen candidate hash |
 | `tests/soak-harness-tests.ps1 -Executable <exe>` and `tests/soak-acceptance.ps1 -EvidenceDirectory <dir>` | Harness self-test and acceptance check | The self-test runs a one-cycle soak against the candidate |
+| `tools/check-doc-links.ps1 [-Root <repo>] [-IncludeArchived]` | Validates every relative Markdown link and anchor | Not a CTest; run it before a pull request that changes documentation |
 | `hybrid_benchmark.exe` with `tools/summarize-benchmark.py` | Benchmark measurement and summary | See the [benchmarking guide](benchmarking.md) |
 
 ## Evidence retention
