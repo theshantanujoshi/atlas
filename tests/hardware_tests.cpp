@@ -84,6 +84,19 @@ HRESULT WINAPI report_failed_cancel_after_real(WHV_PARTITION_HANDLE partition, U
     (void)WHvCancelRunVirtualProcessor(partition, index, flags);
     return E_FAIL;
 }
+// Hold the first vCPU exit until the host stop attempts a failing cancel.
+// This makes the "cancel failed, but the guest completed" race deterministic.
+std::atomic<bool> delayed_run_entered{false};
+std::atomic<bool> delayed_run_release{false};
+HRESULT WINAPI delayed_run_processor(WHV_PARTITION_HANDLE partition, UINT32 index, void* context, UINT32 size) {
+    delayed_run_entered.store(true);
+    while (!delayed_run_release.load()) { std::this_thread::yield(); }
+    return WHvRunVirtualProcessor(partition, index, context, size);
+}
+HRESULT WINAPI fail_cancel_and_release(WHV_PARTITION_HANDLE, UINT32, UINT32) {
+    delayed_run_release.store(true);
+    return E_FAIL;
+}
 void* WINAPI fail_allocate(void*, SIZE_T, DWORD, DWORD) {
     SetLastError(ERROR_NOT_ENOUGH_MEMORY);
     return nullptr;
@@ -395,6 +408,34 @@ void lifecycle_tests() {
                 failed_retry.result.first_output_ms == -1 && failed_retry.result.setup_ms == 0,
                 "Failed repeat acquisition retained stale guest result fields");
     }
+
+    // A failed cancellation must not erase a guest that completed on its own.
+    // The memory payload reaches its halt in a single vCPU exit, so the guest
+    // finishes inside the exit that was already in flight when the host stop
+    // requested a cancellation.
+    delayed_run_entered.store(false);
+    delayed_run_release.store(false);
+    hybrid::WhpApi delayed_cancel_api;
+    delayed_cancel_api.run_processor = delayed_run_processor;
+    delayed_cancel_api.cancel_processor = fail_cancel_and_release;
+    const hybrid::VmConfig completed_config{"completed", "memory", 1048576, 60000, 0x11112222};
+    hybrid::Vm completed_guest(completed_config, delayed_cancel_api);
+    completed_guest.configure(completed_config);
+    completed_guest.start();
+    const auto enter_start = std::chrono::steady_clock::now();
+    while (!delayed_run_entered.load()) {
+        require(std::chrono::steady_clock::now() - enter_start < std::chrono::seconds(5),
+                "Completed guest did not enter execution");
+        std::this_thread::yield();
+    }
+    completed_guest.stop();
+    const auto completed_snapshot = completed_guest.inspect();
+    require(completed_snapshot.state == hybrid::VmState::stopped &&
+            completed_snapshot.result.outcome == hybrid::Outcome::halted &&
+            completed_snapshot.result.rax == 0x11112223 &&
+            completed_snapshot.result.data_word == 0x11112223 &&
+            completed_snapshot.result.diagnostic.empty(),
+            "A cancellation API failure erased a completed guest result");
 
     hybrid::Vm deadline(hybrid::VmConfig{"deadline", "loop", 1048576, 20});
     deadline.configure(hybrid::VmConfig{"deadline", "loop", 1048576, 20});
