@@ -1,5 +1,16 @@
 # T8 proposed host B intake — Devaansh's laptop
 
+> **Status note (added 2026-11-12).** The release owner approved row B on
+> 2026-11-12 ("Second host is Devaansh's laptop"), so the row is now in the
+> approved host matrix as an **approved but unqualified** row
+> ([contract revision 0.2](release-contract.md)). The qualification instrument is
+> prepared and validated on host A
+> ([kit validation evidence](results/host-b-kit-validation-2026-11-12/)), and the
+> procedure is in [the host B qualification guide](host-b-qualification.md).
+> **The qualification run on host B has not happened**, so no host B test result
+> is claimed and the two-host gate is still open. The observations below are
+> unchanged: they are what the row was approved against.
+>
 > **Status note (added 2026-11-03).** T8 was checked by owner decision on 2026-10-30. Host B was not approved and no test suite was run on it; approving and testing host B is remediation REM-2 in the [Day 7 decision](results/day-7-t11-release-decision.md). For step 4 below: CTest runs targets built from source, so a host B run would test a rebuild of the candidate commit (recorded as a separate build); `tools/fuzz-guest-exits.ps1` and `tests/recovery-drill.ps1` can be run directly against the frozen `hybrid_vmm.exe`.
 
 **Status (2026-10-30): Intake collected; awaiting owner approval of the exact row. Not approved or tested.** Shantanu Joshi nominated Devaansh's laptop as the second host on 2026-10-29. The observations below were collected on that laptop on 2026-10-30. They describe the proposed row only; no T8 test result is claimed, and the frozen-candidate CTest run has not started.
