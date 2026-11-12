@@ -45,6 +45,16 @@ If you cannot run the `hardware` tests, say so in the pull request; CI runs the
 full suite on the self-hosted WHP runner. The [testing guide](docs/testing-guide.md)
 lists every test, its labels and timeout, and how to read failures.
 
+If you change documentation, check that every relative link and anchor still
+resolves:
+
+```powershell
+pwsh -NoProfile -File tools/check-doc-links.ps1
+```
+
+The checker fails on a missing file, a missing anchor and a machine-specific
+absolute link. Run it before you open a pull request that touches Markdown.
+
 When adding a test:
 
 - add a scenario to an existing executable or script where one fits, otherwise
@@ -100,14 +110,28 @@ logs, hashes and data for specific commits, executables and hosts.
 - Pull requests target `main`. The `Atlas Windows Release` workflow must pass:
   the hosted build and policy tests, and the real-WHP job (skipped for pull
   requests from forks).
+- The pull request template collects the same facts as the checklist below.
+  Fill it in; it is short on purpose.
 
 Pull request checklist:
 
 1. [ ] The full suite passes on a WHP host, or the description says which tests
    were not run and why.
 2. [ ] Documentation that describes the changed behaviour is updated.
-3. [ ] Relative Markdown links resolve.
+3. [ ] Relative Markdown links resolve (`tools/check-doc-links.ps1`).
 4. [ ] No build output, scratch files or credentials are committed.
 5. [ ] Files under `docs/results/` are unchanged, apart from new records.
 6. [ ] Task status in [`tasks/todo.md`](tasks/todo.md) is changed only with the
    release owner's decision.
+
+## Reporting problems
+
+- A suspected **vulnerability** is not a public issue. Follow
+  [`SECURITY.md`](SECURITY.md) and use GitHub's private vulnerability reporting.
+- A behavioural defect uses the **bug report** issue template. Include the
+  executable SHA-256, the host configuration and the exact output.
+- A documentation defect uses the **documentation issue** template, and is
+  welcome however small: a wrong command, a stale statement, a broken link or
+  an unclear paragraph are all defects.
+- The [task ledger](tasks/todo.md) tracks project tasks, not individual defects.
+  Do not add a defect there.

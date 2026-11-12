@@ -71,6 +71,7 @@ struct Backend::Impl {
     bool loaded = false;
     Payload payload;
     double setup_ms = 0;
+    std::chrono::steady_clock::time_point completed_at{};
 
     explicit Impl(WhpApi functions, std::string vm_name) : api(functions), name(std::move(vm_name)) {}
     ~Impl() {
@@ -180,6 +181,8 @@ std::vector<std::string> Backend::close() {
     return errors;
 }
 
+std::chrono::steady_clock::time_point Backend::completion_time() const { return impl_->completed_at; }
+
 void Backend::load(const Payload& payload) {
     impl_->require_open();
     if (impl_->running.load()) { throw std::logic_error("Cannot load a running guest"); }
@@ -244,10 +247,14 @@ RunResult Backend::run(const std::atomic<bool>& stop_requested) {
     RunResult result;
     result.setup_ms = impl_->setup_ms;
     const auto start = std::chrono::steady_clock::now();
+    impl_->completed_at = start;
     const auto elapsed = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); };
     while (!stop_requested.load()) {
         WHV_RUN_VP_EXIT_CONTEXT context{};
         check(impl_->api.run_processor(impl_->partition, 0, &context, sizeof(context)), "WHvRunVirtualProcessor");
+        // Record the observation time before processing the exit so a later
+        // scheduling delay cannot make a completed guest look late.
+        impl_->completed_at = std::chrono::steady_clock::now();
         ++result.exits;
         result.exit_reason = context.ExitReason;
         result.rip = context.VpContext.Rip;
@@ -311,6 +318,11 @@ RunResult Backend::run(const std::atomic<bool>& stop_requested) {
     // a rejected guest exit that raced with the stop keeps its own result.
     const bool guest_ended = result.outcome == Outcome::halted ||
                              (result.outcome == Outcome::failed && !result.diagnostic.empty());
+    if (!guest_ended) {
+        // The loop ended because the host stop was observed, not because the
+        // guest produced a terminal exit. Completion is when that stop landed.
+        impl_->completed_at = std::chrono::steady_clock::now();
+    }
     if (stop_requested.load() && !guest_ended) {
         result.outcome = Outcome::canceled;
         result.diagnostic = "Host stop requested";

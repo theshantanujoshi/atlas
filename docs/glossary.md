@@ -21,8 +21,8 @@ and [GPA mapping contract](https://learn.microsoft.com/en-us/virtualization/api/
 | Frame | One wire message: a 16-byte header and a bounded body |
 | Control exchange | One request and its reply between supervisor and worker; limited to five seconds |
 | Execution bound | The supervisor's limit of `deadline_ms` plus five seconds after `start`, after which a non-terminal VM is failed |
-| Run thread | The worker thread that calls `WHvRunVirtualProcessor` for a VM and then tears down its backend |
-| Watchdog | The worker thread that enforces a VM's deadline by repeatedly cancelling the vCPU |
+| Run thread | The worker thread that calls `WHvRunVirtualProcessor` for a VM and then tears down its backend. It classifies the deadline against the time the final vCPU exit was observed. |
+| Watchdog | The worker thread that requests cancellation of the vCPU when a VM's deadline passes. It does not classify the result; the run thread does. |
 | Backend | The per-VM object that owns the WHP partition, vCPU, guest RAM and mappings |
 
 ## Virtual machines and guests
@@ -53,6 +53,8 @@ and [GPA mapping contract](https://learn.microsoft.com/en-us/virtualization/api/
 | Normal completion | A halt whose RAX and console output match the payload's expectation; a halt alone is not success |
 | Cancellation | A host-requested interruption of the run call, followed by joining the run thread before cleanup; not a guest power-off |
 | Failure stage | Where a failure occurred: `initialize`, `configure`, `start`, `run`, `stop`, `worker`, `protocol`, `shutdown` or `cleanup` |
+| Timeout | The supervisor's five-second limit on one control exchange. It is a control-plane failure at stage `protocol`, and is distinct from a guest deadline overrun, which is a stage `run` failure. |
+| Deadline overrun | A guest that did not finish inside its `deadline_ms`. The result is `failed` at stage `run` with the diagnostic `Execution deadline exceeded`. |
 | Snapshot | A VM's configuration, state and result as reported by the supervisor |
 | Health record | A stderr diagnostic reporting supervisor start or exit; `vm_failure` and `command_failure` records report failures. See [diagnostic schema](diagnostic-schema.md). |
 | Fail closed | Treating anything unexpected (a malformed reply, a timeout, an unknown exit) as a failure rather than as success |

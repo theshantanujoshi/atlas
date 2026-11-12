@@ -2,3 +2,11 @@
 # benchmark_acceptance compares it with the checked-out bytes. Pin CRLF so the
 # check does not depend on core.autocrlf.
 docs/results/benchmark-samples.csv text eol=crlf
+
+# The product is C++ (src/, include/, tests/*.cpp). Every PowerShell file in
+# this repository is operator, test or release tooling, and together they are
+# slightly larger in bytes than the C++ sources. Excluding them from Linguist's
+# language statistics keeps the repository's language signal honest for
+# visitors instead of presenting a C++ systems project as a PowerShell project.
+# The files are unchanged and remain fully visible and reviewable.
+*.ps1 linguist-detectable=false

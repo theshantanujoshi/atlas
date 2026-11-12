@@ -1,5 +1,17 @@
 # Atlas — 10-Day Stress Testing Series
 
+> **Status.** The campaign is implemented and runnable: every script in
+> [`tools/stress/`](../tools/stress/) exists, and
+> `pwsh -NoProfile -File tools/stress/run-stress-suite.ps1 -All -Quick` passes
+> all ten stages on the current tree. **The 24-hour endurance soak in Day 10 has
+> not been run.** `day10-full-soak.ps1` refuses a full soak without the frozen
+> candidate and prints "24-hour acceptance remains untested" in quick mode. The
+> formal 24-hour soak qualification was not completed, so that gate is not
+> independently demonstrated. See the
+> [final audit](results/final-release-audit-2026-11-12.md) and the
+> [soak report](results/day-6-t9-soak-report.md) for what was and was not
+> demonstrated.
+
 > **Operational Stress Testing Blueprint & Automated Test Suite**  
 > A progressive, 10-day stress-testing campaign specifically designed for the Atlas
 > Virtual Machine Monitor (VMM) architecture on the Windows Hypervisor Platform (WHP).
@@ -36,22 +48,22 @@ Every test in this series strictly complies with Atlas's core system rules:
 
 ## Automated Stress Suite Structure
 
-The testing suite is fully implemented as runnable scripts in [`tools/stress/`](file:///d:/hypervisor/tools/stress/):
+The testing suite is fully implemented as runnable scripts in [`tools/stress/`](../tools/stress/):
 
 | Script | Day Target | Subsystem Stressed | Industry Analogs |
 |---|---|---|---|
-| [`common.ps1`](file:///d:/hypervisor/tools/stress/common.ps1) | All | Core test runner utilities, binary discovery, script runner, orphan process assertion | — |
-| [`day01-whp-backend.ps1`](file:///d:/hypervisor/tools/stress/day01-whp-backend.ps1) | Day 1 | WHP Backend & Partition Churn | kvm-unit-tests, userfaultfd |
-| [`day02-vcpu-loop.ps1`](file:///d:/hypervisor/tools/stress/day02-vcpu-loop.ps1) | Day 2 | vCPU Execution Loop & Exit Storm | stress-ng (`--cpu`), Prime95 |
-| [`day03-memory-gpa.ps1`](file:///d:/hypervisor/tools/stress/day03-memory-gpa.ps1) | Day 3 | Guest Memory (GPA) Mapping & Footprint | HyperMirage, mmtests |
-| [`day04-ipc-wire.ps1`](file:///d:/hypervisor/tools/stress/day04-ipc-wire.ps1) | Day 4 | Anonymous Pipe IPC & Wire Protocol | BenchmarkDotNet, AFL++ IPC fuzzing |
-| [`day05-worker-lifecycle.ps1`](file:///d:/hypervisor/tools/stress/day05-worker-lifecycle.ps1) | Day 5 | Worker Process Lifecycle & Job Containment | OpenStack Rally, chaos-mesh |
-| [`day06-concurrency-capacity.ps1`](file:///d:/hypervisor/tools/stress/day06-concurrency-capacity.ps1) | Day 6 | 8-VM Concurrency & Scheduling Pressure | sysbench, MMTests |
-| [`day07-console-io.ps1`](file:///d:/hypervisor/tools/stress/day07-console-io.ps1) | Day 7 | Console I/O Dispatch & Exit Fuzzing | fio, iperf3, syzkaller |
-| [`day08-fault-recovery.ps1`](file:///d:/hypervisor/tools/stress/day08-fault-recovery.ps1) | Day 8 | Fault Injection & Operational Recovery | Chaos Engineering, Tabletop drills |
-| [`day09-diagnostics-policy.ps1`](file:///d:/hypervisor/tools/stress/day09-diagnostics-policy.ps1) | Day 9 | Diagnostics Flood & CLI Grammar Fuzzing | libFuzzer, JSON Schema conformance |
-| [`day10-full-soak.ps1`](file:///d:/hypervisor/tools/stress/day10-full-soak.ps1) | Day 10 | 24-Hour Endurance Soak & Regression | Production soak contracts, perfmon |
-| [`run-stress-suite.ps1`](file:///d:/hypervisor/tools/stress/run-stress-suite.ps1) | Master | Unified multi-day controller and report generator | CTest, CI/CD orchestration |
+| [`common.ps1`](../tools/stress/common.ps1) | All | Core test runner utilities, binary discovery, script runner, orphan process assertion | — |
+| [`day01-whp-backend.ps1`](../tools/stress/day01-whp-backend.ps1) | Day 1 | WHP Backend & Partition Churn | kvm-unit-tests, userfaultfd |
+| [`day02-vcpu-loop.ps1`](../tools/stress/day02-vcpu-loop.ps1) | Day 2 | vCPU Execution Loop & Exit Storm | stress-ng (`--cpu`), Prime95 |
+| [`day03-memory-gpa.ps1`](../tools/stress/day03-memory-gpa.ps1) | Day 3 | Guest Memory (GPA) Mapping & Footprint | HyperMirage, mmtests |
+| [`day04-ipc-wire.ps1`](../tools/stress/day04-ipc-wire.ps1) | Day 4 | Anonymous Pipe IPC & Wire Protocol | BenchmarkDotNet, AFL++ IPC fuzzing |
+| [`day05-worker-lifecycle.ps1`](../tools/stress/day05-worker-lifecycle.ps1) | Day 5 | Worker Process Lifecycle & Job Containment | OpenStack Rally, chaos-mesh |
+| [`day06-concurrency-capacity.ps1`](../tools/stress/day06-concurrency-capacity.ps1) | Day 6 | 8-VM Concurrency & Scheduling Pressure | sysbench, MMTests |
+| [`day07-console-io.ps1`](../tools/stress/day07-console-io.ps1) | Day 7 | Console I/O Dispatch & Exit Fuzzing | fio, iperf3, syzkaller |
+| [`day08-fault-recovery.ps1`](../tools/stress/day08-fault-recovery.ps1) | Day 8 | Fault Injection & Operational Recovery | Chaos Engineering, Tabletop drills |
+| [`day09-diagnostics-policy.ps1`](../tools/stress/day09-diagnostics-policy.ps1) | Day 9 | Diagnostics Flood & CLI Grammar Fuzzing | libFuzzer, JSON Schema conformance |
+| [`day10-full-soak.ps1`](../tools/stress/day10-full-soak.ps1) | Day 10 | 24-Hour Endurance Soak & Regression | Production soak contracts, perfmon |
+| [`run-stress-suite.ps1`](../tools/stress/run-stress-suite.ps1) | Master | Unified multi-day controller and report generator | CTest, CI/CD orchestration |
 
 ---
 
@@ -228,7 +240,7 @@ Runs `worker_launch_tests.exe` for 30 iterations:
 - **Pass Criteria:** 30/30 runs pass; zero child processes escape containment.
 
 #### 5.2 Supervisor Death & Job Object Kill-On-Close Drill
-Executes [`tests/supervisor-death.ps1`](file:///d:/hypervisor/tests/supervisor-death.ps1):
+Executes [`tests/supervisor-death.ps1`](../tests/supervisor-death.ps1):
 - Spawns supervisor running two continuous guest loops (`loop` payload).
 - Forcibly kills the supervisor process (`TerminateProcess`).
 - **Pass Criteria:** Both worker processes terminate within 5.0 seconds automatically via the Windows Job Object; zero orphan processes remain.
@@ -288,7 +300,7 @@ Runs 8 VMs emitting console bursts simultaneously, streaming 32,768 bytes to the
 - **Pass Criteria:** Zero cross-VM output interleaving; each VM receives its distinct, intact output buffer.
 
 #### 7.3 Guest Exit & Port Fuzzing
-Executes [`tools/fuzz-guest-exits.ps1`](file:///d:/hypervisor/tools/fuzz-guest-exits.ps1) across all 11 negative payloads and 3 RAM sizes (33 test configurations):
+Executes [`tools/fuzz-guest-exits.ps1`](../tools/fuzz-guest-exits.ps1) across all 11 negative payloads and 3 RAM sizes (33 test configurations):
 - Tests `io-input` (`IN 0xE9`), `io-width` (16-bit `OUT 0xE9`), `io-port` (`OUT 0x80`), `io-string` (`OUTSB`), `io-rep` (`REP OUTSB`), and `io-quota` (exceeding 64 KiB buffer).
 - **Pass Criteria:** All 33 configurations fail safely with expected diagnostics (`"Unsupported guest port I/O"`, `"Guest output or exit quota exceeded"`). Zero hypervisor panics.
 
@@ -300,22 +312,22 @@ Executes [`tools/fuzz-guest-exits.ps1`](file:///d:/hypervisor/tools/fuzz-guest-e
 
 ### Subsystem Under Test
 - `FailureStage` state machine: `initialize`, `configure`, `start`, `run`, `stop`, `worker`, `protocol`, `shutdown`, `cleanup`.
-- Operator recovery runbook procedures ([`docs/recovery-runbook.md`](file:///d:/hypervisor/docs/recovery-runbook.md)).
+- Operator recovery runbook procedures ([`docs/recovery-runbook.md`](recovery-runbook.md)).
 
 ### Test Battery
 
 #### 8.1 Recovery Smoke Check
-Executes [`tools/recovery-smoke.ps1`](file:///d:/hypervisor/tools/recovery-smoke.ps1):
+Executes [`tools/recovery-smoke.ps1`](../tools/recovery-smoke.ps1):
 - Spawns a clean `smoke` VM, runs to completion, validates output, and confirms supervisor health.
 - **Pass Criteria:** Exits 0 within 5 seconds.
 
 #### 8.2 Recovery Tabletop Verification
-Executes [`tests/recovery-tabletop-tests.ps1`](file:///d:/hypervisor/tests/recovery-tabletop-tests.ps1):
+Executes [`tests/recovery-tabletop-tests.ps1`](../tests/recovery-tabletop-tests.ps1):
 - Evaluates all 6 recovery runbook scenarios: Unsupported WHP, Failed guest, Unresponsive worker, Supervisor death, Host restart, and Rollback.
 - **Pass Criteria:** All 6 runbook scenarios verified; output records generated.
 
 #### 8.3 Automated Recovery Drill
-Executes [`tests/recovery-drill.ps1`](file:///d:/hypervisor/tests/recovery-drill.ps1):
+Executes [`tests/recovery-drill.ps1`](../tests/recovery-drill.ps1):
 - Tests supervisor restart after forced termination, worker recovery after pipe timeout, and cleanup of ephemeral failed reservations.
 - **Pass Criteria:** Return to supported smoke service within 10 minutes (contract gate); zero residual processes.
 
@@ -373,14 +385,14 @@ Executes `policy_tests.exe` for 50 iterations:
 ### Test Battery
 
 #### 10.1 Multi-Workload Endurance Soak Loop
-Executes [`tools/run-soak.ps1`](file:///d:/hypervisor/tools/run-soak.ps1) (or [`tools/stress/day10-full-soak.ps1`](file:///d:/hypervisor/tools/stress/day10-full-soak.ps1)):
+Executes [`tools/run-soak.ps1`](../tools/run-soak.ps1) (or [`tools/stress/day10-full-soak.ps1`](../tools/stress/day10-full-soak.ps1)):
 - **Cycle Configuration:** In each cycle, runs lifecycle batches of 1, 2, 4, and 8 concurrent VMs using `smoke`, `memory`, `benchmark`, and `console-burst`.
 - **Fault Drills:** Injects deadline timeouts (`loop` with 20 ms deadline) and host cancellation drills (`loop` stopped via host).
 - **Plateau Resource Monitoring:** Retains 8 ready loop workers for 45-second plateau periods, recording private memory bytes and handle counts every 30 seconds.
 - **Duration:** 1,440 minutes (24 hours). Quick validation mode executes 2 complete cycles.
 
 #### 10.2 Soak Acceptance Evaluation
-Analyzes telemetry via [`tools/analyze-soak.ps1`](file:///d:/hypervisor/tools/analyze-soak.ps1) and [`tests/soak-acceptance.ps1`](file:///d:/hypervisor/tests/soak-acceptance.ps1):
+Analyzes telemetry via [`tools/analyze-soak.ps1`](../tools/analyze-soak.ps1) and [`tests/soak-acceptance.ps1`](../tests/soak-acceptance.ps1):
 - **Pass Criteria (Release Contract Gate 4):**
   - **Zero crashes:** Zero unexpected terminations across all workloads.
   - **Zero orphan processes:** Every worker is terminated; verified with `Get-Process`.

@@ -1,5 +1,26 @@
 # Scope, limitations and future work
 
+**Status.** Atlas is a research prototype. It is not released, not deployed and
+not qualified for release: the restricted-release decision is **NO-GO**
+([decision record](results/day-7-t11-release-decision.md)). The formal 24-hour
+soak qualification was not completed, so that gate is not independently
+demonstrated. Read this page before relying on any Atlas behaviour outside a
+single-operator laboratory setting.
+
+| Limitation class | Where it is described |
+|---|---|
+| Supported host environment | [Supported prototype](#supported-prototype) |
+| Supported guest workload | [Supported prototype](#supported-prototype) |
+| Architecture and process model | [Isolation and security boundary](#isolation-and-security-boundary) |
+| WHP dependency | [Platform and runtime limits](#platform-and-runtime-limits) |
+| Guest OS and image limitations | [Supported prototype](#supported-prototype) |
+| Device, storage and networking limitations | [Supported prototype](#supported-prototype) |
+| Lifecycle and persistence limitations | [Platform and runtime limits](#platform-and-runtime-limits) |
+| Scalability limits | [Platform and runtime limits](#platform-and-runtime-limits) |
+| Performance limits | [Measurement limits and next work](#measurement-limits-and-next-work) |
+| Qualification and evidence limits | [Measurement limits and next work](#measurement-limits-and-next-work) |
+| Non-production status | This page, and the [security model](security-model.md) |
+
 ## Supported prototype
 
 The tested target is Windows 11 x64 build 26300 on an AMD Ryzen 5 5600H with
@@ -77,6 +98,14 @@ observable wall time. The resource tests bound growth over their cycles and
 tolerances; they do not prove absence of leaks in every failure path or sustained
 operation. A worker that ignores a control transaction is terminated with its
 owned job; its guest work is lost and the failure is reported.
+
+The 2026-11-12 [final audit](results/final-release-audit-2026-11-12.md) added an
+accelerated lifecycle/fault stress of 295 iterations (600 complete VM lifecycles,
+320 start/stop cycles on one long-lived supervisor, 60 repeated fault-injection
+runs, 10 forced supervisor deaths) with zero failures, zero orphan workers and
+flat supervisor handle and private-byte counts. Its duration was minutes, not
+hours. The formal 24-hour soak was not completed. Therefore the 24-hour soak gate is not independently demonstrated by this audit.
+The release contract's no-go that depends on that gate is unchanged.
 
 ## Measurement limits and next work
 

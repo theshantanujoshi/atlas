@@ -21,6 +21,7 @@ Start with the [project README](../README.md) for an overview.
 | [Glossary](glossary.md) | Current | Terms used across the documentation |
 | [Limitations](limitations.md) | Current | Supported scope, unsupported features, security and measurement limits |
 | [Security model](security-model.md) | Current | Trust boundaries, implemented protections, assumptions, residual risks |
+| [Security policy](../SECURITY.md) | Current | How to report a vulnerability, what is in scope, what the project can do about it |
 
 ## Using Atlas
 
@@ -70,6 +71,7 @@ Start with the [project README](../README.md) for an overview.
 | [Platform feasibility research](research/platform-feasibility.md) | Historical |
 | [Implementation progress](implementation-progress.md), [implementation plans](superpowers/plans/), [project plan](../tasks/plan.md) | Historical |
 | [Day 2 boundary review](day-2-boundary-review.md), [T7 fuzz plan](day-5-t7-fuzz-plan.md), [T8 host B intake](day-5-t8-host-b-intake.md), [T10 reference-host plan](day-6-t10-reference-host-plan.md) | Historical plans and reviews |
+| [10-day stress series](stress-testing-10-day-series.md) | Current (tooling live, Day 10 soak not run) | The implemented 10-stage stress campaign in `tools/stress/`; its quick campaign passes, its 24-hour stage has not run |
 | [Archive](archive/) | Historical |
 
 ## Evidence
@@ -78,3 +80,12 @@ Start with the [project README](../README.md) for an overview.
 records, logs, benchmark data, soak data, tabletop records and reviews. Each file
 applies only to its stated commit, executable and host. Do not edit, reformat or
 delete these files; record new results in new files.
+
+| Record | Status | Contents |
+|---|---|---|
+| [Final audit, 2026-11-12](results/final-release-audit-2026-11-12.md) | Evidence (current tree) | Five-pass audit of the current source: findings, fixes with regression tests, accelerated stress results, item-by-item qualification classification |
+| [Documentation audit, 2026-11-12](results/documentation-audit-2026-11-12.md) | Evidence (current tree) | Documentation and repository-presentation audit: cross-reference results, claims audit, GitHub metadata, owner decisions |
+| [Go/no-go decision record](results/day-7-t11-release-decision.md) | Evidence (owner decision) | The signed Day 7 NO-GO decision and the open remediations |
+| [Benchmark report](results/day-6-t10-host-a-benchmark-report.md) | Evidence (frozen candidate) | 30-sample measurements on the frozen candidate, including two failed performance gates |
+| [Soak report](results/day-6-t9-soak-report.md) | Evidence (frozen candidate) | The candidate-bound soak run; its analyzer records the unmet 24-hour gate |
+| [Project debugging audit](results/project-debug-audit.md) | Evidence (running record) | Confirmed defects, their fixes and their verification, across the project's life |

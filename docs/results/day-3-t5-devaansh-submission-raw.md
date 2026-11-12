@@ -19,7 +19,7 @@ tabletop preface was added afterward and awaits review with the timed operator
 record. T5 operational qualification remains open. This procedure covers the
 approved local Windows x64/WHP host and built-in workloads only. It does not
 qualify Atlas as a production hypervisor or general-purpose OS launcher. The
-[release contract](release-contract.md) approves reference host A only and
+[release contract](../release-contract.md) approves reference host A only and
 names Shantanu Joshi as incident, deployment, rollback, and release owner.
 No second host, release installation path, previous approved artifact, or
 automated service manager is established here.
@@ -36,14 +36,14 @@ It owns one child worker and one kill-on-close Windows job per VM; the worker
 owns one WHP partition/vCPU. VM configurations and results are not persisted
 across supervisor processes. `--worker` is internal, not an operator command.
 Supported CLI verbs are `create`, `configure`, `start`, `wait`, `stop`,
-`inspect`, `list`, `delete`, and `quit` ([CLI contract](cli.md)).
+`inspect`, `list`, `delete`, and `quit` ([CLI contract](../cli.md)).
 
 Capture **both** stdout JSON snapshots and stderr JSON diagnostics from the
 same supervisor invocation, plus its exit code and UTC timestamps. Atlas does
 not save or ship these streams. Snapshot fields include `name`, `state`,
 `worker_pid`, `deadline_ms`, `failure_stage`, `diagnostic`, `rax`, and
 `output_hex`. Stderr has `event`, `vm`, `stage`, `outcome`, and `message`
-([schema](diagnostic-schema.md)). A `health/initialize/ready` record means
+([schema](../diagnostic-schema.md)). A `health/initialize/ready` record means
 that process accepted commands then; it is not a live health endpoint. There
 is no exposed transaction sequence/correlation ID, job ID or membership
 query, pipe-state query, durable VM registry, or automatic restart. Use the
@@ -93,7 +93,7 @@ successful merely because a separate smoke guest passed. If a focused or full
 Release CTest is required by the release gate, run it on real WHP and record
 pass/fail/skip separately; a skip is not success.
 
-The [release contract](release-contract.md) requires zero unresolved
+The [release contract](../release-contract.md) requires zero unresolved
 critical/high release-scope findings. Any failed cleanup, orphan, cross-VM
 effect, unknown artifact, unqualified host, or missing evidence blocks
 admission and goes to the named incident/release owner. There is no documented
@@ -283,12 +283,12 @@ escalates. A tabletop answer cannot satisfy the practical rollback gate.
 
 ## Evidence and limits of this qualification
 
-The earlier [Day 3 drill record](results/day-3-t5-drill.md) reports test-owned
+The earlier [Day 3 drill record](day-3-t5-drill.md) reports test-owned
 supervisor death/restart, worker death, and control timeout recovery on real
 WHP, with a 16/16 Release CTest run. Those results do not prove a human
 operator can follow this runbook, a real scheduled host reboot, rollback of an
 approved artifact, or a frozen-candidate release. The
-[tabletop worksheet](recovery-tabletop-worksheet.md) must preserve actual
+[tabletop worksheet](../recovery-tabletop-worksheet.md) must preserve actual
 operator answers and review. A process termination, host reboot, binary
 replacement, or direct job-membership validation is a separately authorized
 practical drill. Until the human review and missing evidence exist, T5 is open.
