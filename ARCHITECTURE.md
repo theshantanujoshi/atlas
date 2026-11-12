@@ -293,16 +293,27 @@ payloads, their code and their expected results are described in
 and then tears the backend down, and the **watchdog thread**, which enforces the
 VM's `deadline_ms` (1–60,000 ms).
 
-- At the deadline the watchdog sets the stop and timed-out flags and calls
-  `WHvCancelRunVirtualProcessor` repeatedly, every 2 ms, until the run thread
-  finishes. The result becomes `failed` with
-  `Execution deadline exceeded`.
+- The watchdog only *requests* cancellation. At the deadline it sets the stop flag
+  and calls `WHvCancelRunVirtualProcessor` repeatedly, every 2 ms, until the run
+  thread finishes. It does not classify the result.
+- The **run thread** classifies the deadline. `Backend::run` records the time the
+  final vCPU exit was observed (`Backend::completion_time()`), and the run thread
+  compares that timestamp with the deadline. Classifying against the observed
+  completion, rather than against the clock when the run thread is next
+  scheduled, means a guest that finished inside its deadline is never reported
+  as a timeout because the thread was descheduled, and a guest that finished
+  after its deadline is still reported as timed out even if the watchdog had not
+  run yet. The result becomes `failed` with `Execution deadline exceeded`.
 - `stop` sets the stop flag and likewise repeats cancellation until the run
   thread acknowledges completion, then joins both threads. A cancellation can
   arrive just before the vCPU enters the guest, so a single cancel is never
-  assumed to be sufficient. A host stop before the deadline yields `canceled`.
-- A guest that finishes after its deadline but before the watchdog runs is also
-  judged timed out, using the completion time.
+  assumed to be sufficient. A host stop requested before the deadline yields
+  `canceled` and takes precedence over a timeout for a guest that did not end on
+  its own.
+- A cancellation API failure is recorded as a control error. It fails the run
+  with stage `stop`, except when the guest has already completed on its own: a
+  guest that halted keeps its own result, because the failed cancellation had no
+  effect on it.
 
 ## Cleanup
 

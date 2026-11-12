@@ -111,9 +111,11 @@ cancellation exit, another exit during a stop, or an unfinished run becomes
 
 The invalid-I/O tests verify the exit class and empty output. The quota test
 checks exactly 65,536 bytes before failure; the incorrect-result test verifies
-that HLT alone cannot certify success. The VM completion path and watchdog
-enforce the configured execution deadline, including when the watchdog is
-scheduled after an over-deadline guest return. Cancellation repeats until the
+that HLT alone cannot certify success. The VM completion path classifies the
+configured execution deadline against the time the final vCPU exit was observed,
+so a guest that finished inside its deadline is not reported as a timeout, and a
+guest that finished after it is still reported as one even when the watchdog had
+not yet been scheduled. Cancellation repeats until the
 worker acknowledges completion. A resource lock serializes cancellation and teardown.
 Deadline, infinite-loop stop and stop/run-entry races pass their hardware cases.
 
