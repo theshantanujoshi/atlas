@@ -203,6 +203,7 @@ void Vm::configure(const VmConfig& config) {
         impl_->snapshot.state = VmState::ready;
     } catch (const std::exception& error) {
         std::lock_guard lock(impl_->snapshot_mutex);
+        impl_->snapshot.result = {};
         impl_->snapshot.result.outcome = Outcome::failed;
         impl_->snapshot.result.diagnostic = error.what();
         impl_->snapshot.result.failure_stage = FailureStage::configure;
@@ -253,6 +254,7 @@ void Vm::start() {
         impl_->done.store(true);
         {
             std::lock_guard lock(impl_->snapshot_mutex);
+            impl_->snapshot.result = {};
             impl_->snapshot.result.outcome = Outcome::failed;
             impl_->snapshot.result.diagnostic = error.what();
             impl_->snapshot.result.failure_stage = FailureStage::start;

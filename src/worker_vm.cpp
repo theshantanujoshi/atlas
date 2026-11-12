@@ -109,6 +109,9 @@ struct WorkerVm::Impl {
             ? snapshot.result.diagnostic.substr(0, 3000) + "; later worker failure: " + diagnostic.substr(0, 900)
             : diagnostic;
         snapshot.state = VmState::failed;
+        // A new worker failure must not publish the previous run's guest
+        // fields as if they described this failure.
+        if (!preserve_original) { snapshot.result = {}; }
         snapshot.result.outcome = Outcome::failed;
         if (!preserve_original) { snapshot.result.failure_stage = stage; }
         snapshot.result.diagnostic = message.substr(0, 4000);
