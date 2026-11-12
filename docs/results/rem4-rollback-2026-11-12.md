@@ -17,7 +17,8 @@ scratch installation was touched.
 The rollback target was the previous **approved** artifact — the frozen T6
 candidate, commit `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`, in its locally
 verified rebuild archive, whose SHA-256 is the one recorded in
-[the candidate record](day-4-t6-candidate.md).
+[the candidate record](day-4-t6-candidate.md). The candidate that was rolled
+back *from* is the current one, [`eb4e72a`](rem-candidate-2026-11-12.md).
 
 ## The clock
 

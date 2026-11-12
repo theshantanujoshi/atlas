@@ -10,9 +10,10 @@ signed values from [the release contract](../release-contract.md).
 | Item | Value |
 |---|---|
 | Candidate commit | `eb4e72a3088ccae4182fca12183134848bf9032f` |
-| Archive | `atlas-eb4e72a3088c-windows-x64.zip` |
+| Candidate archive | `atlas-eb4e72a3088c-windows-x64.zip` |
 | Archive SHA-256 | `74aae445c78b616b05da2328e3046dcc901e8c212894dcd116de77fec2a06556` |
 | `bin/hybrid_vmm.exe` SHA-256 | `f7294c43b7ce04a77adeedc1532616b985b56bb87fae61a2c3be91618F1160F9` (case-insensitive) |
+| Candidate record | [rem-candidate-2026-11-12.md](rem-candidate-2026-11-12.md) |
 | Payload set | 14 files, licence included; verified by `tools/verify-release-package.ps1` |
 | Release CTest in the candidate build | 24 tests, 0 failures, 0 errors, 0 skipped |
 | Host | reference host A, Windows 11 x64 build 26300, AMD Ryzen 5 5600H |
