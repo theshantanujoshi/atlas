@@ -36,7 +36,7 @@ function Assert-BuildMatchesCheckout([string]$Root, [string]$Build, [string[]]$B
         @($Paths | ForEach-Object { (Get-Item -LiteralPath (Join-Path $Root $_)).LastWriteTimeUtc } | Sort-Object)[-1]
     }
     $binaryTimes = @($Binaries | ForEach-Object { (Get-Item -LiteralPath $_).LastWriteTimeUtc } | Sort-Object)
-    $buildInputs = @('CMakeLists.txt') + @($tracked | Where-Object { $_ -like 'src/*' -or $_ -like 'include/*' })
+    $buildInputs = @('cmakelists.txt') + @($tracked | Where-Object { $_ -like 'src/*' -or $_ -like 'include/*' })
     if ((& $newest $buildInputs) -gt $binaryTimes[0]) {
         throw 'A tracked build input is newer than the packaged binaries; rebuild this checkout before packaging.'
     }
@@ -156,9 +156,9 @@ $null = New-Item -ItemType Directory -Path $stage
 $payload = [ordered]@{
     'bin/hybrid_vmm.exe' = (Join-Path $build 'Release/hybrid_vmm.exe')
     'bin/hybrid_benchmark.exe' = (Join-Path $build 'Release/hybrid_benchmark.exe')
-    'README.md' = (Join-Path $root 'README.md')
-    'ARCHITECTURE.md' = (Join-Path $root 'ARCHITECTURE.md')
-    'LICENSE' = (Join-Path $root 'LICENSE')
+    'readme.md' = (Join-Path $root 'readme.md')
+    'architecture.md' = (Join-Path $root 'architecture.md')
+    'license' = (Join-Path $root 'license')
     'docs/cli.md' = (Join-Path $root 'docs/cli.md')
     'docs/build-and-test.md' = (Join-Path $root 'docs/build-and-test.md')
     'docs/diagnostic-schema.md' = (Join-Path $root 'docs/diagnostic-schema.md')
@@ -178,7 +178,7 @@ foreach ($relative in $payload.Keys) {
     # The licence is text too: a redistributed copy must carry the notice, and
     # its bytes must not depend on the checkout's line ending policy.
     if ($relative.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase) -or
-        $relative -eq 'LICENSE') {
+        $relative -eq 'license') {
         # Git checkouts may use LF or CRLF on Windows; package one canonical form.
         $content = [System.IO.File]::ReadAllText($source).Replace("`r`n", "`n").Replace("`r", "`n")
         [System.IO.File]::WriteAllText($destination, $content, [System.Text.UTF8Encoding]::new($false))

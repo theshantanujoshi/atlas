@@ -1,6 +1,6 @@
 # Windows WHP hybrid VMM design
 
-> **Status note (added 2026-11-03).** This is the original approved design. The implementation is described in the [architecture](../ARCHITECTURE.md), which also lists where it differs from this design (for example, WHP is checked per VM at configure time rather than at startup, and workers are separate processes).
+> **Status note (added 2026-11-03).** This is the original approved design. The implementation is described in the [architecture](../architecture.md), which also lists where it differs from this design (for example, WHP is checked per VM at configure time rather than at startup, and workers are separate processes).
 
 Date: 2026-10-24. Status: approved by the project owner on 2026-10-24.
 

@@ -1,7 +1,7 @@
 # Project debugging audit (completed pass)
 
 > **Status note (added 2026-11-12).** The release package payload described
-> below as a thirteen-path set now carries fourteen paths: the MIT `LICENSE`
+> below as a thirteen-path set now carries fourteen paths: the MIT `license`
 > file was added to the packager, the verifier's required payload set and its
 > regression tests on 2026-11-12, so that a redistributed archive carries the
 > copyright notice. The findings in this record are left as they were written.

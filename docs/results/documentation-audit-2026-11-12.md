@@ -84,7 +84,7 @@ and a README that did not say plainly what Atlas is not.
 | README | **Rewritten** | Accurate but thin: no scope-boundary section, no key-properties table, no license, no contributing section, no soak disclosure, no pointer to the current-tree audit; described "isolated" guests in the repository description | Rewritten as the landing page: what Atlas is, why it exists, what it does, what it does **not** do, key properties, verified quick start, architecture, testing, project status (implemented/tested/qualified/experimental/planned), limitations, documentation map, contributing, license, layout |
 | Architecture | **Corrected and extended** | The deadline section described a `timed_out` flag that the current implementation no longer has — a documentation/implementation mismatch introduced by the audit fix | Corrected to the implemented behaviour (watchdog requests cancellation; the run thread classifies the deadline against the observed vCPU exit time). Added a "how to read this document" section separating architecture, implementation detail, policy, operational behaviour and known limitation, plus supervisor and worker lifecycle state machines |
 | Development / build | Accurate | Commands verified against the repository; the "Developer PowerShell" requirement is stated | Added the link-check command; verified every command in the guide by running it |
-| Testing | Accurate | Registry matches `CMakeLists.txt`; 24 tests, 13 hardware | Added the link checker and the stress campaign to the manual-tools table; added a verified 10-day quick-campaign result to the README |
+| Testing | Accurate | Registry matches `cmakelists.txt`; 24 tests, 13 hardware | Added the link checker and the stress campaign to the manual-tools table; added a verified 10-day quick-campaign result to the README |
 | Operations / recovery | Accurate | The runbook is organised as the six incident cards, with a common return-to-service gate | No change required; cross-linked from the README and the security policy |
 | Security | **New policy added**; model verified | No `SECURITY.md`; the GitHub About description claimed "isolated x86 guests", which the security model explicitly disclaims | Added `SECURITY.md` with a usable private-reporting route, in-scope/out-of-scope definitions and honest expectations. Corrected the GitHub description |
 | Limitations | **Strengthened** | No explicit non-production statement; no navigable index | Added a status block with the NO-GO decision and the 24-hour soak limitation, and an index mapping each limitation class to its section |
@@ -102,7 +102,7 @@ and a README that did not say plainly what Atlas is not.
 | File | Purpose |
 |---|---|
 | `SECURITY.md` | Responsible-disclosure policy: reporting route, what is in scope, honest expectations, and the missing contact recorded as an open item |
-| `.github/PULL_REQUEST_TEMPLATE.md` | Collects the facts a reviewer needs, mirroring the checklist in `CONTRIBUTING.md` |
+| `.github/PULL_REQUEST_TEMPLATE.md` | Collects the facts a reviewer needs, mirroring the checklist in `contributing.md` |
 | `.github/ISSUE_TEMPLATE/bug_report.md` | Behavioural defect report, with the environment details needed to reproduce |
 | `.github/ISSUE_TEMPLATE/documentation.md` | Documentation defect report |
 | `.github/ISSUE_TEMPLATE/config.yml` | Disables blank issues and links the private vulnerability-reporting route |
@@ -116,10 +116,10 @@ Created earlier in this session and referenced by this pass:
 
 | File | Purpose of the change |
 |---|---|
-| `README.md` | Rewritten as the public landing page |
-| `ARCHITECTURE.md` | Category separation, supervisor and worker lifecycle state machines, corrected deadline description, renamed final section |
-| `CONTRIBUTING.md` | Link-check command, reporting-problem routes, pull-request template reference |
-| `docs/README.md` | Security policy in the index; a new evidence table; the stress campaign reclassified from historical to current-with-limits |
+| `readme.md` | Rewritten as the public landing page |
+| `architecture.md` | Category separation, supervisor and worker lifecycle state machines, corrected deadline description, renamed final section |
+| `contributing.md` | Link-check command, reporting-problem routes, pull-request template reference |
+| `docs/readme.md` | Security policy in the index; a new evidence table; the stress campaign reclassified from historical to current-with-limits |
 | `docs/glossary.md` | Added the timeout and deadline-overrun terms; aligned run thread and watchdog |
 | `docs/guest-execution.md` | Corrected the deadline-classification sentence |
 | `docs/limitations.md` | Status block with the NO-GO decision and the soak limitation; limitation-class index |
@@ -177,7 +177,7 @@ scope and removing it is not this repository's decision.
 
 - The quick-start output (`"state":"stopped"`, `"outcome":"halted"`, `"rax":42`,
   `"output_hex":"2a"`) was produced by running the documented commands.
-- "24 tests, 13 requiring WHP" matches `CMakeLists.txt` and the CTest registry.
+- "24 tests, 13 requiring WHP" matches `cmakelists.txt` and the CTest registry.
 - "10/10 stress stages pass" was observed on the current tree.
 - "24/24 CTest passed" was observed after every change.
 
@@ -200,8 +200,8 @@ a recorded run.
 4. Some dated records under `docs/results/` still refer to the frozen candidate
    and the 13- or 19-test suites of their dates. They are correct for their
    dates and must not be rewritten; a reader needs the date to interpret them.
-5. No `AGENTS.md`-style entry point for agent-assisted work. `OPERATING_PROTOCOL.md`
-   and `SKILL_USAGE.md` already cover the ground, so an entry point would be a
+5. No `AGENTS.md`-style entry point for agent-assisted work. `operating_protocol.md`
+   and `skill_usage.md` already cover the ground, so an entry point would be a
    convenience rather than a requirement.
 
 ## 11. Human decisions required

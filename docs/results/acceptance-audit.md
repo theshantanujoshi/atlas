@@ -1,7 +1,7 @@
 # Acceptance audit — 2026-10-24
 
-Source scope: [problem statement](../../PROBLEM_STATEMENT.md),
-[skill usage guide](../../SKILL_USAGE.md),
+Source scope: [problem statement](../../problem_statement.md),
+[skill usage guide](../../skill_usage.md),
 [approved design](../architecture-design.md) and
 [approved process amendment](../architecture-process-amendment.md).
 This audit uses the current Release executable, test sources and direct target
@@ -30,9 +30,9 @@ results. A green test is evidence only for its named scenario.
 | Guest startup, execution and shutdown | `whp_smoke`, lifecycle/CLI tests and worker shutdown log | Met |
 | CPU and memory path, protected-resource separation | Real arithmetic/benchmark guests, permission exits, live victim and host sentinel test | Met for bounded scenarios |
 | Functioning privileged/host communication | WHP ABI exercised by real backend; versioned bounded supervisor-worker pipe protocol tested by `wire`, `workers`, `worker_faults` | Met |
-| Repeatable functional and isolation tests | [CTest source registrations](../../CMakeLists.txt), [exact command/report](functional-results.md), [raw output](functional-test-output.txt), no hardware skip counted as pass | Met |
+| Repeatable functional and isolation tests | [CTest source registrations](../../cmakelists.txt), [exact command/report](functional-results.md), [raw output](functional-test-output.txt), no hardware skip counted as pass | Met |
 | Native baseline comparison | Equal recurrence/iterations/seeds and verified checksums; timing and optimization differences stated in [report](benchmark-report.md) | Met within stated fairness limits |
-| Build/setup instructions and working proof of concept | [README](../../README.md), [build guide](../build-and-test.md), `hybrid_vmm.exe` from fresh Release build and actual WHP guest runs | Met on target |
+| Build/setup instructions and working proof of concept | [README](../../readme.md), [build guide](../build-and-test.md), `hybrid_vmm.exe` from fresh Release build and actual WHP guest runs | Met on target |
 | Performance results and limitations/future work | Raw/summary/report artifacts and [limitations](../limitations.md) | Met as artifacts |
 
 The problem statement's evaluation areas are covered by lifecycle startup and

@@ -96,5 +96,5 @@ If a behaviour is surprising but is documented intended behaviour, it is
 probably not a vulnerability. Check [docs/limitations.md](docs/limitations.md)
 and [docs/security-model.md](docs/security-model.md) first, then open a normal
 issue. Documentation defects belong in a normal issue against the affected
-document; the [CONTRIBUTING.md](CONTRIBUTING.md) guide covers how to report
+document; the [contributing.md](contributing.md) guide covers how to report
 them.

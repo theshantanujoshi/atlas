@@ -17,7 +17,7 @@
 
 ## Observed identity and prerequisites
 
-Raw outputs are in [`results/day-5-t8-host-b-intake/`](results/day-5-t8-host-b-intake/) with SHA-256 values in its `SHA256SUMS.txt`.
+Raw outputs are in [`results/day-5-t8-host-b-intake/`](results/day-5-t8-host-b-intake/) with SHA-256 values in its `sha256sums.txt`.
 
 | Field | Observed value |
 |---|---|
@@ -31,7 +31,7 @@ Raw outputs are in [`results/day-5-t8-host-b-intake/`](results/day-5-t8-host-b-i
 | Frozen T6 candidate commit, archive and executable SHA-256 | Commit `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`. Downloaded from run 40582976310 to `build/ci-candidate-4cd75c8/`. ZIP SHA-256 `1e4ec72a853ce8986b9f404713b4c8124d1b7b66fffaf89aba52db54dfe8295e` matches the sidecar and the [candidate record](results/day-4-t6-candidate.md). Extracted `hybrid_vmm.exe` hashes to `3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861` and `hybrid_benchmark.exe` to `8d6c1a15a753e20e887856925b803bd027455129f0b1c899449bb2ae4f61e8ca`, both matching. The full `verify-release-package.ps1` check needs PowerShell 7 and is pending. |
 | Collector, date/time, power profile and other relevant host load | Devaansh Pathak, on this laptop under his account; the commands were executed by his local Claude Code session. Collected 2026-10-30, 08:25–08:40 UTC. Balanced power plan, **on battery** (98%) at sampling; 16.3% average CPU over 5 s; 381 processes. Run the CTest suite on mains power and record it. |
 
-`get-computerinfo.redacted.txt` and `win32-processor.redacted.txt` replace device serials, product/OS IDs, registered owner/user, domain/workgroup, host name, network adapters, OEM strings and processor unique IDs with `<redacted>`. Device and CPU model, firmware, OS, memory and virtualization fields are unchanged. The collector retains the unredacted originals, and their SHA-256 values are listed in `SHA256SUMS.txt`. All other files are unedited command output.
+`get-computerinfo.redacted.txt` and `win32-processor.redacted.txt` replace device serials, product/OS IDs, registered owner/user, domain/workgroup, host name, network adapters, OEM strings and processor unique IDs with `<redacted>`. Device and CPU model, firmware, OS, memory and virtualization fields are unchanged. The collector retains the unredacted originals, and their SHA-256 values are listed in `sha256sums.txt`. All other files are unedited command output.
 
 ## Qualification sequence
 

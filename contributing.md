@@ -3,7 +3,7 @@
 Atlas is a Windows x64 C++20 virtual-machine monitor prototype built on the
 Windows Hypervisor Platform (WHP). This guide covers how to set up, change, test
 and submit work. Agent-assisted contributions also follow the
-[operating protocol](OPERATING_PROTOCOL.md) and [skill usage guide](SKILL_USAGE.md).
+[operating protocol](operating_protocol.md) and [skill usage guide](skill_usage.md).
 
 ## Ground rules
 
@@ -58,7 +58,7 @@ absolute link. Run it before you open a pull request that touches Markdown.
 When adding a test:
 
 - add a scenario to an existing executable or script where one fits, otherwise
-  add a target in [`CMakeLists.txt`](CMakeLists.txt);
+  add a target in [`cmakelists.txt`](cmakelists.txt);
 - register it with `add_test` and give it a `TIMEOUT` and `LABELS`: `policy` only
   if it needs no WHP (the hosted CI job runs exactly these), `hardware` if it
   executes guests, plus any of `process`, `recovery`, `benchmark`, `fuzz`, `cli`,
@@ -99,6 +99,14 @@ logs, hashes and data for specific commits, executables and hosts.
 - Write new benchmark and soak runs to `build/` or another scratch directory.
 - Some evidence directories carry their own `.gitattributes` that disables line
   ending conversion so recorded hashes stay valid; keep it.
+
+**Owner-directed repository-wide renames are the one exception.** On 2026-11-12
+the owner directed that the tracked files be renamed to lowercase. The rename
+changed file *names* only. The captured data files, their bytes and their hashes
+are unchanged; the only recorded hashes that moved are those of the bundles'
+own `.gitattributes`, whose one-line comment names the checksum file beside them.
+Dated records keep the file names that were current when they were written, so a
+record of the frozen candidate still lists that candidate's archive contents.
 
 ## Commits and pull requests
 

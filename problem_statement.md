@@ -133,7 +133,7 @@ considered are recorded in [ADR 0001](docs/adr/0001-whp.md) and the
 **Engineering problem as implemented.** The boundary the brief asks about is
 placed at the WHP API. Atlas puts each VM in its own worker process, supervised
 by a separate process over a validated private protocol, so that a failing VM
-affects only itself; see the [architecture](ARCHITECTURE.md) and
+affects only itself; see the [architecture](architecture.md) and
 [ADR 0002](docs/adr/0002-worker-processes.md).
 
 **Objectives addressed.** VM lifecycle management, single-vCPU real-mode

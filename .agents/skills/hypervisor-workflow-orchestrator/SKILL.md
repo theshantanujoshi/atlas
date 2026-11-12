@@ -86,7 +86,7 @@ Use this skill to navigate, select, and orchestrate engineering procedures acros
 
 ## Default Working Stack for Any Hypervisor Task
 
-1. **Clarify Requirements:** Review [tasks/plan.md](../../../tasks/plan.md), [ARCHITECTURE.md](../../../ARCHITECTURE.md), and [docs/release-contract.md](../../../docs/release-contract.md).
+1. **Clarify Requirements:** Review [tasks/plan.md](../../../tasks/plan.md), [architecture.md](../../../architecture.md), and [docs/release-contract.md](../../../docs/release-contract.md).
 2. **Ground in Source Code:** Inspect exact C++20 and Windows WHP interfaces before writing code.
 3. **Red-Green-Refactor:** Add focused regression test in `tests/` before modifying implementation in `src/`.
 4. **Keep Changes Minimal:** Favor standard library and native Win32/WHP primitives (`ponytail`).

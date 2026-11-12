@@ -36,7 +36,7 @@ current candidate, and the state of each remediation.
 | 4. Reliability | **Fail** — 24 h soak, host restart | 24-hour soak **in progress** against the current candidate; host-restart drill armed; see [the soak record](results/rem3-soak-2026-11-12.md) | **Open** — in progress |
 | 5. Performance and capacity | **Fail** — two 8-VM p95 gates | **All nine performance gates pass** on the current candidate: 8-VM CPU group wall p95 193.90 ms (≤250), 8-VM full lifecycle p95 490.83 ms (≤500), ratios, startup, console and memory all within the signed limits; see [the benchmark record](results/rem1-benchmark-2026-11-12.md) | **Pass** on host A; host B still unmeasured |
 | 6. Delivery and rollback | **Fail** — no rollback rehearsal | Rollback rehearsal **passes**: previous approved artifact identified, hash-verified and restored, verified service **70.3 s** after detection against the 15-minute limit; see [the rollback record](results/rem4-rollback-2026-11-12.md) | **Pass** on host A |
-| 7. Evidence integrity | **Pass** | The current candidate is bound to commit `eb4e72a…`, archive SHA-256 `74aae445…` and executable SHA-256 `f7294c43…`; every new bundle carries a `SHA256SUMS.txt` | **Pass** |
+| 7. Evidence integrity | **Pass** | The current candidate is bound to commit `eb4e72a…`, archive SHA-256 `74aae445…` and executable SHA-256 `f7294c43…`; every new bundle carries a `sha256sums.txt` | **Pass** |
 
 **The release decision remains NO-GO.** REM-1 and REM-4 are closed with fresh
 evidence; REM-3 is in progress; REM-2 needs a second approved host and a

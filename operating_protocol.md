@@ -10,9 +10,9 @@ Treat the following existing repository files as authoritative:
 
 - `tasks/plan.md` — project plan and intent.
 - `tasks/todo.md` — task status and execution tracking.
-- `ARCHITECTURE.md` — architectural decisions and system boundaries.
-- `PROBLEM_STATEMENT.md` — project scope and problem definition.
-- `SKILL_USAGE.md` — project-specific working guidance.
+- `architecture.md` — architectural decisions and system boundaries.
+- `problem_statement.md` — project scope and problem definition.
+- `skill_usage.md` — project-specific working guidance.
 - Existing implementation, tests and release documentation.
 
 Do not recreate, replace, or casually rewrite these files.

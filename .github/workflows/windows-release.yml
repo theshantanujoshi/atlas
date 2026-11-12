@@ -70,10 +70,10 @@ jobs:
             ${{ env.ATLAS_BUILD_DIR }}/artifact-manifest.json
             ${{ env.ATLAS_BUILD_DIR }}/policy-results.xml
             ${{ env.ATLAS_BUILD_DIR }}/Testing/Temporary/LastTest.log
-            README.md
-            ARCHITECTURE.md
-            PROBLEM_STATEMENT.md
-            SKILL_USAGE.md
+            readme.md
+            architecture.md
+            problem_statement.md
+            skill_usage.md
             tasks/plan.md
             tasks/todo.md
             docs/**/*.md
@@ -225,10 +225,10 @@ jobs:
             ${{ env.ATLAS_BUILD_DIR }}/ctest-results.xml
             ${{ env.ATLAS_BUILD_DIR }}/Testing/Temporary/LastTest.log
             ${{ env.ATLAS_BUILD_DIR }}/hardware-artifact-manifest.json
-            README.md
-            ARCHITECTURE.md
-            PROBLEM_STATEMENT.md
-            SKILL_USAGE.md
+            readme.md
+            architecture.md
+            problem_statement.md
+            skill_usage.md
             tasks/plan.md
             tasks/todo.md
             docs/**/*.md

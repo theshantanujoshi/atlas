@@ -24,7 +24,7 @@ rejected.
   none) and carries only [host diagnostics](diagnostic-schema.md).
 - Only those three handles are inheritable by the worker
   (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`); the supervisor's own pipe ends are
-  marked non-inheritable. See [process creation](../ARCHITECTURE.md#worker-launch-and-job-ownership).
+  marked non-inheritable. See [process creation](../architecture.md#worker-launch-and-job-ownership).
 - Exchanges are strictly serialized: the supervisor holds a per-VM mutex, writes
   one request frame, and reads exactly one reply frame. There is no pipelining,
   no asynchronous notification and no message from the worker without a request.

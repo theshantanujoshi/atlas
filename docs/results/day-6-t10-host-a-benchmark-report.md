@@ -145,6 +145,6 @@ node docs/results/day-6-t10-host-a-2026-10-31/cross-check.mjs $newBundle
 ```
 
 The evidence directory has a scoped `.gitattributes` with `* -text` to preserve
-captured bytes. [SHA256SUMS.txt](day-6-t10-host-a-2026-10-31/SHA256SUMS.txt)
+captured bytes. [sha256sums.txt](day-6-t10-host-a-2026-10-31/sha256sums.txt)
 covers its other files, including empty stderr captures; it excludes itself.
 The report and task note are interpretations, separate from the captured evidence.

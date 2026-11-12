@@ -455,7 +455,7 @@ assumption and residual risk.
 | [`src/`](src/) | Implementation, including the private `worker_transport.hpp` |
 | [`tests/`](tests/) | C++ test executables, PowerShell scenario tests, a Python test and fixtures; see the [testing guide](docs/testing-guide.md) |
 | [`tools/`](tools/) | WHP probe, recovery, soak, fuzz, benchmark summary and release packaging scripts |
-| [`CMakeLists.txt`](CMakeLists.txt) | Targets and the CTest registry |
+| [`cmakelists.txt`](cmakelists.txt) | Targets and the CTest registry |
 
 ## Design history and known differences
 
