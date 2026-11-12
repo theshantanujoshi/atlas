@@ -1,0 +1,21 @@
+{
+  "at_utc": "2026-11-12T14:19:23.1841633+00:00",
+  "machine": "LAPTOP-2O63UI8T",
+  "os_caption": "Microsoft Windows 11 Home Single Language",
+  "os_version": "10.0.26300",
+  "os_build": 26300,
+  "os_architecture": "64-bit",
+  "cpu_name": "AMD Ryzen 5 5600H with Radeon Graphics         ",
+  "cpu_cores": 6,
+  "cpu_logical": 12,
+  "total_memory_kib": 16087140,
+  "free_memory_kib": 2164140,
+  "whp_feature_state": "Disabled",
+  "whp_feature_install_state": 2,
+  "whp_feature_note": "The optional-feature state can read Disabled on a host where WHP works, because the hypervisor is already running. The partition probe below is the authoritative check.",
+  "hypervisor_present": true,
+  "processes": 451,
+  "powershell_version": "7.6.0-preview.4",
+  "on_battery": false,
+  "power_plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)"
+}

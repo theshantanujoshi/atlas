@@ -193,6 +193,8 @@ output.
 | `tools/analyze-soak.ps1 -EvidenceDirectory <dir> [-AllowPartial]` | Evaluates soak evidence against the contract's soak gates | Also pinned to the frozen candidate hash |
 | `tests/soak-harness-tests.ps1 -Executable <exe>` and `tests/soak-acceptance.ps1 -EvidenceDirectory <dir>` | Harness self-test and acceptance check | The self-test runs a one-cycle soak against the candidate |
 | `tools/check-doc-links.ps1 [-Root <repo>] [-IncludeArchived]` | Validates every relative Markdown link and anchor | Not a CTest; run it before a pull request that changes documentation |
+| `tools/host-b-qualification-kit.ps1 -CandidateArchive <zip> -CandidateCommit <sha> -OutputDirectory <dir>` | Assembles the host B qualification kit: the candidate's source archive, the verified candidate, the qualification script and an operator README | Run on the release machine; the kit then travels to host B |
+| `tools/host-b-qualification.ps1 -KitDirectory <dir> [-WorkDirectory <dir>] [-SkipBuild] [-InstallPowerShell]` | Runs the host B qualification on host B: host identity, toolchain, WHP probe, candidate identity, build, the complete Release suite on real WHP, focused hardware cases, candidate drills, evidence bundle and a verdict | Not a CTest; see the [host B qualification guide](host-b-qualification.md) |
 | `hybrid_benchmark.exe` with `tools/summarize-benchmark.py` | Benchmark measurement and summary | See the [benchmarking guide](benchmarking.md) |
 
 ## Evidence retention

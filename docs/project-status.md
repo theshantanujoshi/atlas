@@ -82,7 +82,7 @@ release owner's.
 | REM-1 performance | **Closed.** All nine predeclared performance gates pass on the current candidate, including the two that failed on the frozen candidate: 8-VM CPU group wall p95 193.90 ms (limit 250) and 8-VM full lifecycle p95 490.83 ms (limit 500) | [Benchmark record](results/rem1-benchmark-2026-11-12.md) |
 | REM-4 rollback rehearsal | **Closed on host A.** Verified service 70.3 s after detection, against the 15-minute limit | [Rollback record](results/rem4-rollback-2026-11-12.md) |
 | REM-3 24-hour soak and host restart | **In progress.** A continuous 24-hour soak against the current candidate is running with an unbroken resource series, and the host-restart drill is armed behind it | [Soak record](results/rem3-soak-2026-11-12.md) |
-| REM-2 second host | **Open — owner action required.** No second machine was available, and a matrix row needs a contract revision | [Host B intake](day-5-t8-host-b-intake.md) |
+| REM-2 second host | **Unblocked; qualification pending.** The owner approved row B on 2026-11-12 and the contract now holds row A and row B as approved rows. The qualification instrument is prepared and validated on host A; the run on host B has not happened, so gates 1 and 3 stay open | [Host B qualification](host-b-qualification.md) |
 
 ## Known inconsistencies in the records
 

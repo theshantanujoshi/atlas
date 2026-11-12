@@ -32,6 +32,7 @@ Start with the [project README](../README.md) for an overview.
 | [Diagnostic schema](diagnostic-schema.md) | Current | stderr health and failure records |
 | [Guest execution](guest-execution.md) | Current | Built-in payloads, register state, memory map, exits |
 | [Recovery runbook](recovery-runbook.md) | Governed | Operator procedures for the six recovery scenarios |
+| [Host B qualification](host-b-qualification.md) | Current | Qualifying the second approved host: the instrument, the operator steps and the acceptance criteria |
 
 ## Developing Atlas
 
@@ -86,6 +87,7 @@ delete these files; record new results in new files.
 |---|---|---|
 | [Final audit, 2026-11-12](results/final-release-audit-2026-11-12.md) | Evidence (current tree) | Five-pass audit of the current source: findings, fixes with regression tests, accelerated stress results, item-by-item qualification classification |
 | [Documentation audit, 2026-11-12](results/documentation-audit-2026-11-12.md) | Evidence (current tree) | Documentation and repository-presentation audit: cross-reference results, claims audit, GitHub metadata, owner decisions |
+| [Host B kit validation, 2026-11-12](results/host-b-kit-validation-2026-11-12/) | Evidence (instrument validation) | The host B qualification instrument run end to end on host A: verdict, host metadata, toolchain, WHP probe, full suite and focused results. It validates the instrument, not host B |
 | [Go/no-go decision record](results/day-7-t11-release-decision.md) | Evidence (owner decision) | The signed Day 7 NO-GO decision and the open remediations |
 | [Benchmark report](results/day-6-t10-host-a-benchmark-report.md) | Evidence (frozen candidate) | 30-sample measurements on the frozen candidate, including two failed performance gates |
 | [Soak report](results/day-6-t9-soak-report.md) | Evidence (frozen candidate) | The candidate-bound soak run; its analyzer records the unmet 24-hour gate |
