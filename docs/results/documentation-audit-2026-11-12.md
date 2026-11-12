@@ -1,5 +1,12 @@
 # Documentation and repository-presentation audit — 2026-11-12
 
+> **Status note (added 2026-11-12, later the same day).** Two of the open owner
+> decisions this audit raised were decided by the owner afterwards: the project
+> is now licensed under the MIT License, and the stale commit count in
+> `docs/project-status.md` was corrected. See
+> [the owner decisions](owner-decisions-2026-11-12.md). The findings below are
+> left as they were written, because this is a dated record of that audit.
+
 **Scope.** The public and internal documentation of the current `main` tree, its
 GitHub presentation, and the cross-references between them. This is a
 documentation pass: it changed no product behaviour, ran no new release gate,

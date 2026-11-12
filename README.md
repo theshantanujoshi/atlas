@@ -222,11 +222,17 @@ pwsh -NoProfile -File tools/check-doc-links.ps1
 
 ## License
 
-**No license file has been added yet.** The repository owner has not chosen a
-license, so no permission to copy, modify or redistribute this code is granted
-by default; the default copyright rules apply. Choosing one is an open owner
-action, tracked in the [task ledger](tasks/todo.md). Do not assume a license
-until it is added here.
+Atlas is released under the [MIT License](LICENSE).
+
+```text
+MIT License — Copyright (c) 2026 Shantanu Joshi
+```
+
+The license covers this repository's source, tests, documentation and tooling.
+The release contract's exclusions still apply: Atlas is not certified for
+production isolation, and the licensed code is provided without warranty. See
+[limitations](docs/limitations.md) for what the software does and does not
+guarantee.
 
 ## Repository layout
 
