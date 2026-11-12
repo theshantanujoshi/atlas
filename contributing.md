@@ -135,7 +135,7 @@ Pull request checklist:
 ## Reporting problems
 
 - A suspected **vulnerability** is not a public issue. Follow
-  [`SECURITY.md`](SECURITY.md) and use GitHub's private vulnerability reporting.
+  [`security.md`](security.md) and use GitHub's private vulnerability reporting.
 - A behavioural defect uses the **bug report** issue template. Include the
   executable SHA-256, the host configuration and the exact output.
 - A documentation defect uses the **documentation issue** template, and is

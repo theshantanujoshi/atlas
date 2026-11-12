@@ -31,7 +31,7 @@ current candidate, and the state of each remediation.
 | Gate | Day 7 result | 2026-11-12 evidence | State now |
 | --- | --- | --- | --- |
 | 1. Scope and ownership | **Fail** — row A only | The contract now contains **row A and row B** as approved rows (revision 0.2, 2026-11-12). Row B is approved but **not yet qualified** | **Open** — row B qualification pending |
-| 2. Security | **Pass** | Unchanged; the current tree adds four confirmed P2 fixes with regression tests and a `SECURITY.md` | **Pass** |
+| 2. Security | **Pass** | Unchanged; the current tree adds four confirmed P2 fixes with regression tests and a `security.md` | **Pass** |
 | 3. Correctness | **Fail** — host B CTest unexecuted | Host A: clean Release build, 24/24 CTest on real WHP, 0 failures, 0 skips; candidate verified with 14 payload files. Host B: the qualification instrument is prepared and validated on host A, but the run on host B has not happened | **Open** — host B run pending |
 | 4. Reliability | **Fail** — 24 h soak, host restart | 24-hour soak **in progress** against the current candidate; host-restart drill armed; see [the soak record](results/rem3-soak-2026-11-12.md) | **Open** — in progress |
 | 5. Performance and capacity | **Fail** — two 8-VM p95 gates | **All nine performance gates pass** on the current candidate: 8-VM CPU group wall p95 193.90 ms (≤250), 8-VM full lifecycle p95 490.83 ms (≤500), ratios, startup, console and memory all within the signed limits; see [the benchmark record](results/rem1-benchmark-2026-11-12.md) | **Pass** on host A; host B still unmeasured |
