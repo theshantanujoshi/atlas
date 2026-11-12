@@ -1,0 +1,5 @@
+[31;1mWhere-Object: [0mD:\hypervisor\tools\recovery-smoke.ps1:32:33[0m
+[31;1m[0m[36;1mLine |[0m
+[31;1m[0m[36;1m[36;1m  32 | [0m         $verified = @($events | [36;1mWhere-Object {[0m
+[31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m     | [31;1m                                 ~~~~~~~~~~~~~~[0m
+[31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m     | [31;1mThe property 'outcome' cannot be found on this object. Verify that the property exists.[0m

@@ -1,0 +1,65 @@
+Internal ctest changing into directory: D:/hypervisor/build
+Test project D:/hypervisor/build
+      Start  1: policy
+ 1/24 Test  #1: policy ...........................   Passed    0.24 sec
+      Start  2: wire
+ 2/24 Test  #2: wire .............................   Passed    0.01 sec
+      Start  3: wire_fuzz
+ 3/24 Test  #3: wire_fuzz ........................   Passed    0.22 sec
+      Start  4: worker_launch
+ 4/24 Test  #4: worker_launch ....................   Passed    0.06 sec
+      Start  5: workers
+ 5/24 Test  #5: workers ..........................   Passed    5.87 sec
+      Start  6: worker_faults
+ 6/24 Test  #6: worker_faults ....................   Passed    6.21 sec
+      Start  7: worker_terminal_replies
+ 7/24 Test  #7: worker_terminal_replies ..........   Passed    0.73 sec
+      Start  8: recovery_timeout
+ 8/24 Test  #8: recovery_timeout .................   Passed    5.08 sec
+      Start  9: whp_setup
+ 9/24 Test  #9: whp_setup ........................   Passed    0.18 sec
+      Start 10: whp_smoke
+10/24 Test #10: whp_smoke ........................   Passed    0.02 sec
+      Start 11: whp_io
+11/24 Test #11: whp_io ...........................   Passed    0.42 sec
+      Start 12: whp_lifecycle
+12/24 Test #12: whp_lifecycle ....................   Passed    1.21 sec
+      Start 13: whp_isolation
+13/24 Test #13: whp_isolation ....................   Passed    1.15 sec
+      Start 14: cli
+14/24 Test #14: cli ..............................   Passed    2.21 sec
+      Start 15: diagnostics
+15/24 Test #15: diagnostics ......................   Passed    7.40 sec
+      Start 16: supervisor_death
+16/24 Test #16: supervisor_death .................   Passed    0.66 sec
+      Start 17: recovery_drill
+17/24 Test #17: recovery_drill ...................   Passed    1.06 sec
+      Start 18: recovery_tabletop
+18/24 Test #18: recovery_tabletop ................   Passed    3.96 sec
+      Start 19: whp_probe_contract
+19/24 Test #19: whp_probe_contract ...............   Passed    2.85 sec
+      Start 20: benchmark_schema
+20/24 Test #20: benchmark_schema .................   Passed    6.41 sec
+      Start 21: benchmark_acceptance
+21/24 Test #21: benchmark_acceptance .............   Passed    1.12 sec
+      Start 22: benchmark_integrity
+22/24 Test #22: benchmark_integrity ..............   Passed    4.07 sec
+      Start 23: benchmark_summary
+23/24 Test #23: benchmark_summary ................   Passed    0.29 sec
+      Start 24: package_verifier
+24/24 Test #24: package_verifier .................   Passed   15.70 sec
+
+100% tests passed, 0 tests failed out of 24
+
+Label Time Summary:
+benchmark      =  11.89 sec*proc (4 tests)
+cli            =   2.21 sec*proc (1 test)
+diagnostics    =   7.40 sec*proc (1 test)
+fuzz           =   0.22 sec*proc (1 test)
+hardware       =  37.88 sec*proc (13 tests)
+package        =  15.70 sec*proc (1 test)
+policy         =  29.25 sec*proc (11 tests)
+process        =  27.07 sec*proc (8 tests)
+recovery       =  10.09 sec*proc (3 tests)
+
+Total Test time (real) =  67.21 sec
