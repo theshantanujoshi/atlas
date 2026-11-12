@@ -3,8 +3,8 @@
 **Status: Planned. Nothing on this page is implemented.** This page records
 directions that have been proposed for Atlas. It is not a commitment, a schedule
 or a release plan, and it must not be read as a description of current
-capabilities. For what Atlas does today, see the [README](../README.md),
-[architecture](../ARCHITECTURE.md) and [limitations](limitations.md). Every item
+capabilities. For what Atlas does today, see the [README](../readme.md),
+[architecture](../architecture.md) and [limitations](limitations.md). Every item
 below would need its own design review, functional, isolation and performance
 evidence, and an owner decision under the [release contract](release-contract.md)
 before it could be described as supported.

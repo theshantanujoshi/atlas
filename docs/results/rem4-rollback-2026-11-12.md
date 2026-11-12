@@ -101,4 +101,4 @@ Bundle: [`rem4-rollback-2026-11-12/`](rem4-rollback-2026-11-12/)
 | `smoke-run.stdout.jsonl` | The verified smoke events (42, `*`, stopped) |
 | `recovery-smoke-tool.stderr.txt` | Why the current smoke tool cannot read the previous artifact |
 | `ctest-results.xml`, `ctest-run.stdout.txt` | The full Release suite record after the rollback |
-| `SHA256SUMS.txt` | SHA-256 of every file in this bundle |
+| `sha256sums.txt` | SHA-256 of every file in this bundle |

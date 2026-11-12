@@ -144,7 +144,7 @@ These skills now exist in [`.agents/skills/`](.agents/skills/), together with a
 `hypervisor-workflow-orchestrator` skill that routes between them. They are
 project-defined, not skills from the five linked repositories. Their technical
 statements were checked against the implementation on 2026-11-03; where a skill
-and the code disagree, the code and [ARCHITECTURE.md](ARCHITECTURE.md) are
+and the code disagree, the code and [architecture.md](architecture.md) are
 authoritative. The skills from the five external repositories in section 4 are
 not vendored in this repository; install them separately if you use them.
 

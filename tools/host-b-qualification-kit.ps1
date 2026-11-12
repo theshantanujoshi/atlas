@@ -17,7 +17,7 @@ it. This assembles a self-contained folder containing:
   source/      the tracked tree at the candidate commit, as a git archive
   candidate/   the verified candidate archive, its sidecar and its manifest
   tools/       the qualification script and the tools it needs
-  README.md    what the operator runs, and what to send back
+  readme.md    what the operator runs, and what to send back
 
 Everything is hash-recorded. The operator copies the folder to the laptop and
 runs one command.
@@ -62,7 +62,7 @@ foreach ($tool in @('host-b-qualification.ps1')) {
 }
 $readme = Join-Path $Repository 'tools/host-b-qualification-readme.md'
 if (Test-Path -LiteralPath $readme) {
-    Copy-Item -LiteralPath $readme -Destination (Join-Path $OutputDirectory 'README.md')
+    Copy-Item -LiteralPath $readme -Destination (Join-Path $OutputDirectory 'readme.md')
 } else {
     throw 'The operator README (tools/host-b-qualification-readme.md) is missing.'
 }
@@ -71,10 +71,10 @@ Write-Host '--- kit checksums ---'
 $lines = @()
 foreach ($file in (Get-ChildItem -LiteralPath $OutputDirectory -Recurse -File | Sort-Object FullName)) {
     $relative = [System.IO.Path]::GetRelativePath($OutputDirectory, $file.FullName).Replace('\', '/')
-    if ($relative -eq 'SHA256SUMS.txt') { continue }
+    if ($relative -eq 'sha256sums.txt') { continue }
     $lines += "$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLower())  $relative"
 }
-[System.IO.File]::WriteAllText((Join-Path $OutputDirectory 'SHA256SUMS.txt'),
+[System.IO.File]::WriteAllText((Join-Path $OutputDirectory 'sha256sums.txt'),
     (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 Write-Host "  $($lines.Count) files hashed"
 

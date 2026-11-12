@@ -1,6 +1,6 @@
 # Implementation progress
 
-> **Status note (added 2026-11-03).** Historical progress log from the initial implementation. Headings such as "in progress" and "current" describe that time, and the `build/*.log` files it cites were not committed. The current implementation is described in the [architecture](../ARCHITECTURE.md).
+> **Status note (added 2026-11-03).** Historical progress log from the initial implementation. Headings such as "in progress" and "current" describe that time, and the `build/*.log` files it cites were not committed. The current implementation is described in the [architecture](../architecture.md).
 
 Plan: `docs/superpowers/plans/2026-10-24-whp-vmm.md`.
 Design: `docs/architecture-design.md` (owner approved 2026-10-24).
@@ -36,7 +36,7 @@ api.github.com still fail to connect. Toolchain discovery continues.
   set processor count, setup partition, create vCPU, delete vCPU, delete partition
   all returned S_OK. The latest raw report is `docs/results/whp-preflight.json`.
 - This is target feasibility evidence, not a C++ backend or guest execution test.
-- Prepared `CMakeLists.txt`, configuration declarations and 34 policy cases in
+- Prepared `cmakelists.txt`, configuration declarations and 34 policy cases in
   `tests/policy_tests.cpp`. `src/config.cpp` deliberately has no definitions:
   first compile/link failure must be observed before implementing policy logic.
 - `cmake -S . -B build -A x64` cannot launch because CMake is not installed.
@@ -154,7 +154,7 @@ memory permissions or VM count is used to hide this limitation.
 Proposed a one-worker-process-per-VM amendment in
 `docs/architecture-process-amendment.md`, retaining real concurrent VM scope.
 This changes the host IPC/process boundary and requires the architecture review
-specified by SKILL_USAGE.md before implementation. The last passing committed
+specified by skill_usage.md before implementation. The last passing committed
 increment is `5ee8cc2`; Task 6 sources currently contain the visible regression.
 
 ## Approved process amendment and Task 6 completion

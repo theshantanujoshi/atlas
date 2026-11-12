@@ -4,7 +4,7 @@ This guide describes how Atlas is tested: the test layers, every registered
 CTest, how to run subsets, what real-WHP execution requires, how CI runs the
 suite, and how to interpret and retain results. Build prerequisites are in the
 [build guide](build-and-test.md). The registry below matches
-[`CMakeLists.txt`](../CMakeLists.txt); re-read that file if they differ.
+[`cmakelists.txt`](../cmakelists.txt); re-read that file if they differ.
 
 A build, a policy-only run, or a skipped test is not evidence that guests
 executed. Only the tests labelled `hardware` drive real guest code through the
@@ -151,9 +151,9 @@ refuses to reuse one that already exists. The job's time limit is 30 minutes.
 
 | Artifact | Job | Contents |
 |---|---|---|
-| `atlas-hosted-build-<run>-<attempt>` | `hosted-build` (always) | Release executables, artifact manifest, policy JUnit XML, `LastTest.log`, `README.md`, `ARCHITECTURE.md`, `PROBLEM_STATEMENT.md`, `SKILL_USAGE.md`, `tasks/plan.md`, `tasks/todo.md` and `docs/**/*.md` |
+| `atlas-hosted-build-<run>-<attempt>` | `hosted-build` (always) | Release executables, artifact manifest, policy JUnit XML, `LastTest.log`, `readme.md`, `architecture.md`, `problem_statement.md`, `skill_usage.md`, `tasks/plan.md`, `tasks/todo.md` and `docs/**/*.md` |
 | `atlas-candidate-<sha>-<run>-<attempt>` | `whp-hardware` (on success) | Candidate ZIP and `.sha256` |
-| `atlas-whp-<run>-<attempt>` | `whp-hardware` (always) | WHP preflight JSON, complete-suite JUnit XML, `LastTest.log`, hardware manifest, `README.md`, `ARCHITECTURE.md`, `PROBLEM_STATEMENT.md`, `SKILL_USAGE.md`, `tasks/plan.md`, `tasks/todo.md` and `docs/**/*.md` |
+| `atlas-whp-<run>-<attempt>` | `whp-hardware` (always) | WHP preflight JSON, complete-suite JUnit XML, `LastTest.log`, hardware manifest, `readme.md`, `architecture.md`, `problem_statement.md`, `skill_usage.md`, `tasks/plan.md`, `tasks/todo.md` and `docs/**/*.md` |
 
 The workflow sets no `retention-days`, so the repository's artifact retention
 setting applies (GitHub's default is 90 days). Artifacts expire; evidence that a

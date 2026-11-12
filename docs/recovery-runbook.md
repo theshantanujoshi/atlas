@@ -332,7 +332,7 @@ required by this runbook.
 This reference was added during a documentation audit and is not part of the
 2026-10-27 sign-off. It maps observable signals to the cards above; the CLI,
 diagnostics and failure stages are defined in the [CLI reference](cli.md),
-[diagnostic schema](diagnostic-schema.md) and [architecture](../ARCHITECTURE.md#failure-propagation-and-diagnostics).
+[diagnostic schema](diagnostic-schema.md) and [architecture](../architecture.md#failure-propagation-and-diagnostics).
 
 | Signal | Meaning | Card |
 |---|---|---|

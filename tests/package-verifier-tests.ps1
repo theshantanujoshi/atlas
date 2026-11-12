@@ -13,7 +13,7 @@ $junitPath = Join-Path $verification 'ctest-results.xml'
 $preflightPath = Join-Path $verification 'whp-preflight.json'
 $requiredPayload = @(
     'bin/hybrid_vmm.exe', 'bin/hybrid_benchmark.exe',
-    'README.md', 'ARCHITECTURE.md', 'LICENSE',
+    'readme.md', 'architecture.md', 'license',
     'docs/cli.md', 'docs/build-and-test.md', 'docs/diagnostic-schema.md',
     'docs/limitations.md', 'docs/recovery-runbook.md',
     'docs/release-candidate.md', 'docs/release-contract.md'
@@ -38,7 +38,7 @@ function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult =
     $null = New-Item -ItemType Directory -Path $verification -Force
     if (-not $Sparse) {
         foreach ($relative in $requiredPayload) {
-            if ($OmitLicense -and $relative -eq 'LICENSE') { continue }
+            if ($OmitLicense -and $relative -eq 'license') { continue }
             $path = Join-Path $stage $relative
             $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
             "Fixture payload: $relative" | Set-Content -LiteralPath $path -Encoding utf8NoBOM
@@ -58,7 +58,7 @@ function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult =
         Set-Content -LiteralPath $junitPath -Encoding utf8NoBOM
     $manifestFiles = @('verification/ctest-results.xml', 'verification/whp-preflight.json')
     if (-not $Sparse) {
-        $manifestFiles += @($requiredPayload | Where-Object { -not ($OmitLicense -and $_ -eq 'LICENSE') })
+        $manifestFiles += @($requiredPayload | Where-Object { -not ($OmitLicense -and $_ -eq 'license') })
     }
     $files = $manifestFiles | ForEach-Object {
         $path = Join-Path $stage $_

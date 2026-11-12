@@ -111,8 +111,8 @@ stood then, before the release qualification tasks.
 
 Historical snapshot dated 2026-10-24. Later task and test status is in
 [the task tracker](../tasks/todo.md) and [the debugging audit](results/project-debug-audit.md).
-Source requirements: [problem statement](../PROBLEM_STATEMENT.md)
-and [skill usage guide](../SKILL_USAGE.md).
+Source requirements: [problem statement](../problem_statement.md)
+and [skill usage guide](../skill_usage.md).
 
 ### State at that time
 

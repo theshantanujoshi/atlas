@@ -78,7 +78,7 @@ A guest failure (memory fault, rejected I/O, wrong result, deadline) leaves the
 VM `failed` with a diagnostic; delete and recreate it to run again. Each control
 exchange with a worker is limited to five seconds, and a VM still not finished
 `DEADLINE_MS` + 5 s after `start` is failed with stage `worker`. See
-[failure propagation](../ARCHITECTURE.md#failure-propagation-and-diagnostics).
+[failure propagation](../architecture.md#failure-propagation-and-diagnostics).
 
 ## Output
 

@@ -1,7 +1,7 @@
 # Owner decisions of 2026-11-12 — licensing and documentation drift
 
 > **Status note (added 2026-11-12, later the same day).** The outstanding
-> package-payload item under Decision 1 has been closed: the MIT `LICENSE` file
+> package-payload item under Decision 1 has been closed: the MIT `license` file
 > was added to the release package, the verifier's required payload set and its
 > regression tests, and the archive now carries the copyright notice. The text
 > below is left as it was written, because this is a dated record of the
@@ -16,7 +16,7 @@ qualification task and closes no release gate.
 ## Decision 1 — the project is licensed under the MIT License
 
 **Decision.** Atlas is released under the MIT License. A root
-[`LICENSE`](../../LICENSE) file was added with the canonical MIT text and the
+[`license`](../../license) file was added with the canonical MIT text and the
 copyright line `Copyright (c) 2026 Shantanu Joshi`.
 
 **Grounding of the copyright holder.** The holder is not assumed. The

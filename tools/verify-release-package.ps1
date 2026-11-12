@@ -112,7 +112,7 @@ try {
     }
     $requiredPayload = @(
         'bin/hybrid_vmm.exe', 'bin/hybrid_benchmark.exe',
-        'README.md', 'ARCHITECTURE.md', 'LICENSE',
+        'readme.md', 'architecture.md', 'license',
         'docs/cli.md', 'docs/build-and-test.md', 'docs/diagnostic-schema.md',
         'docs/limitations.md', 'docs/recovery-runbook.md',
         'docs/release-candidate.md', 'docs/release-contract.md',

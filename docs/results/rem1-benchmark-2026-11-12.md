@@ -84,4 +84,4 @@ millisecond rather than a timer tick.
 | `benchmark-start.json` | Command, samples, warmups, executable hashes, host environment |
 | `benchmark-result.json` | Exit code, elapsed time, environment after the run |
 | `benchmark-stdout.txt`, `benchmark-stderr.txt` | Raw harness output |
-| `SHA256SUMS.txt` | SHA-256 of every file in this bundle |
+| `sha256sums.txt` | SHA-256 of every file in this bundle |

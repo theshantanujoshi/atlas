@@ -10,7 +10,7 @@ self-hosted WHP runner. Main pushes and manually dispatched runs require
 both jobs through the `Required checks` aggregator.
 
 The archive contains `bin/hybrid_vmm.exe`, `bin/hybrid_benchmark.exe`, the
-`LICENSE` file, the named operator/architecture/release documents,
+`license` file, the named operator/architecture/release documents,
 `verification/whp-preflight.json`, `verification/ctest-results.xml`, and
 `manifest.json`. The licence travels with the archive: MIT requires the
 copyright notice to accompany copies of the software, and a redistributed

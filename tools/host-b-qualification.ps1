@@ -79,7 +79,7 @@ Write-Host "  work    : $WorkDirectory"
 Write-Host "  evidence: $Evidence"
 
 # --------------------------------------------------- 0. kit integrity check
-$kitSums = Join-Path $KitDirectory 'SHA256SUMS.txt'
+$kitSums = Join-Path $KitDirectory 'sha256sums.txt'
 $kitOk = $true
 if (Test-Path -LiteralPath $kitSums) {
     foreach ($line in (Get-Content -LiteralPath $kitSums)) {
@@ -215,7 +215,7 @@ foreach ($file in ($candidateManifest.files | Where-Object { $_.path -like 'bin/
     $path = Join-Path $stage ($file.path -replace '/', '\')
     if (-not (Test-Path -LiteralPath $path) -or (Sha256 $path) -ne $file.sha256) { $exeOk = $false }
 }
-$licensePresent = Test-Path -LiteralPath (Join-Path $stage 'LICENSE')
+$licensePresent = Test-Path -LiteralPath (Join-Path $stage 'license')
 $verifyExit = -1
 $verifyOut = Join-Path $Evidence 'verify-release-package.txt'
 & pwsh -NoProfile -File (Join-Path $sourceRoot 'tools/verify-release-package.ps1') `
@@ -316,10 +316,10 @@ if (Test-Path -LiteralPath $artifactExe) {
 $lines = @()
 foreach ($file in (Get-ChildItem -LiteralPath $Evidence -Recurse -File | Sort-Object FullName)) {
     $relative = [System.IO.Path]::GetRelativePath($Evidence, $file.FullName).Replace('\', '/')
-    if ($relative -eq 'SHA256SUMS.txt') { continue }
+    if ($relative -eq 'sha256sums.txt') { continue }
     $lines += "$((Sha256 $file.FullName))  $relative"
 }
-[System.IO.File]::WriteAllText((Join-Path $Evidence 'SHA256SUMS.txt'),
+[System.IO.File]::WriteAllText((Join-Path $Evidence 'sha256sums.txt'),
     (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 
 $failed = @($steps | Where-Object { $_.outcome -ne 'ok' })

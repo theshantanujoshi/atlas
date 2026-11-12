@@ -24,7 +24,7 @@
 | Independent security reviewer | Shantanu Joshi — assigned in task conversation; independent of implementation by this agent |
 | Independent evidence reviewer | Shantanu Joshi — assigned in task conversation; Day 7 review must be performed separately from evidence collection |
 
-The release owner's review against [the problem statement](../PROBLEM_STATEMENT.md), [limitations](limitations.md), and [architecture](../ARCHITECTURE.md) is recorded below. The deployment operator must have access to the approved local host and be able to stop the CLI, terminate its worker job tree, and restore the prior installation. If any role is unassigned at the Day 7 decision, the release is no-go.
+The release owner's review against [the problem statement](../problem_statement.md), [limitations](limitations.md), and [architecture](../architecture.md) is recorded below. The deployment operator must have access to the approved local host and be able to stop the CLI, terminate its worker job tree, and restore the prior installation. If any role is unassigned at the Day 7 decision, the release is no-go.
 
 ## Supported use and host matrix
 
@@ -65,9 +65,9 @@ Use the benchmark's metric definitions and nearest-rank p95 calculation. A code 
 
 | Source | Requirement or limitation relevant to this decision | Contract treatment |
 | --- | --- | --- |
-| [Problem statement](../PROBLEM_STATEMENT.md) | Prototype objectives include lifecycle, CPU/memory, device I/O, management, isolation testing, performance and limitations; production security claims need dedicated review. | Release admits only the implemented one-vCPU WHP lifecycle and `0xE9` console. Storage/network are absent, and the restricted release requires independent security review and a no-go on unresolved critical/high findings. The broader research aim is not a promise of general-purpose virtualization. |
+| [Problem statement](../problem_statement.md) | Prototype objectives include lifecycle, CPU/memory, device I/O, management, isolation testing, performance and limitations; production security claims need dedicated review. | Release admits only the implemented one-vCPU WHP lifecycle and `0xE9` console. Storage/network are absent, and the restricted release requires independent security review and a no-go on unresolved critical/high findings. The broader research aim is not a promise of general-purpose virtualization. |
 | [Limitations](limitations.md) | One tested Windows/AMD host; local trusted account; process isolation is not a security sandbox; no persistence, loader, remote API, storage or network; short resource tests and one-host benchmark do not prove sustained behavior. | Matrix row A reflects the tested host; row B and 24-hour soak remain gates. Operator/data exclusions preserve the trust boundary. Performance and recovery gates require new frozen-candidate evidence. |
-| [Architecture](../ARCHITECTURE.md) | One worker/WHP partition/vCPU per VM, bounded IPC and console, three mapped GPA pages, eight-VM/128 MiB admission, five-second control transaction, failed-state delete/recreate. | Supported topology and limits match the implementation; fault fixtures are separated from positive workloads; deployment, diagnostics and rollback gates cover the operational consequences of ephemeral failed VMs. |
+| [Architecture](../architecture.md) | One worker/WHP partition/vCPU per VM, bounded IPC and console, three mapped GPA pages, eight-VM/128 MiB admission, five-second control transaction, failed-state delete/recreate. | Supported topology and limits match the implementation; fault fixtures are separated from positive workloads; deployment, diagnostics and rollback gates cover the operational consequences of ephemeral failed VMs. |
 
 The source documents establish the prototype's current behavior. They do not constitute the release owner's approval of this contract.
 
@@ -77,9 +77,9 @@ The release owner confirmed approval of version 0.1 in this task conversation af
 
 | Review item | Release-owner result / date |
 | --- | --- |
-| `PROBLEM_STATEMENT.md`: objectives and scoped production claim | Approved in task conversation; recorded 2026-10-25 04:33 UTC |
+| `problem_statement.md`: objectives and scoped production claim | Approved in task conversation; recorded 2026-10-25 04:33 UTC |
 | `docs/limitations.md`: platform, security, runtime, measurement limits | Approved in task conversation; recorded 2026-10-25 04:33 UTC |
-| `ARCHITECTURE.md`: actual process, WHP and trust boundaries | Approved in task conversation; recorded 2026-10-25 04:33 UTC |
+| `architecture.md`: actual process, WHP and trust boundaries | Approved in task conversation; recorded 2026-10-25 04:33 UTC |
 | Approved host matrix and named operating roles | Row A approved; all roles assigned to Shantanu Joshi in task conversation. Row B remains a mandatory later release gate. |
 | Numerical gates and prohibited uses | Approved in task conversation; recorded 2026-10-25 04:33 UTC |
 | **Approval: name, date/time, decision, version 0.1** | **Shantanu Joshi — approved; user replied “Yes!” to the explicit approval question in this task conversation; recorded 2026-10-25 04:33 UTC** |

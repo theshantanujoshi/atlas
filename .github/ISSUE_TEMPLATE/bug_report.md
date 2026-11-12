@@ -7,7 +7,7 @@ assignees: ''
 ---
 
 <!--
-If this is a security issue, do not open a public issue. Follow SECURITY.md and
+If this is a security issue, do not open a public issue. Follow security.md and
 use GitHub's private vulnerability reporting instead.
 -->
 

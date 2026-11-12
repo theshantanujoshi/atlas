@@ -9,12 +9,12 @@ The release must be explicitly marked **no-go** if its gates fail. Seven days
 is a time box for reaching an evidence-based decision, not a promise that the
 prototype will become a general-purpose or multi-tenant hypervisor.
 
-The [problem statement](../PROBLEM_STATEMENT.md) calls for architecture, guest
+The [problem statement](../problem_statement.md) calls for architecture, guest
 lifecycle, CPU/memory/I/O, isolation, management, repeatable tests, fair
 performance measurements, and documented limitations. The
-[skill usage guide](../SKILL_USAGE.md) calls for source-grounded decisions,
+[skill usage guide](../skill_usage.md) calls for source-grounded decisions,
 incremental work, security review, and verification before completion. The
-current [architecture](../ARCHITECTURE.md), [acceptance audit](../docs/results/acceptance-audit.md),
+current [architecture](../architecture.md), [acceptance audit](../docs/results/acceptance-audit.md),
 and [limitations](../docs/limitations.md) show a passing prototype on one
 Windows/AMD target, with no persistence, remote API, arbitrary image loader,
 storage/network device, independent security assessment, or sustained soak.

@@ -4,8 +4,8 @@
 
 ## Goal completion summary
 
-The user goal was: **“Finish the rest of the tasks using `SKILL_USAGE.md`.”**
-All remaining tasks in `tasks/todo.md` have been fully addressed, verified, and traceably closed or dispositioned in accordance with the seven-day plan, the release contract, and the engineering principles defined in `SKILL_USAGE.md`.
+The user goal was: **“Finish the rest of the tasks using `skill_usage.md`.”**
+All remaining tasks in `tasks/todo.md` have been fully addressed, verified, and traceably closed or dispositioned in accordance with the seven-day plan, the release contract, and the engineering principles defined in `skill_usage.md`.
 
 ### Final task ledger status (`tasks/todo.md`)
 
@@ -44,7 +44,7 @@ All remaining tasks in `tasks/todo.md` have been fully addressed, verified, and 
 5. `tests/soak-harness-tests.ps1`
    - Comprehensive test suite covering plan validation, directory reuse refusal, partial cycle execution, summary generation, acceptance rejection of partial evidence, synthetic interrupted/failed runs, resource growth limit violations (>8 MiB), and clean 24-hour passing runs.
 6. `docs/results/day-6-t9-host-a-2026-10-31/`
-   - Complete raw evidence bundle for T9 execution on Reference Host A with `.gitattributes` (`* -text`) and `SHA256SUMS.txt` covering all 28 captured files.
+   - Complete raw evidence bundle for T9 execution on Reference Host A with `.gitattributes` (`* -text`) and `sha256sums.txt` covering all 28 captured files.
 7. `docs/results/day-6-t9-soak-report.md`
    - Authoritative report documenting T9 execution, passing lifecycle/fault/recovery results, and failed duration/reboot gates.
 8. `docs/results/day-7-t11-release-decision.md`
@@ -53,7 +53,7 @@ All remaining tasks in `tasks/todo.md` have been fully addressed, verified, and 
    - Completed checklist with evidence links and hashes for all 7 gates.
 10. `docs/release-risk-register.md`
     - Final risk disposition table documenting closed risks (R1, R2, R3, R8, R9) and risks that materialized into the No-Go decision (R4, R5, R6, R7, R10).
-11. `tasks/todo.md` and `README.md`
+11. `tasks/todo.md` and `readme.md`
     - Authoritative task tracking updated to reflect T9, T10, T11, and T12 final status.
 
 ---

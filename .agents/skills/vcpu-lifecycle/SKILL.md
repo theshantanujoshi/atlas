@@ -30,7 +30,7 @@ In Atlas, each virtual machine (`Vm`) maps directly to one worker process and on
 - [src/backend.cpp](../../../src/backend.cpp): `Backend::Backend` (partition and vCPU creation), `Backend::load` (initial registers), `Backend::run` (exit loop), `Backend::cancel`, `Backend::close`.
 - [src/vm.cpp](../../../src/vm.cpp): VM states (`created`, `ready`, `running`, `stopping`, `stopped`, `failed`), the run thread and the deadline watchdog.
 - [tests/hardware_tests.cpp](../../../tests/hardware_tests.cpp): Exercises real WHP vCPU lifecycle and exits.
-- [ARCHITECTURE.md](../../../ARCHITECTURE.md): Lifecycle, run loop and cancellation design.
+- [architecture.md](../../../architecture.md): Lifecycle, run loop and cancellation design.
 
 ## Operational Verification Procedures
 

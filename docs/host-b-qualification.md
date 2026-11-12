@@ -53,7 +53,7 @@ running the suite.
 4. Send back the `evidence` folder.
 
 The kit's own README (`tools/host-b-qualification-readme.md`, copied into the kit
-as `README.md`) says the same thing to the operator.
+as `readme.md`) says the same thing to the operator.
 
 ## What the instrument does
 
@@ -67,7 +67,7 @@ as `README.md`) says the same thing to the operator.
 | Build | The candidate's source, configured and built in Release from the kit's git archive |
 | Release suite | The **complete** Release CTest suite on real WHP, with the full output and a JUnit record, and the focused lifecycle, isolation, negative-I/O, worker-failure and supervisor-death results from that same build |
 | Candidate drills | The negative-guest campaign, the recovery drill and the smoke check run against the **frozen candidate executable** |
-| Verdict | A bundle with `SHA256SUMS.txt` and `host-b-verdict.json` |
+| Verdict | A bundle with `sha256sums.txt` and `host-b-verdict.json` |
 
 The build on host B is a **separately rebuilt binary**, because the intake recorded
 a different toolchain there (Visual Studio 2026 / MSVC 14.51 / CMake 4.4.3 against
@@ -100,7 +100,7 @@ release owner reviews and approves or rejects host B explicitly:
    — all passed;
 4. the candidate archive, its executables and its licence verified against the
    recorded hashes;
-5. the evidence bundle's `SHA256SUMS.txt` matches its files;
+5. the evidence bundle's `sha256sums.txt` matches its files;
 6. the owner has approved host B in the [release contract](release-contract.md).
 
 **One host running twice does not satisfy the two-host gate.** Until step 6

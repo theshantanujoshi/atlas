@@ -6,7 +6,7 @@ Research date: 2026-10-24. Status: provisional recommendation for architecture r
 
 ## Question and scope
 
-Which platform can demonstrate the hybrid boundary in `PROBLEM_STATEMENT.md`: hardware-assisted guest execution and isolation combined with host OS management and device services?
+Which platform can demonstrate the hybrid boundary in `problem_statement.md`: hardware-assisted guest execution and isolation combined with host OS management and device services?
 
 The main unresolved requirement is ownership of the privileged layer. Building a user-mode virtual-machine monitor (VMM) on an existing hypervisor demonstrates that boundary, but does not constitute implementing a new bare-metal hypervisor. If original privileged virtualization code is required by the project assessment, the first two options below cannot alone satisfy it. This decision needs explicit review before implementation.
 

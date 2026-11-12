@@ -1,7 +1,7 @@
 # Glossary
 
 Terms as used across the Atlas documentation and source. Where a term names code,
-the [architecture](../ARCHITECTURE.md) gives the location. WHP's own object and
+the [architecture](../architecture.md) gives the location. WHP's own object and
 address terminology is defined in Microsoft's
 [Hypervisor Platform overview](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/hypervisor-platform)
 and [GPA mapping contract](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/funcs/whvmapgparange).
@@ -48,7 +48,7 @@ and [GPA mapping contract](https://learn.microsoft.com/en-us/virtualization/api/
 
 | Term | Meaning |
 |---|---|
-| State | `created`, `ready`, `running`, `stopping`, `stopped` or `failed`; `stopping` exists only inside a worker and is never reported. See [VM lifecycle](../ARCHITECTURE.md#vm-lifecycle) |
+| State | `created`, `ready`, `running`, `stopping`, `stopped` or `failed`; `stopping` exists only inside a worker and is never reported. See [VM lifecycle](../architecture.md#vm-lifecycle) |
 | Outcome | The result of a finished run: `halted` (expected result), `canceled` (host stop) or `failed` |
 | Normal completion | A halt whose RAX and console output match the payload's expectation; a halt alone is not success |
 | Cancellation | A host-requested interruption of the run call, followed by joining the run thread before cleanup; not a guest power-off |

@@ -25,7 +25,7 @@ Atlas explores a *hybrid* design: hardware-level virtualization supplied by an
 existing privileged hypervisor, combined with host-side management, devices and
 supervision written as ordinary user-mode code. The engineering problem, the
 original brief and how Atlas scoped it are in the
-[problem statement](PROBLEM_STATEMENT.md); the design history is in
+[problem statement](problem_statement.md); the design history is in
 [ADR 0001 (WHP)](docs/adr/0001-whp.md) and
 [ADR 0002 (worker processes)](docs/adr/0002-worker-processes.md).
 
@@ -82,7 +82,7 @@ protect are in the [security model](docs/security-model.md).
 
 | Property | Where it comes from |
 |---|---|
-| Windows x64, C++20, MSVC, CMake | [`CMakeLists.txt`](CMakeLists.txt) |
+| Windows x64, C++20, MSVC, CMake | [`cmakelists.txt`](cmakelists.txt) |
 | Hypervisor-backed execution on real silicon | WHP `WHvRunVirtualProcessor`; `whp_smoke` computes 42 in the guest |
 | Process-per-VM supervision | Each VM gets its own worker in its own Windows job (`worker_launch`, `supervisor_death`) |
 | Bounded guest execution | 1–60,000 ms deadline, 65,536-byte console cap, ≤100,000 handled exits |
@@ -141,7 +141,7 @@ exits 0.
 
 The full design — components, ownership, the VM lifecycle state machine, IPC,
 the WHP backend, guest exit handling, cancellation, cleanup, failure propagation
-and thread synchronization — is in [ARCHITECTURE.md](ARCHITECTURE.md), with the
+and thread synchronization — is in [architecture.md](architecture.md), with the
 implementation facts in [guest execution](docs/guest-execution.md) and the
 [wire protocol](docs/wire-protocol.md).
 
@@ -198,8 +198,8 @@ reason.
 
 | Start with | For |
 |---|---|
-| [Architecture](ARCHITECTURE.md) | Components, processes, IPC, VM lifecycle, WHP backend, failure handling |
-| [Documentation index](docs/README.md) | Every document, by audience and status |
+| [Architecture](architecture.md) | Components, processes, IPC, VM lifecycle, WHP backend, failure handling |
+| [Documentation index](docs/readme.md) | Every document, by audience and status |
 | [CLI reference](docs/cli.md) · [diagnostic schema](docs/diagnostic-schema.md) | Using Atlas and reading its output |
 | [Build guide](docs/build-and-test.md) · [testing guide](docs/testing-guide.md) | Building, testing and CI |
 | [Security model](docs/security-model.md) · [limitations](docs/limitations.md) | Trust boundaries, protections and residual risks |
@@ -209,11 +209,11 @@ reason.
 
 ## Contributing
 
-Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for the
+Contributions are welcome; see [contributing.md](contributing.md) for the
 environment, code standards, testing obligations, evidence rules and the pull
 request checklist. Agent-assisted work follows
-[OPERATING_PROTOCOL.md](OPERATING_PROTOCOL.md) and
-[SKILL_USAGE.md](SKILL_USAGE.md). Before opening a pull request, run the link
+[operating_protocol.md](operating_protocol.md) and
+[skill_usage.md](skill_usage.md). Before opening a pull request, run the link
 check so that cross-references resolve:
 
 ```powershell
@@ -222,7 +222,7 @@ pwsh -NoProfile -File tools/check-doc-links.ps1
 
 ## License
 
-Atlas is released under the [MIT License](LICENSE).
+Atlas is released under the [MIT License](license).
 
 ```text
 MIT License — Copyright (c) 2026 Shantanu Joshi

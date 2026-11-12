@@ -18,7 +18,7 @@ gate.
 | `candidate/atlas-eb4e72a3088c-windows-x64.zip` | The verified release candidate, with its checksum sidecar and manifest |
 | `tools/host-b-qualification.ps1` | The qualification script |
 | `kit-manifest.json` | The candidate commit and the archive hashes |
-| `SHA256SUMS.txt` | The hash of every file in this kit |
+| `sha256sums.txt` | The hash of every file in this kit |
 
 ## Before you start
 
@@ -27,7 +27,7 @@ gate.
 - **Close other work.** The suite includes a benchmark that asserts eight
   guests really run at the same time. A busy machine makes that fail.
 - **Do not edit anything in the kit.** The script checks every file against
-  `SHA256SUMS.txt` and records the result.
+  `sha256sums.txt` and records the result.
 
 ## Running it
 
@@ -93,7 +93,7 @@ is not a deviation — but it is recorded rather than glossed over.
 The whole `evidence` folder, plus `validation-run.log` if you used the
 redirection above. It contains the host metadata, the toolchain record, the WHP
 preflight JSON, the full CTest output and JUnit record, the focused results,
-the candidate drill outputs, a `SHA256SUMS.txt`, and `host-b-verdict.json`.
+the candidate drill outputs, a `sha256sums.txt`, and `host-b-verdict.json`.
 
 Send it to the release owner. The gate stays open until the evidence is
 reviewed and host B is approved or rejected.

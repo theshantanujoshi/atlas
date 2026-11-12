@@ -1,7 +1,7 @@
 # Atlas documentation
 
 This index lists every maintained document by audience and labels its status.
-Start with the [project README](../README.md) for an overview.
+Start with the [project README](../readme.md) for an overview.
 
 | Label | Meaning |
 |---|---|
@@ -15,14 +15,14 @@ Start with the [project README](../README.md) for an overview.
 
 | Document | Status | Contents |
 |---|---|---|
-| [README](../README.md) | Current | What Atlas is, what it supports, quick start, status |
-| [Problem statement](../PROBLEM_STATEMENT.md) | Historical (with current scope note) | The original engineering brief and how Atlas scoped it |
-| [Architecture](../ARCHITECTURE.md) | Current | Components, processes, IPC, VM lifecycle, WHP backend, failure handling |
+| [README](../readme.md) | Current | What Atlas is, what it supports, quick start, status |
+| [Problem statement](../problem_statement.md) | Historical (with current scope note) | The original engineering brief and how Atlas scoped it |
+| [Architecture](../architecture.md) | Current | Components, processes, IPC, VM lifecycle, WHP backend, failure handling |
 | [Glossary](glossary.md) | Current | Terms used across the documentation |
 | [Limitations](limitations.md) | Current | Supported scope, unsupported features, security and measurement limits |
 | [Security model](security-model.md) | Current | Trust boundaries, implemented protections, assumptions, residual risks |
-| [Security policy](../SECURITY.md) | Current | How to report a vulnerability, what is in scope, what the project can do about it |
-| [License](../LICENSE) | Current | MIT terms covering the source, tests, documentation and tooling |
+| [Security policy](../security.md) | Current | How to report a vulnerability, what is in scope, what the project can do about it |
+| [License](../license) | Current | MIT terms covering the source, tests, documentation and tooling |
 
 ## Using Atlas
 
@@ -38,13 +38,13 @@ Start with the [project README](../README.md) for an overview.
 
 | Document | Status | Contents |
 |---|---|---|
-| [Contributing](../CONTRIBUTING.md) | Current | Workflow, standards, pull-request checklist |
+| [Contributing](../contributing.md) | Current | Workflow, standards, pull-request checklist |
 | [Build guide](build-and-test.md) | Current | Prerequisites, configuration, build, first run, troubleshooting |
 | [Testing guide](testing-guide.md) | Current | Test layers, CTest registry, labels, CI, real-WHP runner, evidence retention |
 | [Wire protocol](wire-protocol.md) | Current | Supervisor–worker frame format and validation rules |
 | [Benchmarking](benchmarking.md) | Current | Workloads, metrics, statistics and thresholds |
 | [Roadmap](roadmap.md) | Planned | Future work, including the proposed GitHub integration |
-| [Operating protocol](../OPERATING_PROTOCOL.md) and [skill usage](../SKILL_USAGE.md) | Current | Rules for agent-assisted work in this repository |
+| [Operating protocol](../operating_protocol.md) and [skill usage](../skill_usage.md) | Current | Rules for agent-assisted work in this repository |
 
 ## Release governance
 
@@ -62,13 +62,13 @@ Start with the [project README](../README.md) for an overview.
 | Document | Status |
 |---|---|
 | [Tabletop guide](recovery-tabletop.md), [observer guide](recovery-tabletop-observer.md), [worksheet](recovery-tabletop-worksheet.md) | Governed procedure and record |
-| [T5 operator clearance guide](archive/T5-operator-clearance-guide.md) | Historical (archived) |
+| [T5 operator clearance guide](archive/t5-operator-clearance-guide.md) | Historical (archived) |
 
 ## Design history
 
 | Document | Status |
 |---|---|
-| [Approved design](architecture-design.md), [process amendment](architecture-process-amendment.md) | Historical; superseded in detail by the [architecture](../ARCHITECTURE.md) |
+| [Approved design](architecture-design.md), [process amendment](architecture-process-amendment.md) | Historical; superseded in detail by the [architecture](../architecture.md) |
 | [ADR 0001: WHP](adr/0001-whp.md), [ADR 0002: worker processes](adr/0002-worker-processes.md) | Historical decisions |
 | [Platform feasibility research](research/platform-feasibility.md) | Historical |
 | [Implementation progress](implementation-progress.md), [implementation plans](superpowers/plans/), [project plan](../tasks/plan.md) | Historical |

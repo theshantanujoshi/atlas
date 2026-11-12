@@ -54,7 +54,7 @@ Default executable resolves sibling hybrid_vmm.exe from the current module's abs
 ## Task 3: CLI integration and isolation regression
 
 Files: `src/main.cpp`, `tests/hardware_tests.cpp`, `tests/cli-tests.ps1`,
-`tests/fixtures/two-ready-vms.txt`, `CMakeLists.txt`.
+`tests/fixtures/two-ready-vms.txt`, `cmakelists.txt`.
 
 - [x] Register the existing two-ready-VM fixture as an expected-success regression (it currently fails).
 - [x] Route CLI registry through WorkerVm and dispatch internal --worker before CLI parsing.
