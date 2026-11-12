@@ -248,11 +248,17 @@ void Vm::start() {
         if (impl_->backend) {
             for (const auto& cleanup : impl_->backend->close()) { std::fprintf(stderr, "VM cleanup: %s\n", cleanup.c_str()); }
         }
-        std::lock_guard lock(impl_->snapshot_mutex);
-        impl_->snapshot.result.outcome = Outcome::failed;
-        impl_->snapshot.result.diagnostic = error.what();
-        impl_->snapshot.result.failure_stage = FailureStage::start;
-        impl_->snapshot.state = VmState::failed;
+        // No execution remains after the failed launch. Publish that fact and
+        // wake a concurrent wait() instead of leaving it blocked forever.
+        impl_->done.store(true);
+        {
+            std::lock_guard lock(impl_->snapshot_mutex);
+            impl_->snapshot.result.outcome = Outcome::failed;
+            impl_->snapshot.result.diagnostic = error.what();
+            impl_->snapshot.result.failure_stage = FailureStage::start;
+            impl_->snapshot.state = VmState::failed;
+        }
+        impl_->state_changed.notify_all();
         emit_diagnostic("vm_failure", config.name, "start", "failed", error.what());
         throw;
     }
