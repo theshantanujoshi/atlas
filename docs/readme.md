@@ -43,7 +43,13 @@ Start with the [project README](../readme.md) for an overview.
 | [Testing guide](testing-guide.md) | Current | Test layers, CTest registry, labels, CI, real-WHP runner, evidence retention |
 | [Wire protocol](wire-protocol.md) | Current | Supervisor–worker frame format and validation rules |
 | [Benchmarking](benchmarking.md) | Current | Workloads, metrics, statistics and thresholds |
-| [Roadmap](roadmap.md) | Planned | Future work, including the proposed GitHub integration |
+| [Roadmap](roadmap.md) | Planned | Future work, including the GitHub integration's remaining qualification |
+| [GitHub integration](integrations/github.md) | Implemented, untested against GitHub | Architecture, trust model, policy, operations and known limits |
+| [GitHub proposal](integrations/github-proposal.md) | Proposal | Scope, limits, local evidence and private pilot |
+| [GitHub Developer Program](integrations/github-developer-program.md) | Assessment | Program criteria and Atlas applicability |
+| [GitHub readiness](integrations/github-developer-program-readiness.md) | Assessment | Evidence and owner actions remaining |
+| [GitHub security](integrations/github-security.md) | Assessment | Integration trust boundaries and residual risks |
+| [GitHub validation](integrations/github-validation.md) | Assessment | Scenario-to-test coverage and evidence limits |
 | [Operating protocol](../operating_protocol.md) and [skill usage](../skill_usage.md) | Current | Rules for agent-assisted work in this repository |
 
 ## Release governance
