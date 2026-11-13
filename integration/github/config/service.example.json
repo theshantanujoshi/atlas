@@ -1,0 +1,43 @@
+{
+  "instance_id": "atlas-dev",
+  "webhook": {
+    "listen_address": "127.0.0.1",
+    "listen_port": 18080,
+    "max_head_bytes": 65536,
+    "max_body_bytes": 1048576,
+    "secret_env": "ATLAS_GITHUB_WEBHOOK_SECRET",
+    "previous_secret_env": "",
+    "allowed_events": ["check_suite", "installation", "installation_repositories"]
+  },
+  "github": {
+    "api_base_url": "https://api.github.com",
+    "api_version": "2022-11-28",
+    "app_id_env": "ATLAS_GITHUB_APP_ID",
+    "private_key_path_env": "ATLAS_GITHUB_PRIVATE_KEY_PATH",
+    "check_name": "Atlas Virtualization Check",
+    "user_agent": "Atlas/0.1 (+https://github.com/theshantanujoshi/atlas)"
+  },
+  "atlas": {
+    "pipe_name": "atlas-github-dev",
+    "control_pipe_name": "atlas-github-dev-control",
+    "service_sid": "",
+    "secret_env": "ATLAS_GITHUB_PIPE_SECRET",
+    "previous_secret_env": "",
+    "supervisor_path": "build/Release/hybrid_vmm.exe",
+    "vm_name_prefix": "gh"
+  },
+  "policy": {
+    "path": "config/workloads.json"
+  },
+  "jobs": {
+    "journal_path": "build/atlas-github-jobs.jsonl",
+    "max_concurrent": 4,
+    "max_queue": 16,
+    "installation_cache_seconds": 60,
+    "job_timeout_margin_seconds": 30,
+    "poll_interval_ms": 50
+  },
+  "logging": {
+    "level": "info"
+  }
+}

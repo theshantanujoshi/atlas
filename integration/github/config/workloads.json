@@ -1,0 +1,21 @@
+{
+  "policy_version": "v1",
+  "description": "The only workloads a GitHub event may request. Each entry is a fixed Atlas configuration; nothing here can be influenced by a webhook payload.",
+  "workloads": [
+    {
+      "id": "atlas-ci-v1",
+      "description": "The bounded virtualization check. Runs the built-in memory workload in a one MiB guest and verifies the guest's own result.",
+      "payload": "memory",
+      "ram_kib": 1024,
+      "deadline_ms": 2000,
+      "seed": 0,
+      "expect": {
+        "outcome": "halted",
+        "failure_stage": "none",
+        "rax": 1
+      },
+      "job_timeout_ms": 30000,
+      "max_console_bytes": 65536
+    }
+  ]
+}
