@@ -1,0 +1,359 @@
+# Atlas GitHub integration — GitHub Checks API client.
+#
+# The Check Run is how Atlas reports a result to GitHub. Every call uses the
+# commit SHA the job was created for, so a result can never be attached to a
+# different commit.
+
+Set-StrictMode -Version Latest
+
+# A dependency is imported into the global session only when it is not already
+# loaded. A nested import would otherwise unbind the caller's copy.
+if ($null -eq (Get-Module AtlasGitHub.Common)) {
+    Import-Module (Join-Path $PSScriptRoot 'atlasgithub.common.psm1') -Global -ErrorAction Stop
+}
+
+$script:ConclusionMap = @{
+    'COMPLETED'         = 'success'
+    'REJECTED'          = 'failure'
+    'FAILED'            = 'failure'
+    'TIMED_OUT'         = 'timed_out'
+    'CANCELLED'         = 'cancelled'
+    'WORKER_LOST'       = 'failure'
+    'SUPERVISOR_LOST'   = 'failure'
+}
+$script:PublicFailureStages = @(
+    'github_auth', 'github_api', 'github_authorization', 'atlas_adapter',
+    'queue', 'policy', 'guest_result', 'initialize', 'configure', 'start', 'run',
+    'stop', 'worker', 'protocol', 'shutdown', 'cleanup'
+)
+
+function Get-AtlasCheckConclusion {
+    <#
+    .SYNOPSIS
+    Maps an Atlas job state onto a GitHub check conclusion.
+    .DESCRIPTION
+    Infrastructure failures map to failure, never to success. A policy rejection
+    maps to failure rather than neutral, so that a repository cannot make a
+    check look inconclusive by asking for a workload that is not permitted.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$State)
+
+    if (-not $script:ConclusionMap.ContainsKey($State)) {
+        throw "No check conclusion is defined for job state '$State'."
+    }
+    return $script:ConclusionMap[$State]
+}
+
+function Format-AtlasCheckOutput {
+    <#
+    .SYNOPSIS
+    Builds the bounded check output for a job result.
+    .DESCRIPTION
+    The output names the workload, commit, execution, lifecycle and cleanup.
+    Only an allowlisted stage and a fixed diagnostic are published. Detailed
+    adapter or guest diagnostics stay local because they may contain host data.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Job,
+        [AllowNull()]$Result,
+        [AllowNull()][string]$FailureStage,
+        [AllowNull()][string]$Diagnostic
+    )
+
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add("Workload:    $($Job.workload_id)")
+    $lines.Add("Commit:     $($Job.commit_sha)")
+    $lines.Add("Policy:     $($Job.policy_version)")
+    # A reporting retry runs while the job is REPORTING_FAILED. The durable
+    # result is the outcome, so the published line must name it rather than
+    # the transient reporting state.
+    $resultState = if ($null -ne $Result -and
+        $null -ne $Result.PSObject.Properties['job_state'] -and
+        -not [string]::IsNullOrWhiteSpace([string]$Result.job_state)) {
+        [string]$Result.job_state
+    } else {
+        [string]$Job.state
+    }
+    $lines.Add("Result:     $resultState")
+
+    if ($null -ne $Result) {
+        $lines.Add("Execution:  $($Result.outcome)")
+        $lines.Add("VM life:    $($Result.vm_lifecycle)")
+        $lines.Add("Guest:      $($Result.guest_result)")
+        $lines.Add("Resources:  $($Result.resource_policy)")
+        $lines.Add("Cleanup:    $($Result.cleanup)")
+    }
+    if (-not [string]::IsNullOrWhiteSpace($FailureStage)) {
+        $publicStage = if ($script:PublicFailureStages -contains $FailureStage) { $FailureStage } else { 'unknown' }
+        $lines.Add("Failure stage: $publicStage")
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Diagnostic)) {
+        $lines.Add('Diagnostic: Review the local Atlas job record for details.')
+    }
+    return ($lines -join "`n")
+}
+
+function New-AtlasCheckRun {
+    <#
+    .SYNOPSIS
+    Creates a queued Check Run for a job's commit.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepositoryFullName,
+        [Parameter(Mandatory)][string]$CommitSha,
+        [Parameter(Mandatory)][string]$CheckName,
+        [Parameter(Mandatory)][string]$JobId,
+        [Parameter(Mandatory)][string]$Token,
+        [string]$ApiBaseUrl = 'https://api.github.com',
+        [string]$ApiVersion = '2022-11-28',
+        [string]$UserAgent = 'Atlas'
+    )
+
+    $uri = "$ApiBaseUrl/repos/$RepositoryFullName/check-runs"
+    $body = @{
+        name = $CheckName
+        head_sha = $CommitSha
+        status = 'queued'
+        external_id = $JobId
+    }
+    # Creating a Check Run is not idempotent. A lost response may still mean
+    # GitHub created it, so never retry this POST blindly.
+    $response = Invoke-AtlasRestMethod -Method 'POST' -Uri $uri -Body $body -MaxAttempts 1 -Headers @{
+        'Authorization' = "Bearer $Token"
+        'Accept' = 'application/vnd.github+json'
+        'X-GitHub-Api-Version' = $ApiVersion
+        'User-Agent' = $UserAgent
+    }
+    if ($response.StatusCode -ne 201) {
+        throw "Creating the check run failed with HTTP $($response.StatusCode)."
+    }
+    return [long](($response.Body | ConvertFrom-Json).id)
+}
+
+function Find-AtlasCheckRunByJobId {
+    <#
+    .SYNOPSIS
+    Finds an earlier Check Run when creation succeeded before its ID was journalled.
+    .DESCRIPTION
+    GitHub does not enforce uniqueness of external_id. Search every returned
+    page, and fail closed on an API error, ambiguous match, or a saturated
+    search window. After an uncertain create, a bounded number of reads can
+    cover a delay before GitHub exposes the new run. The commit is always an
+    immutable SHA, never a branch name.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepositoryFullName,
+        [Parameter(Mandatory)][string]$CommitSha,
+        [Parameter(Mandatory)][string]$CheckName,
+        [Parameter(Mandatory)][string]$JobId,
+        [Parameter(Mandatory)][long]$AppId,
+        [Parameter(Mandatory)][string]$Token,
+        [string]$ApiBaseUrl = 'https://api.github.com',
+        [string]$ApiVersion = '2022-11-28',
+        [string]$UserAgent = 'Atlas',
+        [ValidateRange(1, 10)][int]$VisibilityAttempts = 1,
+        [ValidateRange(0, 5000)][int]$VisibilityDelayMilliseconds = 1000
+    )
+
+    for ($attempt = 1; $attempt -le $VisibilityAttempts; $attempt++) {
+        $matches = [System.Collections.Generic.List[long]]::new()
+        for ($page = 1; $page -le 10; $page++) {
+            $name = [uri]::EscapeDataString($CheckName)
+            $uri = "$ApiBaseUrl/repos/$RepositoryFullName/commits/$CommitSha/check-runs?check_name=$name&filter=all&app_id=$AppId&per_page=100&page=$page"
+            $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -Headers @{
+                'Authorization' = "Bearer $Token"
+                'Accept' = 'application/vnd.github+json'
+                'X-GitHub-Api-Version' = $ApiVersion
+                'User-Agent' = $UserAgent
+            }
+            if ($response.StatusCode -ne 200) {
+                throw "Looking up a prior check run failed with HTTP $($response.StatusCode)."
+            }
+            $body = $response.Body | ConvertFrom-Json
+            if ($null -eq $body -or $null -eq $body.check_runs) {
+                throw 'The check run lookup response was malformed.'
+            }
+            $runs = @($body.check_runs)
+            foreach ($run in $runs) {
+                if ([string]$run.external_id -ceq $JobId -and
+                    [string]$run.head_sha -ceq $CommitSha -and
+                    [string]$run.name -ceq $CheckName -and
+                    [long]$run.app.id -eq $AppId) {
+                    if ([string]$run.status -cne 'queued') {
+                        throw 'A matching Check Run is no longer queued.'
+                    }
+                    $matches.Add([long]$run.id)
+                }
+            }
+            if ($runs.Count -lt 100) { break }
+            if ($page -eq 10) { throw 'The check run lookup window was saturated.' }
+        }
+        if ($matches.Count -gt 1) { throw 'More than one Check Run matches this Atlas job.' }
+        if ($matches.Count -eq 1) { return $matches[0] }
+        if ($attempt -lt $VisibilityAttempts) { Start-Sleep -Milliseconds $VisibilityDelayMilliseconds }
+    }
+    return $null
+}
+
+function Set-AtlasCheckRunInProgress {
+    <#
+    .SYNOPSIS
+    Moves a Check Run to in_progress.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepositoryFullName,
+        [Parameter(Mandatory)][long]$CheckRunId,
+        [Parameter(Mandatory)][string]$Token,
+        [string]$ApiBaseUrl = 'https://api.github.com',
+        [string]$ApiVersion = '2022-11-28',
+        [string]$UserAgent = 'Atlas'
+    )
+
+    $uri = "$ApiBaseUrl/repos/$RepositoryFullName/check-runs/$CheckRunId"
+    $response = Invoke-AtlasRestMethod -Method 'PATCH' -Uri $uri -Headers @{
+        'Authorization' = "Bearer $Token"
+        'Accept' = 'application/vnd.github+json'
+        'X-GitHub-Api-Version' = $ApiVersion
+        'User-Agent' = $UserAgent
+    } -Body @{ status = 'in_progress' }
+    if ($response.StatusCode -ne 200) {
+        throw "Updating the check run to in_progress failed with HTTP $($response.StatusCode)."
+    }
+}
+
+function Complete-AtlasCheckRun {
+    <#
+    .SYNOPSIS
+    Completes a Check Run with the conclusion and output for a job.
+    .DESCRIPTION
+    Only a successful update confirms the intended conclusion. A conflict does
+    not prove that GitHub recorded the same result, so it remains a reporting
+    failure for reconciliation.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepositoryFullName,
+        [Parameter(Mandatory)][long]$CheckRunId,
+        [Parameter(Mandatory)][string]$Conclusion,
+        [Parameter(Mandatory)][string]$Title,
+        [Parameter(Mandatory)][string]$Summary,
+        [Parameter(Mandatory)][string]$Token,
+        [string]$ApiBaseUrl = 'https://api.github.com',
+        [string]$ApiVersion = '2022-11-28',
+        [string]$UserAgent = 'Atlas'
+    )
+
+    $uri = "$ApiBaseUrl/repos/$RepositoryFullName/check-runs/$CheckRunId"
+    $response = Invoke-AtlasRestMethod -Method 'PATCH' -Uri $uri -Headers @{
+        'Authorization' = "Bearer $Token"
+        'Accept' = 'application/vnd.github+json'
+        'X-GitHub-Api-Version' = $ApiVersion
+        'User-Agent' = $UserAgent
+    } -Body @{
+        status = 'completed'
+        conclusion = $Conclusion
+        completed_at = [DateTimeOffset]::UtcNow.ToString('o')
+        output = @{ title = $Title; summary = $Summary }
+    }
+    if ($response.StatusCode -eq 200) { return $true }
+    throw "Completing the check run failed with HTTP $($response.StatusCode)."
+}
+
+function Get-AtlasCheckRun {
+    <#
+    .SYNOPSIS
+    Reads a Check Run, used when reconciling after a restart.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepositoryFullName,
+        [Parameter(Mandatory)][long]$CheckRunId,
+        [Parameter(Mandatory)][string]$Token,
+        [string]$ApiBaseUrl = 'https://api.github.com',
+        [string]$ApiVersion = '2022-11-28',
+        [string]$UserAgent = 'Atlas'
+    )
+
+    $uri = "$ApiBaseUrl/repos/$RepositoryFullName/check-runs/$CheckRunId"
+    $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -Headers @{
+        'Authorization' = "Bearer $Token"
+        'Accept' = 'application/vnd.github+json'
+        'X-GitHub-Api-Version' = $ApiVersion
+        'User-Agent' = $UserAgent
+    }
+    if ($response.StatusCode -ne 200) { return $null }
+    return ($response.Body | ConvertFrom-Json)
+}
+
+function Get-AtlasRepositoryInstallation {
+    <#
+    .SYNOPSIS
+    Reads the installation that GitHub reports for a repository.
+    .DESCRIPTION
+    The endpoint requires a GitHub App JWT and answers 404 when the App is not
+    installed on the repository.
+    That is the cross-check that a webhook payload alone cannot make: the
+    payload names an installation, and this confirms that GitHub agrees that
+    the installation covers this repository.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepositoryFullName,
+        [Parameter(Mandatory)][string]$Token,
+        [string]$ApiBaseUrl = 'https://api.github.com',
+        [string]$ApiVersion = '2022-11-28',
+        [string]$UserAgent = 'Atlas'
+    )
+
+    $uri = "$ApiBaseUrl/repos/$RepositoryFullName/installation"
+    $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -Headers @{
+        'Authorization' = "Bearer $Token"
+        'Accept' = 'application/vnd.github+json'
+        'X-GitHub-Api-Version' = $ApiVersion
+        'User-Agent' = $UserAgent
+    }
+    if ($response.StatusCode -eq 404) { return $null }
+    if ($response.StatusCode -ne 200) {
+        throw "Reading the repository installation failed with HTTP $($response.StatusCode)."
+    }
+    return ($response.Body | ConvertFrom-Json)
+}
+
+function Get-AtlasRepositoryMetadata {
+    <#
+    .SYNOPSIS
+    Confirms the immutable repository identity with an installation token.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepositoryFullName,
+        [Parameter(Mandatory)][string]$Token,
+        [string]$ApiBaseUrl = 'https://api.github.com',
+        [string]$ApiVersion = '2022-11-28',
+        [string]$UserAgent = 'Atlas'
+    )
+
+    $uri = "$ApiBaseUrl/repos/$RepositoryFullName"
+    $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -Headers @{
+        'Authorization' = "Bearer $Token"
+        'Accept' = 'application/vnd.github+json'
+        'X-GitHub-Api-Version' = $ApiVersion
+        'User-Agent' = $UserAgent
+    }
+    if ($response.StatusCode -eq 404) { return $null }
+    if ($response.StatusCode -ne 200) {
+        throw "Reading repository metadata failed with HTTP $($response.StatusCode)."
+    }
+    return ($response.Body | ConvertFrom-Json)
+}
+
+Export-ModuleMember -Function @(
+    'Get-AtlasCheckConclusion', 'Format-AtlasCheckOutput', 'New-AtlasCheckRun', 'Set-AtlasCheckRunInProgress',
+    'Complete-AtlasCheckRun', 'Get-AtlasCheckRun', 'Get-AtlasRepositoryInstallation', 'Get-AtlasRepositoryMetadata',
+    'Find-AtlasCheckRunByJobId'
+)
