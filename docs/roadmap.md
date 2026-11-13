@@ -26,36 +26,47 @@ These milestones are carried forward from [limitations](limitations.md):
 - A security review of any new device or host service.
 - Possibly concurrent worker startup.
 
-## Proposed GitHub integration
+## GitHub integration
 
-**Status: Proposal only.** No GitHub App, webhook handler, Checks API client or
-host adapter exists in this repository. Atlas cannot run GitHub Actions
-workflows, arbitrary repository code or container images inside guest VMs, and
-this proposal does not change that.
+**Status: Development implementation, locally tested; not qualified against the real GitHub
+service.** The implementation is in `integration/github/`, with unit and pipeline
+cases registered in CTest as `github_unit` and
+`github_pipeline`. No GitHub App, webhook URL, installation credential or test
+repository is provisioned, so the integration's behaviour against the real
+service is **unverified**. See [the architecture
+document](integrations/github.md) and [the
+proposal](integrations/github-proposal.md).
+
+Atlas still cannot run GitHub Actions workflows, arbitrary repository code or
+container images inside guest VMs, and this integration does not change that.
+The [runner analysis](integrations/github-actions-runner-analysis.md) explains
+why it must not.
 
 ### Intent
 
-Report the outcome of approved Atlas guest workloads on a pull request, so that a
-reviewer sees a GitHub check backed by real WHP execution on a qualified host.
+Report the outcome of a fixed Atlas guest workload against the commit SHA in a
+requested check suite. The guest does not read or test that commit's files.
 
-### Proposed components
+### Components
 
 ```mermaid
 flowchart LR
-    GitHub[GitHub pull request] -->|webhook| App[GitHub App endpoint]
-    App --> Adapter[Host-side Atlas adapter on a qualified WHP host]
-    Adapter -->|"hybrid_vmm.exe --script"| Atlas[Atlas supervisor and workers]
+    GitHub[GitHub check suite] -->|webhook| Service[GitHub-facing service]
+    Service -->|named pipe| Adapter[Atlas-facing adapter on a qualified WHP host]
+    Adapter -->|"hybrid_vmm.exe"| Atlas[Atlas supervisor and workers]
     Atlas -->|JSON snapshots and diagnostics| Adapter
-    Adapter -->|Checks API| GitHub
+    Adapter -->|named pipe| Service
+    Service -->|Checks API| GitHub
 ```
 
-| Component | Proposed role |
+| Component | Role |
 |---|---|
-| GitHub App | Receives pull-request webhooks with least-privilege permissions (for example checks write, pull requests read) |
-| Webhook processing | Verifies webhook signatures, filters events, and queues work; never executes code taken from the pull request |
-| Host-side Atlas adapter | Runs on a qualified WHP host, drives `hybrid_vmm.exe` through its documented [CLI](cli.md), and keeps the stdout and stderr streams |
-| Approved workloads | Only built-in payloads approved by the release contract (currently `smoke`, `memory`, `benchmark`, `console-burst`) |
-| Result reporting | Converts snapshots into a Checks API check run with a conclusion, summary and links to retained output |
+| GitHub App | Receives requested check-suite webhooks with least-privilege permissions: Metadata read, Checks read and write |
+| Webhook processing | Verifies webhook signatures over the raw body, filters suite actions, deduplicates deliveries, and queues work; never executes repository code |
+| GitHub-facing service | Holds the App credential, resolves the workload identifier against the policy table, runs the job manager, journals the state and reports the Check Run |
+| Atlas-facing adapter | Holds no GitHub credential; re-resolves the workload identifier against its own copy of the policy table and drives `hybrid_vmm.exe` through its documented [CLI](cli.md) |
+| Approved workloads | Only built-in payloads approved by the release contract (currently `smoke`, `memory`, `benchmark`, `console-burst`); one is exposed, `atlas-ci-v1` |
+| Result reporting | Converts snapshots into a Checks API check run with a conclusion and a bounded summary |
 
 ### Constraints any design must respect
 

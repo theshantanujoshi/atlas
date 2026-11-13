@@ -58,6 +58,12 @@ The supported workflow is: `create` → `configure` → `start` → `wait` → `
 The full command reference, including every output field and exit code, is in the
 [CLI reference](docs/cli.md).
 
+An uncommitted, development-only [GitHub App and Checks integration](docs/integrations/github.md)
+can run a fixed Atlas guest when GitHub requests a check suite. Local tests use
+a mock GitHub API; no real App pilot has been performed. Its result is a host
+workload signal, not a test of the commit's source code. See the
+[Developer Program readiness assessment](docs/integrations/github-developer-program-readiness.md).
+
 ## What it does not do
 
 Atlas is deliberately narrow. It is **not** a production hypervisor, a

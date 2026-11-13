@@ -174,4 +174,15 @@ if(BUILD_TESTING)
         -PowerShellExecutable "${POWERSHELL_EXECUTABLE}"
         -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/package verifier fixtures")
     set_tests_properties(package_verifier PROPERTIES TIMEOUT 60 LABELS "policy;package")
+    # The GitHub integration has two suites. The unit suite is pure logic and
+    # touches neither the network nor the supervisor. The pipeline suite runs
+    # the real service, the real named pipe and a real WHP guest, so it
+    # carries the hardware label.
+    add_test(NAME github_unit COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/atlasgithub.unit.ps1")
+    set_tests_properties(github_unit PROPERTIES TIMEOUT 120 LABELS "policy;integration")
+    add_test(NAME github_pipeline COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/atlasgithub.pipeline.ps1"
+        -SupervisorPath "$<TARGET_FILE:hybrid_vmm>")
+    set_tests_properties(github_pipeline PROPERTIES TIMEOUT 420 LABELS "hardware;integration")
 endif()

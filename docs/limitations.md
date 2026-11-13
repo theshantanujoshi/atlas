@@ -80,6 +80,17 @@ The GitHub-hosted Windows build job does not establish WHP availability. The
 complete hardware suite is intentionally assigned to a labeled Windows x64
 self-hosted runner; absence of such a runner leaves the hardware gate pending.
 
+The GitHub integration in `integration/github/` is implemented and tested against
+a local mock of the GitHub REST API. It has never been run against a real
+GitHub App, so its behaviour against the real service — the webhook delivery
+path, the installation-token exchange, the repository-installation
+cross-check, the Check Run lifecycle and the rate-limit responses — is
+**unverified**. The integration is also an additive component outside the
+release contract's qualification scope: it does not qualify the candidate, it
+does not close a release gate, and the Day 7 decision is unchanged by it. See
+[the integration architecture](integrations/github.md) and
+[the proposal](integrations/github-proposal.md).
+
 ## Platform and runtime limits
 
 The original one-process design failed on the target when a second live
