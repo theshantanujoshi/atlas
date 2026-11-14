@@ -28,16 +28,25 @@ function Get-AtlasSharedState {
     param()
 
     $key = 'AtlasGitHub.SharedState'
-    $state = [AppDomain]::CurrentDomain.GetData($key)
-    if ($null -eq $state) {
-        $state = [pscustomobject]@{
-            TokenCache = [System.Collections.Concurrent.ConcurrentDictionary[string, object]]::new()
-            Cancellations = [System.Collections.Concurrent.ConcurrentDictionary[string, bool]]::new()
-            InstallationCache = [System.Collections.Concurrent.ConcurrentDictionary[string, object]]::new()
+    $domain = [AppDomain]::CurrentDomain
+    # Separate runspaces can make their first call at the same time. Lock the
+    # AppDomain while checking and publishing its shared data slot, or callers
+    # may keep different token and cancellation dictionaries.
+    [System.Threading.Monitor]::Enter($domain)
+    try {
+        $state = $domain.GetData($key)
+        if ($null -eq $state) {
+            $state = [pscustomobject]@{
+                TokenCache = [System.Collections.Concurrent.ConcurrentDictionary[string, object]]::new()
+                Cancellations = [System.Collections.Concurrent.ConcurrentDictionary[string, bool]]::new()
+                InstallationCache = [System.Collections.Concurrent.ConcurrentDictionary[string, object]]::new()
+            }
+            $domain.SetData($key, $state)
         }
-        [AppDomain]::CurrentDomain.SetData($key, $state)
+        return $state
+    } finally {
+        [System.Threading.Monitor]::Exit($domain)
     }
-    return $state
 }
 
 function Get-AtlasGitHubConfig {
@@ -407,7 +416,9 @@ function Get-AtlasInstallationToken {
         [Parameter(Mandatory)][string]$InstallationId,
         [string]$ApiBaseUrl = 'https://api.github.com',
         [string]$ApiVersion = '2022-11-28',
-        [string]$UserAgent = 'Atlas'
+        [string]$UserAgent = 'Atlas',
+        [ValidateRange(1, 4)][int]$MaxAttempts = 4,
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20
     )
 
     $uri = "$ApiBaseUrl/app/installations/$InstallationId/access_tokens"
@@ -416,7 +427,7 @@ function Get-AtlasInstallationToken {
         'Accept' = 'application/vnd.github+json'
         'X-GitHub-Api-Version' = $ApiVersion
         'User-Agent' = $UserAgent
-    }
+    } -MaxAttempts $MaxAttempts -TimeoutSeconds $TimeoutSeconds
     if ($response.StatusCode -ne 201 -and $response.StatusCode -ne 200) {
         throw "Minting an installation access token failed with HTTP $($response.StatusCode)."
     }

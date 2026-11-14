@@ -166,6 +166,7 @@ try {
         $client = $listener.AcceptTcpClient()
         $client.NoDelay = $true
         $stream = $client.GetStream()
+        $durablyAccepted = $false
         try {
             $head = Read-AtlasHttpHead -Stream $stream -MaxBytes ([int]$configuration.webhook.max_head_bytes)
             $request = ConvertTo-AtlasHttpRequest -Head $head
@@ -227,33 +228,43 @@ try {
                 -EventType $jobRequest.event `
                 -PullRequestNumber $jobRequest.pull_request_number -DeliveryId $jobRequest.delivery_id
             $job = Update-AtlasJobState -JournalPath $journalPath -Job $job -To 'VALIDATED'
+            $durablyAccepted = $true
+            # The first record already owns this job key and delivery ID. Keep
+            # the live indexes in sync before any later journal transition can
+            # fail; otherwise a redelivery could append another first record.
+            $jobs[$jobKey] = $job
+            $null = $deliveries.Add($jobRequest.delivery_id)
 
             if ($queue.Count -ge [int]$configuration.jobs.max_queue) {
                 # The queue is full. The job is recorded as rejected rather
                 # than queued without bound.
                 $job = Update-AtlasJobState -JournalPath $journalPath -Job $job -To 'REJECTED' `
                     -FailureStage 'queue' -Diagnostic 'The integration queue is full.'
-                $jobs[$jobKey] = $job
-                $null = $deliveries.Add($jobRequest.delivery_id)
                 Write-AtlasLog -Level 'warn' -Event 'job_rejected_queue_full' -Fields @{ job_id = $jobKey }
+                $durablyAccepted = $false
                 Write-AtlasHttpResponse -Stream $stream -StatusCode 202 -Reason 'Accepted'
                 continue
             }
 
             $job = Update-AtlasJobState -JournalPath $journalPath -Job $job -To 'QUEUED'
-            $jobs[$jobKey] = $job
-            # The durable job snapshot already includes the delivery ID.
-            $null = $deliveries.Add($jobRequest.delivery_id)
             $queue.Enqueue([pscustomobject]@{ job = $job; cancelled = $false })
             Write-AtlasLog -Level 'info' -Event 'job_queued' -Fields @{
                 job_id = $jobKey; delivery_id = $jobRequest.delivery_id
                 repository_id = $jobRequest.repository_id; commit_sha = $jobRequest.commit_sha
                 workload_id = $jobRequest.workload_id
             }
+            $durablyAccepted = $false
             Write-AtlasHttpResponse -Stream $stream -StatusCode 202 -Reason 'Accepted'
         }
         catch {
             Write-AtlasLog -Level 'warn' -Event 'webhook_rejected' -Fields @{ error_type = $_.Exception.GetType().Name }
+            if ($durablyAccepted) {
+                # Restart reconciliation can requeue a VALIDATED job. Staying
+                # live would leave it stranded and allow a new delivery to
+                # observe an incomplete acceptance as a duplicate.
+                try { Write-AtlasHttpResponse -Stream $stream -StatusCode 503 -Reason 'Service Unavailable' } catch { }
+                throw 'The service stopped after a durable job acceptance failed to complete.'
+            }
             try { Write-AtlasHttpResponse -Stream $stream -StatusCode 400 -Reason 'Bad Request' } catch { }
         }
         finally {

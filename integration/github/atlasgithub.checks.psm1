@@ -245,7 +245,9 @@ function Complete-AtlasCheckRun {
         [Parameter(Mandatory)][string]$Token,
         [string]$ApiBaseUrl = 'https://api.github.com',
         [string]$ApiVersion = '2022-11-28',
-        [string]$UserAgent = 'Atlas'
+        [string]$UserAgent = 'Atlas',
+        [ValidateRange(1, 4)][int]$MaxAttempts = 4,
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20
     )
 
     $uri = "$ApiBaseUrl/repos/$RepositoryFullName/check-runs/$CheckRunId"
@@ -254,7 +256,7 @@ function Complete-AtlasCheckRun {
         'Accept' = 'application/vnd.github+json'
         'X-GitHub-Api-Version' = $ApiVersion
         'User-Agent' = $UserAgent
-    } -Body @{
+    } -MaxAttempts $MaxAttempts -TimeoutSeconds $TimeoutSeconds -Body @{
         status = 'completed'
         conclusion = $Conclusion
         completed_at = [DateTimeOffset]::UtcNow.ToString('o')
@@ -335,7 +337,9 @@ function Get-AtlasRepositoryMetadata {
         [Parameter(Mandatory)][string]$Token,
         [string]$ApiBaseUrl = 'https://api.github.com',
         [string]$ApiVersion = '2022-11-28',
-        [string]$UserAgent = 'Atlas'
+        [string]$UserAgent = 'Atlas',
+        [ValidateRange(1, 4)][int]$MaxAttempts = 4,
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20
     )
 
     $uri = "$ApiBaseUrl/repos/$RepositoryFullName"
@@ -344,7 +348,7 @@ function Get-AtlasRepositoryMetadata {
         'Accept' = 'application/vnd.github+json'
         'X-GitHub-Api-Version' = $ApiVersion
         'User-Agent' = $UserAgent
-    }
+    } -MaxAttempts $MaxAttempts -TimeoutSeconds $TimeoutSeconds
     if ($response.StatusCode -eq 404) { return $null }
     if ($response.StatusCode -ne 200) {
         throw "Reading repository metadata failed with HTTP $($response.StatusCode)."

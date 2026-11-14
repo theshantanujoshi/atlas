@@ -37,17 +37,29 @@ function Request-AtlasJobCancellation {    <#
     Records that a job has been asked to stop.
     .DESCRIPTION
     The request is a flag, not a kill. The worker observes it at its next
-    poll, asks Atlas to stop the guest, and records the job as cancelled. A
-    cancellation request for an unknown job is accepted and ignored: the
-    caller learns the outcome from the job's recorded state.
+    poll, asks Atlas to stop the guest, and records the job as cancelled.
+    Unknown and terminal jobs are refused so arbitrary IDs cannot accumulate
+    in the process-wide cancellation registry.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$JobId)
+    param(
+        [Parameter(Mandatory)][string]$JobId,
+        [Parameter(Mandatory)][object]$Jobs
+    )
 
-    $state = Get-AtlasSharedState
-    $state.Cancellations[$JobId] = $true
-    Write-AtlasLog -Level 'info' -Event 'job_cancellation_requested' -Fields @{ job_id = $JobId }
-    return $true
+    if (-not $Jobs.ContainsKey($JobId)) { throw 'The job does not exist.' }
+    $job = $Jobs[$JobId]
+    [System.Threading.Monitor]::Enter($job)
+    try {
+        if (Test-AtlasTerminalState -State ([string]$job.state)) {
+            throw 'The job is already terminal.'
+        }
+        (Get-AtlasSharedState).Cancellations[$JobId] = $true
+        Write-AtlasLog -Level 'info' -Event 'job_cancellation_requested' -Fields @{ job_id = $JobId }
+        return $true
+    } finally {
+        [System.Threading.Monitor]::Exit($job)
+    }
 }
 
 function Test-AtlasJobCancelled {
@@ -114,7 +126,9 @@ function Get-AtlasApiToken {
         [Parameter(Mandatory)][string]$PrivateKeyPath,
         [string]$ApiBaseUrl = 'https://api.github.com',
         [string]$ApiVersion = '2022-11-28',
-        [string]$UserAgent = 'Atlas'
+        [string]$UserAgent = 'Atlas',
+        [ValidateRange(1, 4)][int]$MaxAttempts = 4,
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20
     )
 
     $now = [DateTimeOffset]::UtcNow
@@ -125,7 +139,8 @@ function Get-AtlasApiToken {
     }
     $jwt = New-AtlasAppJwt -PrivateKeyPath $PrivateKeyPath -AppId $AppId
     $token = Get-AtlasInstallationToken -Jwt $jwt -InstallationId $InstallationId `
-        -ApiBaseUrl $ApiBaseUrl -ApiVersion $ApiVersion -UserAgent $UserAgent
+        -ApiBaseUrl $ApiBaseUrl -ApiVersion $ApiVersion -UserAgent $UserAgent `
+        -MaxAttempts $MaxAttempts -TimeoutSeconds $TimeoutSeconds
     $cache[$InstallationId] = @{
         token = $token
         expires_at = $now.AddMinutes(55)
@@ -697,7 +712,9 @@ function Complete-AtlasJobReport {
         [AllowNull()]$FailureStage,
         [AllowNull()]$Diagnostic,
         [Parameter(Mandatory)][string]$JournalPath,
-        [AllowNull()]$CheckRunId
+        [AllowNull()]$CheckRunId,
+        [ValidateRange(1, 4)][int]$MaxApiAttempts = 1,
+        [ValidateRange(1, 20)][int]$ApiTimeoutSeconds = 5
     )
 
     $github = $Config.github
@@ -720,12 +737,14 @@ function Complete-AtlasJobReport {
     try {
         $token = Get-AtlasApiToken -InstallationId $Job.installation_id -AppId $appId -PrivateKeyPath $privateKeyPath `
             -ApiBaseUrl ([string]$github.api_base_url) -ApiVersion ([string]$github.api_version) `
-            -UserAgent ([string]$github.user_agent)
+            -UserAgent ([string]$github.user_agent) -MaxAttempts $MaxApiAttempts `
+            -TimeoutSeconds $ApiTimeoutSeconds
         # A report may be retried long after the Check Run was created. Recheck
         # the name-to-ID mapping before every PATCH, including startup recovery.
         $repository = Get-AtlasRepositoryMetadata -RepositoryFullName ([string]$Job.repository_full_name) `
             -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
-            -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent)
+            -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent) `
+            -MaxAttempts $MaxApiAttempts -TimeoutSeconds $ApiTimeoutSeconds
         if ($null -eq $repository -or [string]$repository.id -cne [string]$Job.repository_id -or
             [string]$repository.full_name -ine [string]$Job.repository_full_name) {
             throw 'The repository identity no longer matches GitHub.'
@@ -733,7 +752,8 @@ function Complete-AtlasJobReport {
         $null = Complete-AtlasCheckRun -RepositoryFullName $Job.repository_full_name -CheckRunId ([long]$CheckRunId) `
             -Conclusion $conclusion -Title $title -Summary $summary -Token $token `
             -ApiBaseUrl ([string]$github.api_base_url) -ApiVersion ([string]$github.api_version) `
-            -UserAgent ([string]$github.user_agent)
+            -UserAgent ([string]$github.user_agent) -MaxAttempts $MaxApiAttempts `
+            -TimeoutSeconds $ApiTimeoutSeconds
         return (Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To ([string]$Result.job_state) `
             -Result $Result -FailureStage $FailureStage -DiagnosticReference $title -Note $Diagnostic)
     } catch {
@@ -885,6 +905,17 @@ function Start-AtlasJobWorker {
             }
             throw
         }
+    } finally {
+        # A cancellation is meaningful only while this worker owns the job.
+        # Coordinate with the control pipe so a late request cannot be left
+        # behind after the worker has already removed its registry entry.
+        [System.Threading.Monitor]::Enter($job)
+        try {
+            $removed = $false
+            $null = (Get-AtlasSharedState).Cancellations.TryRemove([string]$job.job_id, [ref]$removed)
+        } finally {
+            [System.Threading.Monitor]::Exit($job)
+        }
     }
 }
 
@@ -915,6 +946,22 @@ function Start-AtlasJobWorkerLoop {
             Start-Sleep -Milliseconds 25
         }
     }
+}
+
+function Get-AtlasReportRetryDelaySeconds {
+    <#
+    .SYNOPSIS
+    Bounds retry pressure when GitHub remains unavailable.
+    .DESCRIPTION
+    The first pending report is still retried on the next ten-second sweep.
+    Each failed retry then doubles the delay up to fifteen minutes. The
+    schedule is process-local; restart may make one attempt sooner.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidateRange(0, [int]::MaxValue)][int]$RetryCount)
+
+    $exponent = [Math]::Min(7, $RetryCount)
+    return [int][Math]::Min(900, 10 * [Math]::Pow(2, $exponent))
 }
 
 function Start-AtlasJobManager {
@@ -966,6 +1013,7 @@ function Start-AtlasJobManager {
 
     $nextReportSweep = [DateTimeOffset]::UtcNow.AddSeconds(10)
     $reportCursor = 0
+    $reportNextAttempt = @{}
     while ($true) {
         Start-Sleep -Milliseconds 500
         for ($index = 0; $index -lt $pool.Count; $index++) {
@@ -983,8 +1031,11 @@ function Start-AtlasJobManager {
         }
         if ([DateTimeOffset]::UtcNow -ge $nextReportSweep) {
             $nextReportSweep = [DateTimeOffset]::UtcNow.AddSeconds(10)
+            $now = [DateTimeOffset]::UtcNow
             $pending = @($Jobs.Values | Where-Object {
-                [string]$_.state -eq 'REPORTING_FAILED' -and $null -ne $_.result
+                [string]$_.state -eq 'REPORTING_FAILED' -and $null -ne $_.result -and
+                    (-not $reportNextAttempt.ContainsKey([string]$_.job_id) -or
+                        $reportNextAttempt[[string]$_.job_id] -le $now)
             })
             if ($pending.Count -gt 0) {
                 $job = $pending[$reportCursor % $pending.Count]
@@ -992,10 +1043,18 @@ function Start-AtlasJobManager {
                 try {
                     $null = Add-AtlasReportRetry -JournalPath $JournalPath -Job $job
                     $null = Complete-AtlasJobReport -Job $job -Config $Config -Result $job.result `
-                        -FailureStage ([string]$job.failure_stage) -Diagnostic $null -JournalPath $JournalPath
+                        -FailureStage ([string]$job.failure_stage) -Diagnostic $null -JournalPath $JournalPath `
+                        -MaxApiAttempts 1 -ApiTimeoutSeconds 5
                 } catch {
                     Write-AtlasLog -Level 'warn' -Event 'report_retry_failed' -Fields @{
                         job_id = $job.job_id; error_type = $_.Exception.GetType().Name
+                    }
+                } finally {
+                    if ([string]$job.state -eq 'REPORTING_FAILED') {
+                        $delay = Get-AtlasReportRetryDelaySeconds -RetryCount ([int]$job.retry_count)
+                        $reportNextAttempt[[string]$job.job_id] = [DateTimeOffset]::UtcNow.AddSeconds($delay)
+                    } else {
+                        $reportNextAttempt.Remove([string]$job.job_id)
                     }
                 }
             }
@@ -1047,7 +1106,7 @@ function Start-AtlasControlPipe {
                     'cancel' {
                         $jobId = [string]$request.job_id
                         if ($jobId -notmatch '^[0-9a-f]{32}$') { throw 'The job identifier is malformed.' }
-                        $null = Request-AtlasJobCancellation -JobId $jobId
+                        $null = Request-AtlasJobCancellation -JobId $jobId -Jobs $Jobs
                         $payload = @{ ok = $true; reply = @{ cancelled = $true; job_id = $jobId } } |
                             ConvertTo-Json -Compress -Depth 6
                     }
@@ -1088,6 +1147,7 @@ Export-ModuleMember -Function @(
     'Invoke-AtlasJobExecution', 'Complete-AtlasJobReport', 'Complete-AtlasRecoveredTerminalGuest',
     'Invoke-AtlasJobReconciliation',
     'Start-AtlasJobWorker', 'Start-AtlasJobWorkerLoop',
-    'Start-AtlasJobManager', 'Request-AtlasJobCancellation', 'Test-AtlasJobCancelled',
+    'Start-AtlasJobManager', 'Get-AtlasReportRetryDelaySeconds',
+    'Request-AtlasJobCancellation', 'Test-AtlasJobCancelled',
     'Start-AtlasControlPipe', 'Test-AtlasRepositoryAuthorized'
 )

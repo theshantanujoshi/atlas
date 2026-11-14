@@ -139,6 +139,29 @@ function Send-Webhook([int]$Port, [string]$Body, [string]$Secret, [string]$Event
     } finally { $client.Dispose() }
 }
 
+function Send-OversizedWebhookHead([int]$Port) {
+    # The body limit must be enforced from Content-Length before any body read.
+    # Send headers only, so a mistaken body read cannot silently pass this test.
+    $head = "POST /webhook HTTP/1.1`r`n" +
+        "Host: 127.0.0.1:$Port`r`n" +
+        "Content-Type: application/json`r`n" +
+        "Content-Length: 1048577`r`n" +
+        "X-GitHub-Event: check_suite`r`n" +
+        "X-GitHub-Delivery: $([guid]::NewGuid().ToString('N'))`r`n" +
+        "X-Hub-Signature-256: sha256=$('0' * 64)`r`n`r`n"
+    $client = [System.Net.Sockets.TcpClient]::new()
+    try {
+        $client.Connect('127.0.0.1', $Port)
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = 5000
+        $bytes = [System.Text.Encoding]::ASCII.GetBytes($head)
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush()
+        $reader = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::UTF8)
+        return $reader.ReadLine()
+    } finally { $client.Dispose() }
+}
+
 function Wait-For([scriptblock]$Condition, [int]$TimeoutSeconds = 60, [string]$Message = 'condition') {
     # The condition's own value is returned, so that a caller can wait for a
     # value and not only for the fact that it appeared.
@@ -458,6 +481,54 @@ try {
         Assert-True ($after -eq $before) 'a rejected delivery still created a check run'
     }
 
+    Test-Case 'a signed malformed JSON webhook is rejected before a job is created' {
+        $before = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $response = Send-Webhook -Port $servicePort -Body '{' -Secret $WebhookSecret
+        Assert-True ($response -like 'HTTP/1.1 400*') "malformed signed JSON was answered with '$response'"
+        $after = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        Assert-True ($after -eq $before) 'malformed signed JSON created a Check Run'
+    }
+
+    Test-Case 'an oversized declared webhook body is rejected before it is read' {
+        $before = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $response = Send-OversizedWebhookHead -Port $servicePort
+        Assert-True ($response -like 'HTTP/1.1 400*') "oversized declared body was answered with '$response'"
+        $after = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        Assert-True ($after -eq $before) 'oversized declared body created a Check Run'
+    }
+
+    Test-Case 'a signed repository dot segment is rejected at live ingress' {
+        $sha = 'e5' * 20
+        $before = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $payload = New-WebhookPayload $sha | ConvertFrom-Json
+        $payload.repository.full_name = '../atlas'
+        $body = $payload | ConvertTo-Json -Compress -Depth 8
+        $response = Send-Webhook -Port $servicePort -Body $body -Secret $WebhookSecret
+        Assert-True ($response -like 'HTTP/1.1 400*') "the dot-segment repository was answered with '$response'"
+        $journal = Join-Path $WorkRoot 'jobs.jsonl'
+        $hasJob = (Test-Path -LiteralPath $journal) -and
+            (Select-String -LiteralPath $journal -Pattern $sha -Quiet)
+        Assert-True (-not $hasJob) 'the dot-segment repository created a job'
+        $after = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        Assert-True ($after -eq $before) 'the dot-segment repository created a Check Run'
+    }
+
+    Test-Case 'a signed malformed installation ID is rejected at live ingress' {
+        $sha = 'e6' * 20
+        $before = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $payload = New-WebhookPayload $sha | ConvertFrom-Json
+        $payload.installation.id = '../987654'
+        $body = $payload | ConvertTo-Json -Compress -Depth 8
+        $response = Send-Webhook -Port $servicePort -Body $body -Secret $WebhookSecret
+        Assert-True ($response -like 'HTTP/1.1 400*') "the malformed installation ID was answered with '$response'"
+        $journal = Join-Path $WorkRoot 'jobs.jsonl'
+        $hasJob = (Test-Path -LiteralPath $journal) -and
+            (Select-String -LiteralPath $journal -Pattern $sha -Quiet)
+        Assert-True (-not $hasJob) 'the malformed installation ID created a job'
+        $after = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        Assert-True ($after -eq $before) 'the malformed installation ID created a Check Run'
+    }
+
     # ------------------------------------------------------------ unknown event
     Test-Case 'an event outside the allowlist is rejected' {
         $body = New-WebhookPayload '4444444444444444444444444444444444444444'
@@ -627,22 +698,19 @@ try {
     }
 
     Test-Case 'the control pipe cancels a job and reports it as cancelled' {
-        # The cancellation is recorded before the delivery, so the worker
-        # cannot miss it. The job must still create its Check Run, stop the
-        # guest, and conclude the Check Run as cancelled rather than resolving
-        # the stale pre-cancel snapshot.
+        # The job is accepted before cancellation, so arbitrary unknown IDs
+        # cannot accumulate in the process-wide cancellation registry.
         $sha = 'a1' * 20
         $jobId = Get-AtlasJobKey -RepositoryId '555111' -CommitSha $sha `
             -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1'
+        $body = New-WebhookPayload $sha
+        $response = Send-Webhook -Port $servicePort -Body $body -Secret $WebhookSecret
+        Assert-True ($response -like 'HTTP/1.1 202*') 'the delivery was not accepted'
         $reply = Send-ControlRequest -PipeName $controlPipeName -Secret $PipeSecret -Request @{
             op = 'cancel'; job_id = $jobId
         }
         Assert-True ([bool]$reply.ok) "the cancellation was refused: $($reply | ConvertTo-Json -Compress)"
         Assert-True ([bool]$reply.reply.cancelled) 'the cancellation was not recorded'
-
-        $body = New-WebhookPayload $sha
-        $response = Send-Webhook -Port $servicePort -Body $body -Secret $WebhookSecret
-        Assert-True ($response -like 'HTTP/1.1 202*') 'the delivery was not accepted'
 
         $entry = Wait-For {
             Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'CANCELLED'
@@ -654,6 +722,10 @@ try {
         $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
             Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"cancelled"' })
         Assert-True ($reports.Count -ge 1) 'the cancelled job did not conclude its Check Run as cancelled'
+        $lateReply = Send-ControlRequest -PipeName $controlPipeName -Secret $PipeSecret -Request @{
+            op = 'cancel'; job_id = $jobId
+        }
+        Assert-True (-not [bool]$lateReply.ok) 'a terminal job accepted another cancellation'
     }
 
     Test-Case 'the control pipe refuses a request with the wrong secret' {
@@ -661,6 +733,13 @@ try {
             op = 'status'; job_id = ('a' * 32)
         }
         Assert-True (-not [bool]$reply.ok) 'a request with the wrong secret was accepted'
+    }
+
+    Test-Case 'the control pipe refuses cancellation of an unknown job' {
+        $reply = Send-ControlRequest -PipeName $controlPipeName -Secret $PipeSecret -Request @{
+            op = 'cancel'; job_id = ('f' * 32)
+        }
+        Assert-True (-not [bool]$reply.ok) 'an unknown job entered the cancellation registry'
     }
 
     Test-Case 'the control pipe refuses an unknown operation' {
@@ -681,6 +760,74 @@ try {
         foreach ($entry in $entries) {
             Assert-True ($entry.job.commit_sha -match '^[0-9a-f]{40}$') 'the journal recorded a commit that is not a full SHA'
         }
+    }
+
+    Test-Case 'service restart during a guest run recovers the same Check Run' {
+        $sha = 'b5' * 20
+        $jobId = Get-AtlasJobKey -RepositoryId '555111' -CommitSha $sha `
+            -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1'
+        $vmName = Get-AtlasVmName -JobKey $jobId -Prefix 'gh'
+        $delivery = 'b5b5b5b5-1111-2222-3333-444444444444'
+        $response = Send-Webhook -Port $servicePort -Body (New-WebhookPayload $sha) `
+            -Secret $WebhookSecret -Delivery $delivery
+        Assert-True ($response -like 'HTTP/1.1 202*') 'the live-restart delivery was not accepted'
+
+        $running = $null
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        while ([DateTime]::UtcNow -lt $deadline) {
+            try {
+                $probe = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{
+                    verb = 'result'; vm = $vmName
+                }
+                if ($probe.ok -and -not $probe.terminal -and
+                    [string]$probe.snapshot.state -eq 'running' -and
+                    [int]$probe.snapshot.worker_pid -gt 0) {
+                    $running = $probe.snapshot
+                    break
+                }
+            } catch { }
+            Start-Sleep -Milliseconds 5
+        }
+        Assert-True ($null -ne $running) 'the benchmark guest was not observed running before restart'
+        $service.Kill()
+        Assert-True ($service.WaitForExit(5000)) 'the test ingress did not exit'
+
+        $journal = Join-Path $WorkRoot 'jobs.jsonl'
+        $runningEntry = Get-JournalEntry -JournalPath $journal -Sha $sha -To 'RUNNING'
+        Assert-True ($null -ne $runningEntry -and
+            -not [string]::IsNullOrWhiteSpace([string]$runningEntry.job.github_check_run_id)) `
+            'the running job lost its Check Run identity before restart'
+        Assert-True ($null -eq (Get-JournalEntry -JournalPath $journal -Sha $sha -To 'COMPLETED')) `
+            'the job completed before the service stopped'
+        $before = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{ verb = 'health' }
+        Assert-True (@($before.vms) -contains $vmName) 'the guest vanished with the ingress process'
+
+        $script:service = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden `
+            -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f (Join-Path $IntegrationRoot 'atlasgithub.service.ps1')),
+                '-Config', ('"{0}"' -f $configPath), '-IntegrationRoot', ('"{0}"' -f $IntegrationRoot)) `
+            -RedirectStandardOutput (Join-Path $WorkRoot 'service.guest-restart.out.txt') `
+            -RedirectStandardError (Join-Path $WorkRoot 'service.guest-restart.err.txt')
+        Assert-True (Wait-For {
+            try {
+                $probe = [System.Net.Sockets.TcpClient]::new()
+                $probe.Connect('127.0.0.1', $servicePort)
+                $probe.Dispose()
+                $true
+            } catch { $false }
+        } 30 'the service to restart during guest recovery') 'the service did not restart'
+        $completed = Wait-For {
+            Get-JournalEntry -JournalPath $journal -Sha $sha -To 'COMPLETED'
+        } 90 'the recovered guest job to complete'
+        Assert-True ($completed.job.github_check_run_id -eq $runningEntry.job.github_check_run_id) `
+            'restart replaced the original Check Run ID'
+        $created = @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+            Where-Object { $_.body -match $sha })
+        Assert-True ($created.Count -eq 1) 'restart created a second Check Run'
+        $reported = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+            Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"success"' })
+        Assert-True ($reported.Count -ge 1) 'recovery did not report the successful guest result'
+        $after = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{ verb = 'health' }
+        Assert-True (@($after.vms) -notcontains $vmName) 'recovery left the guest VM behind'
     }
 
     Test-Case 'a live service restart resumes a pending Check Run' {
@@ -765,6 +912,58 @@ try {
         }
     }
 
+    Test-Case 'a worker killed during the guest run fails its Check Run and cleans up' {
+        $sha = 'd5' * 20
+        $jobId = Get-AtlasJobKey -RepositoryId '555111' -CommitSha $sha `
+            -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1'
+        $vmName = Get-AtlasVmName -JobKey $jobId -Prefix 'gh'
+        $acceptedAt = [DateTime]::UtcNow
+        $response = Send-Webhook -Port $servicePort -Body (New-WebhookPayload $sha) -Secret $WebhookSecret
+        Assert-True ($response -like 'HTTP/1.1 202*') 'the worker-loss delivery was not accepted'
+
+        $running = $null
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        while ([DateTime]::UtcNow -lt $deadline) {
+            try {
+                $probe = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{
+                    verb = 'result'; vm = $vmName
+                }
+                if ($probe.ok -and -not $probe.terminal -and
+                    [string]$probe.snapshot.state -eq 'running' -and
+                    [int]$probe.snapshot.worker_pid -gt 0) {
+                    $running = $probe.snapshot
+                    break
+                }
+            } catch { }
+            Start-Sleep -Milliseconds 5
+        }
+        Assert-True ($null -ne $running) 'the benchmark guest was not observed running'
+
+        # The PID came from this job's VM snapshot. Verify it is a new worker
+        # running the exact test executable before stopping the process.
+        $victim = [System.Diagnostics.Process]::GetProcessById([int]$running.worker_pid)
+        $expectedExecutable = [System.IO.Path]::GetFullPath($SupervisorPath)
+        Assert-True ($victim.StartTime.ToUniversalTime() -ge $acceptedAt.AddSeconds(-1)) `
+            'the worker PID predates this test delivery'
+        Assert-True ([string]::Equals($victim.MainModule.FileName, $expectedExecutable,
+                [System.StringComparison]::OrdinalIgnoreCase)) `
+            'the worker PID does not name the test executable'
+        $victim.Kill()
+        Assert-True ($victim.WaitForExit(5000)) 'the test-owned worker did not exit'
+
+        $entry = Wait-For {
+            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'FAILED'
+        } 90 'the killed-worker job to fail'
+        Assert-True ($entry.job.failure_stage -eq 'worker') `
+            "worker loss was attributed to '$($entry.job.failure_stage)'"
+        $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+            Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"failure"' -and
+                $_.body -match 'Failure stage: worker' })
+        Assert-True ($reports.Count -ge 1) 'worker loss did not conclude the Check Run as failure'
+        $health = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{ verb = 'health' }
+        Assert-True (@($health.vms) -notcontains $vmName) 'the killed-worker VM was not deleted'
+    }
+
     # ------------------------------------------------------- worker teardown
     Test-Case 'no Atlas worker survives the completed jobs' {
         $workers = @(Get-CimInstance Win32_Process -Filter "Name='hybrid_vmm.exe'" | Where-Object {
@@ -808,6 +1007,77 @@ try {
         Assert-True ($restored.ok -and $restored.alive -and
             [int]$restored.supervisor_pid -ne [int]$health.supervisor_pid) `
             'the restarted adapter did not create an independent supervisor'
+    }
+
+    Test-Case 'supervisor death during a guest run fails the Check Run and kills its worker' {
+        $health = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{ verb = 'health' }
+        Assert-True ($health.ok -and $health.alive -and [int]$health.supervisor_pid -gt 0) `
+            'the test adapter did not identify its supervisor'
+        $supervisor = [System.Diagnostics.Process]::GetProcessById([int]$health.supervisor_pid)
+        $expectedExecutable = [System.IO.Path]::GetFullPath($SupervisorPath)
+        Assert-True ([string]::Equals($supervisor.MainModule.FileName, $expectedExecutable,
+                [System.StringComparison]::OrdinalIgnoreCase)) `
+            'the supervisor PID does not name the test executable'
+
+        $sha = 'e5' * 20
+        $jobId = Get-AtlasJobKey -RepositoryId '555111' -CommitSha $sha `
+            -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1'
+        $vmName = Get-AtlasVmName -JobKey $jobId -Prefix 'gh'
+        $response = Send-Webhook -Port $servicePort -Body (New-WebhookPayload $sha) -Secret $WebhookSecret
+        Assert-True ($response -like 'HTTP/1.1 202*') 'the mid-guest supervisor-loss delivery was not accepted'
+
+        $running = $null
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        while ([DateTime]::UtcNow -lt $deadline) {
+            try {
+                $probe = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{
+                    verb = 'result'; vm = $vmName
+                }
+                if ($probe.ok -and -not $probe.terminal -and
+                    [string]$probe.snapshot.state -eq 'running' -and
+                    [int]$probe.snapshot.worker_pid -gt 0) {
+                    $running = $probe.snapshot
+                    break
+                }
+            } catch { }
+            Start-Sleep -Milliseconds 5
+        }
+        Assert-True ($null -ne $running) 'the benchmark guest was not observed running'
+        $worker = [System.Diagnostics.Process]::GetProcessById([int]$running.worker_pid)
+        Assert-True ([string]::Equals($worker.MainModule.FileName, $expectedExecutable,
+                [System.StringComparison]::OrdinalIgnoreCase)) `
+            'the worker PID does not name the test executable'
+        $supervisor.Kill()
+        Assert-True ($supervisor.WaitForExit(5000)) 'the test supervisor did not exit'
+        Assert-True ($worker.WaitForExit(5000)) 'supervisor death left its test worker running'
+
+        $entry = Wait-For {
+            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'SUPERVISOR_LOST'
+        } 90 'the mid-guest supervisor-loss job to be reported'
+        Assert-True ($entry.job.failure_stage -eq 'atlas_adapter') `
+            "supervisor loss was attributed to '$($entry.job.failure_stage)'"
+        $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+            Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"failure"' })
+        Assert-True ($reports.Count -ge 1) 'mid-guest supervisor loss left the Check Run open'
+
+        # Restore this test-owned adapter/supervisor pair for the following
+        # adapter-loss and policy-drift cases.
+        $adapter.Refresh()
+        if (-not $adapter.HasExited) {
+            $adapter.Kill()
+            Assert-True ($adapter.WaitForExit(5000)) 'the test adapter did not exit for restart'
+        }
+        $script:adapter = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden `
+            -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f (Join-Path $IntegrationRoot 'atlasgithub.atlasadapter.ps1')),
+                '-Config', ('"{0}"' -f $configPath), '-IntegrationRoot', ('"{0}"' -f $IntegrationRoot)) `
+            -RedirectStandardOutput (Join-Path $WorkRoot 'adapter.mid-guest-restart.out.txt') `
+            -RedirectStandardError (Join-Path $WorkRoot 'adapter.mid-guest-restart.err.txt')
+        Assert-True (Wait-For { Test-PipePresent $pipeName } 30 'the replacement adapter pipe') `
+            'the adapter did not restart after supervisor death'
+        $restored = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{ verb = 'health' }
+        Assert-True ($restored.ok -and $restored.alive -and
+            [int]$restored.supervisor_pid -ne [int]$health.supervisor_pid) `
+            'the replacement adapter did not create a new supervisor'
     }
 
     Test-Case 'adapter loss after check creation concludes the check as failure' {
@@ -954,6 +1224,95 @@ try {
                 $null = $faultService.WaitForExit(5000)
             }
             $faultService.Dispose()
+        }
+    }
+
+    Test-Case 'a failed post-acceptance transition stops ingress and recovers once' {
+        $faultRoot = Join-Path $WorkRoot 'acceptance-fault-integration'
+        Copy-Item -LiteralPath $IntegrationRoot -Destination $faultRoot -Recurse
+        $faultScript = Join-Path $faultRoot 'atlasgithub.service.ps1'
+        $source = [System.IO.File]::ReadAllText($faultScript)
+        $needle = '            $job = Update-AtlasJobState -JournalPath $journalPath -Job $job -To ''QUEUED'''
+        Assert-True ($source.Contains($needle)) 'the acceptance fault injection point was not found'
+        [System.IO.File]::WriteAllText($faultScript,
+            $source.Replace($needle, "            throw 'test-owned post-acceptance failure'"))
+
+        $faultConfig = $config | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+        $faultConfig.instance_id = 'pipeline-acceptance-fault'
+        $faultConfig.webhook.listen_port = Get-FreePort
+        $faultConfig.atlas.pipe_name = "atlas-gh-acceptance-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $faultConfig.atlas.control_pipe_name = "$($faultConfig.atlas.pipe_name)-control"
+        $faultConfig.jobs.journal_path = Join-Path $WorkRoot 'acceptance-fault-jobs.jsonl'
+        $faultConfigPath = Join-Path $WorkRoot 'acceptance-fault-service.json'
+        $faultConfig | ConvertTo-Json -Depth 8 |
+            Set-Content -LiteralPath $faultConfigPath -Encoding utf8NoBOM
+        $faultErr = Join-Path $WorkRoot 'acceptance-fault.err.txt'
+        $faultAdapter = $null
+        $faultService = $null
+        $restartedService = $null
+        $sha = 'e7' * 20
+        $deliveryId = 'eeeeeeee-7777-4444-8888-eeeeeeeeeeee'
+        try {
+            # Earlier cases intentionally leave the main adapter with a drifted
+            # policy. This recovery drill needs its own clean adapter so the
+            # injected journal failure is the only cause of job interruption.
+            $faultAdapter = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden `
+                -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f (Join-Path $IntegrationRoot 'atlasgithub.atlasadapter.ps1')),
+                    '-Config', ('"{0}"' -f $faultConfigPath), '-IntegrationRoot', ('"{0}"' -f $IntegrationRoot)) `
+                -RedirectStandardOutput (Join-Path $WorkRoot 'acceptance-adapter.out.txt') `
+                -RedirectStandardError (Join-Path $WorkRoot 'acceptance-adapter.err.txt')
+            Assert-True (Wait-For { Test-PipePresent ([string]$faultConfig.atlas.pipe_name) } 30 `
+                'the acceptance adapter pipe') 'the acceptance adapter did not start'
+            $faultService = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden `
+                -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f $faultScript),
+                    '-Config', ('"{0}"' -f $faultConfigPath), '-IntegrationRoot', ('"{0}"' -f $faultRoot)) `
+                -RedirectStandardOutput (Join-Path $WorkRoot 'acceptance-fault.out.txt') `
+                -RedirectStandardError $faultErr
+            Assert-True (Wait-For {
+                (Test-Path -LiteralPath $faultErr) -and
+                    (Select-String -LiteralPath $faultErr -Pattern 'reconciliation_complete' -Quiet)
+            } 30 'the fault service to finish startup') 'the fault service did not start'
+            $response = Wait-For {
+                try { Send-Webhook -Port ([int]$faultConfig.webhook.listen_port) `
+                    -Body (New-WebhookPayload $sha) -Secret $WebhookSecret -Delivery $deliveryId }
+                catch { $null }
+            } 15 'the fault service to accept a delivery'
+            Assert-True ($response -like 'HTTP/1.1 503*') "post-acceptance failure returned '$response'"
+            Assert-True (Wait-For { $faultService.Refresh(); $faultService.HasExited } 20 `
+                'the fault service to stop') 'ingress stayed live after acceptance failed'
+            Assert-True ($faultService.ExitCode -ne 0) 'the fault service exited successfully'
+
+            $journal = [string]$faultConfig.jobs.journal_path
+            $accepted = Get-JournalEntry -JournalPath $journal -Sha $sha -To 'VALIDATED'
+            Assert-True ($null -ne $accepted) 'the accepted job was not durable before the fault'
+            $entries = @(Get-Content -LiteralPath $journal | Where-Object { $_ -match $sha })
+            Assert-True ($entries.Count -eq 1) 'the failed ingress wrote more than one job record'
+
+            $restartedService = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden `
+                -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f (Join-Path $IntegrationRoot 'atlasgithub.service.ps1')),
+                    '-Config', ('"{0}"' -f $faultConfigPath), '-IntegrationRoot', ('"{0}"' -f $IntegrationRoot)) `
+                -RedirectStandardOutput (Join-Path $WorkRoot 'acceptance-restart.out.txt') `
+                -RedirectStandardError (Join-Path $WorkRoot 'acceptance-restart.err.txt')
+            $completed = Wait-For {
+                Get-JournalEntry -JournalPath $journal -Sha $sha -To 'COMPLETED'
+            } 90 'the accepted job to recover and complete'
+            Assert-True ($null -ne $completed) 'the accepted job was lost during restart'
+            $redelivery = Send-Webhook -Port ([int]$faultConfig.webhook.listen_port) `
+                -Body (New-WebhookPayload $sha) -Secret $WebhookSecret -Delivery $deliveryId
+            Assert-True ($redelivery -like 'HTTP/1.1 202*') 'the recovered delivery was not acknowledged'
+            $posts = @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+                Where-Object { $_.body -match $sha })
+            Assert-True ($posts.Count -eq 1) 'recovery created duplicate Check Runs'
+        } finally {
+            foreach ($process in @($restartedService, $faultService, $faultAdapter)) {
+                if ($null -eq $process) { continue }
+                $process.Refresh()
+                if (-not $process.HasExited) {
+                    $process.Kill()
+                    $null = $process.WaitForExit(5000)
+                }
+                $process.Dispose()
+            }
         }
     }
 }
