@@ -82,7 +82,8 @@ and [GPA mapping contract](https://learn.microsoft.com/en-us/virtualization/api/
 | Policy table | `integration/github/config/workloads.json`: the only definition of what a GitHub event may run |
 | Job | The unit of work between a GitHub event and a Check Run, with a durable state |
 | Delivery | One GitHub webhook POST, identified by `X-GitHub-Delivery`; accepted at most once |
-| Delivery ledger | The append-only record of the deliveries that have been accepted |
+| Job journal | The append-only record of a job, its state transitions and its accepted deliveries; replayed at startup |
+| Delivery ledger | A legacy append-only record of accepted deliveries; new workload deliveries are recorded in the job journal |
 | Logical job key | `repository_id \| commit_sha \| workload_id \| policy_version`, hashed: one execution per key |
 | Check Run | The GitHub Checks object that reports a job's result against its commit |
 | Installation | The GitHub App's installation on a repository; the credential scope of every API call the integration makes |
