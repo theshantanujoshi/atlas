@@ -18,6 +18,7 @@ Windows Hypervisor Platform (WHP).
 | Process | Worker launch, job assignment, cleanup state machine, and supervisor reply validation against a fake worker (`worker_fixture.exe`) | No | `worker_launch`, `worker_terminal_replies` |
 | Hardware | Real partitions, vCPUs, guest execution, exits, memory permissions, lifecycle, isolation and worker processes | Yes | `whp_setup`, `whp_smoke`, `whp_io`, `whp_lifecycle`, `whp_isolation`, `workers`, `worker_faults`, `recovery_timeout` |
 | Script | The built `hybrid_vmm.exe` driven through its CLI, stderr diagnostics, supervisor/worker death and recovery | Yes, except `recovery_tabletop` and `whp_probe_contract` | `cli`, `diagnostics`, `supervisor_death`, `recovery_drill` |
+| Integration | The GitHub App service, webhook validation, job journal, named pipe, Atlas adapter and Check Run client; the pipeline runs a real WHP guest while the GitHub API is a local mock | Only `github_pipeline` | `github_unit`, `github_pipeline` |
 | Evidence | The retained benchmark CSV and summary, the summarizer and the release-package verifier | No, except `benchmark_schema` | `benchmark_acceptance`, `benchmark_integrity`, `benchmark_summary`, `package_verifier` |
 
 Hardware tests do not skip when WHP is unavailable; they fail (for example with
@@ -30,8 +31,8 @@ return code, so a pass always means the test ran.
   configuring with `BUILD_TESTING=ON` (the default) stops with an error when
   `pwsh` 7 or newer is not found.
 - Python 3 for `benchmark_summary`. If CMake cannot find an interpreter it
-  prints a warning and does not register that test (the suite then has 23
-  tests instead of 24).
+  prints a warning and does not register that test (the suite then has 25
+  tests instead of 26).
 - For `hardware` tests: a Windows x64 host with Windows Hypervisor Platform
   enabled and functional. Run `pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition`
   first; it must exit 0. The probe creates and deletes an empty partition and
@@ -68,8 +69,10 @@ return code, so a pass always means the test ran.
 | `benchmark_integrity` | policy;benchmark | 15 | `tests/benchmark-integrity-tests.ps1` | Mutated CSV and forged summaries are rejected by the acceptance check |
 | `benchmark_summary` | policy;benchmark | 30 | `tests/test_summarize_benchmark.py` | Summarizer regression cases (missing first output, conflicting batch wall time) |
 | `package_verifier` | policy;package | 60 | `tests/package-verifier-tests.ps1` | `verify-release-package.ps1` accepts a valid package and rejects duplicate, hidden failed/error/skipped cases |
+| `github_unit` | policy;integration | 120 | `tests/integration/atlasgithub.unit.ps1` | 106 GitHub integration unit cases: signatures, policy, job journal, state machine, API client, adapter protocol and recovery logic against a local mock; no supervisor or WHP |
+| `github_pipeline` | hardware;integration | 420 | `tests/integration/atlasgithub.pipeline.ps1 -SupervisorPath <exe>` | 36 live cases: real service, named pipe, supervisor, worker and WHP guest, with a mock GitHub API; signed delivery through Check Run, duplicates, outages, cancellation and process-loss recovery |
 
-With Python available, eleven tests carry the `policy` label and run without WHP; thirteen require it.
+With Python available, twelve tests carry the `policy` label and run without WHP; fourteen require it.
 `tests/fixtures/two-ready-vms.txt` is input for the `cli` test. The fake worker
 `worker_fixture.exe` selects its behaviour from the `HYBRID_TEST_WORKER_MODE`
 environment variable set by `worker_tests`; `whp_probe_contract` sets
@@ -98,7 +101,7 @@ ctest --test-dir build -C Release --output-junit (Join-Path (Resolve-Path build)
 ```
 
 Other labels select `process`, `recovery`, `benchmark`, `fuzz`, `cli`,
-`diagnostics` and `package` subsets. The test executables can also be run
+`diagnostics`, `package` and `integration` subsets. The test executables can also be run
 directly from `build/Release` with the scenario arguments shown in the
 registry; `worker_tests` and `hardware_tests` expect `hybrid_vmm.exe` (and, for
 `worker_tests`, `worker_fixture.exe`) in the same directory.
