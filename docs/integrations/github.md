@@ -30,8 +30,8 @@ through its documented CLI contract ([CLI reference](../cli.md)).
 | `integration/github/atlasgithub.service.psm1` | The job manager, the worker pool, the result mapping, the control pipe |
 | `integration/github/config/workloads.json` | The policy table: the only definition of what a GitHub event may run |
 | `integration/github/config/service.example.json` | A configuration with placeholders |
-| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 99 cases, local mock and fake pipe, no supervisor |
-| `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 27 cases, a real service, a real pipe, a real WHP guest |
+| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 106 cases, local mock and fake pipe, no supervisor |
+| `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 36 cases, a real service, a real pipe, a real WHP guest |
 
 ## 1. The design rule
 
@@ -126,7 +126,8 @@ TLS-terminating reverse proxy:
 - accepts only `Content-Length` bodies (no chunked transfer encoding);
 - requires `POST`, `X-GitHub-Event`, `X-GitHub-Delivery`, `X-Hub-Signature-256`;
 - computes HMAC-SHA256 over the **raw** body bytes and compares in constant time;
-- answers `202` for an accepted delivery and `400` for a rejected one;
+- answers `202` for an accepted delivery, `400` for invalid input and `503` if a
+  later step fails after durable acceptance, then stops ingress for recovery;
 - never executes a workload inside the request.
 
 The service never blocks on a workload: the handler validates, creates the job,
@@ -135,7 +136,9 @@ enqueues it and returns. Execution happens on the worker pool's own runspaces.
 **Tested.** A tampered body, the wrong secret, a missing or malformed
 signature header, an event outside the allowlist, a body larger than the
 configured limit, and a delivery that arrives twice are all covered by the unit
-and pipeline suites.
+and pipeline suites. A signed `ping`, which GitHub sends when an App webhook is
+created or updated, is acknowledged with `202` and creates no work; an unsigned
+ping is refused.
 
 **Not supported.** The receiver does not implement HTTP/2, TLS itself, or a
 `GET` endpoint. It is not a general-purpose webhook server and is not exposed
@@ -143,7 +146,9 @@ directly to the internet.
 
 ## 5. GitHub App
 
-**Private pilot App registered; no public App.** The pilot uses exactly two
+**Private pilot App registered; no public App.** A public registration worksheet,
+including the exact fields and credential handling, is in the
+[registration packet](github-app-registration.md). The pilot uses exactly two
 repository permissions:
 
 | Permission | Why it is needed |
@@ -254,9 +259,15 @@ RECEIVED ──▶ VALIDATED ──▶ QUEUED ──▶ CHECK_CREATING ──▶
 
 `REPORTING_FAILED` is not an ambiguous state: the Atlas execution has a durable
 terminal result, and only the *reporting* of that result to GitHub is pending.
-The running service retries one pending report every ten seconds and records
-each retry in the journal; restart reconciliation also tries it. Both use the
-same Check Run ID. Repeated API failure leaves the result pending, never success.
+The running service checks pending reports every ten seconds. It retries an
+eligible report, records the attempt in the journal, then doubles that job's
+delay after another failure up to fifteen minutes. Restart reconciliation
+also tries pending reports; the in-memory delay schedule resets on restart.
+Both use the same Check Run ID. Repeated API failure leaves the result pending,
+never success.
+Each reporting pass makes at most one attempt per required GitHub API call,
+with a five-second request timeout; the background manager remains synchronous
+and may spend time in those calls before checking worker runspaces again.
 
 Any transition not in the table is rejected. `CHECK_CREATING` is journalled
 before the non-idempotent GitHub POST. On restart, Atlas searches for a
@@ -394,6 +405,9 @@ pwsh -NoProfile -File integration/github/atlasgithub.service.ps1 `
     -Config integration/github/config/service.json -IntegrationRoot integration/github
 ```
 
+For a public host, the [deployment runbook](github-deployment.md) covers the TLS
+reverse proxy, process supervision, verification and rollback.
+
 Use one service per journal. A second process configured with the same journal
 exits before accepting webhooks. Keep the journal path stable across restarts.
 
@@ -416,13 +430,15 @@ a request over that pipe:
 The control pipe is a Windows named pipe restricted to the current user and
 SYSTEM and guarded by the per-instance secret. It is not reachable from the
 network. A cancellation is a flag, not a kill: the worker observes it at its
-next poll, asks Atlas to stop the guest, and records the job as `CANCELLED`. A
-cancellation for an unknown job is accepted and ignored; the caller learns the
-outcome from the job's recorded state, which the `status` operation returns.
+next poll, asks Atlas to stop the guest, and records the job as `CANCELLED`. The
+request must name an accepted, nonterminal job. Unknown and terminal job IDs
+are rejected, and the worker removes the request when it finishes. The `status`
+operation returns the job's recorded state.
 
 **Tested.** The pipeline suite proves that the control pipe accepts a
-cancellation with the right secret, refuses one with the wrong secret, refuses
-an unknown operation, and reports a job's state.
+cancellation with the right secret after webhook acceptance, refuses unknown
+and terminal jobs, refuses one with the wrong secret, refuses an unknown
+operation, and reports a job's state.
 
 ## 11. Failure handling
 
