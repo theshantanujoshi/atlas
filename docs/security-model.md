@@ -2,7 +2,11 @@
 
 This page describes Atlas's trust boundaries, the protections the code
 implements, the assumptions it depends on, and the risks that remain. It covers
-the implementation in this repository only. Atlas is a prototype: it makes no
+the core supervisor and worker implementation. The optional GitHub App
+integration in `integration/github/` is a separate additive component with its
+own credentials, webhook listener and named pipes; its trust model and residual
+risks are assessed in [GitHub integration security](integrations/github-security.md)
+and are not covered by the core claims below. Atlas is a prototype: it makes no
 claim of production isolation, of resistance to a malicious host user, or of
 recovery from every host failure. Release-specific risk ownership is in the
 [release risk register](release-risk-register.md); operational limits are in
@@ -73,7 +77,7 @@ enforce mappings, cancellation and process termination.
 |---|---|---|
 | Lifetime bound to the supervisor | Each worker is created suspended in its own job with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, assigned at creation (`PROC_THREAD_ATTRIBUTE_JOB_LIST`). The limit and membership are verified before the worker's thread resumes. If the supervisor exits or is killed, Windows terminates its workers. | `worker_launch`, `supervisor_death` |
 | Minimal handle inheritance | `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` limits inheritance to the worker's standard input, output and error. The job handle and the supervisor's pipe ends are not inherited. | `worker_launch` |
-| No external endpoint | Pipes are anonymous; there is no named pipe, socket or network listener | Code inspection |
+| No external endpoint in the core worker path | Supervisor–worker pipes are anonymous; the core supervisor has no named pipe, socket or network listener. The separate GitHub integration adds its own loopback webhook listener and local named pipes | Code inspection; see the [GitHub integration security](integrations/github-security.md) |
 | Fail-closed termination | Cleanup terminates the job once verified (the process otherwise), waits up to five seconds, falls back to terminating the process, and reports cleanup as confirmed only when exit is observed | `worker_launch`, `worker_faults` |
 
 ### Supervisor–worker protocol (boundary B)
