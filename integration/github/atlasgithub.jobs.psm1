@@ -144,34 +144,60 @@ function Write-AtlasDurableLine {
     if (-not (Test-Path -LiteralPath $directory)) {
         $null = New-Item -ItemType Directory -Path $directory -Force
     }
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Line + "`n")
-    for ($attempt = 1; $attempt -le 200; $attempt++) {
-        $stream = $null
+
+    # Runspace and process writers coordinate on one named mutex before
+    # opening the file. The file-share retry below still covers a transient
+    # holder that does not cooperate, such as a scanner or backup tool.
+    $fullPath = [System.IO.Path]::GetFullPath($Path).ToLowerInvariant()
+    $identity = [System.Security.Cryptography.SHA256]::HashData(
+        [System.Text.Encoding]::UTF8.GetBytes($fullPath))
+    $mutex = [System.Threading.Mutex]::new($false,
+        'Local\AtlasJournal.' + [Convert]::ToHexString($identity))
+    $acquired = $false
+    try {
         try {
-            $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::OpenOrCreate,
-                [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::Read)
-            if ($stream.Length -gt 0) {
-                $stream.Seek(-1, [System.IO.SeekOrigin]::End) | Out-Null
-                if ($stream.ReadByte() -ne 10) {
-                    $lastNewline = -1L
-                    for ($position = $stream.Length - 1; $position -ge 0; $position--) {
-                        $stream.Seek($position, [System.IO.SeekOrigin]::Begin) | Out-Null
-                        if ($stream.ReadByte() -eq 10) { $lastNewline = $position; break }
-                    }
-                    $stream.SetLength($lastNewline + 1)
-                }
-            }
-            $stream.Seek(0, [System.IO.SeekOrigin]::End) | Out-Null
-            $stream.Write($bytes, 0, $bytes.Length)
-            $stream.Flush($true)
-            return
-        } catch [System.IO.IOException] {
-            $win32Code = $_.Exception.HResult -band 0xffff
-            if ($win32Code -notin @(32, 33) -or $attempt -eq 200) { throw }
-        } finally {
-            if ($null -ne $stream) { $stream.Dispose() }
+            $acquired = $mutex.WaitOne(15000)
+        } catch [System.Threading.AbandonedMutexException] {
+            # The previous owner exited mid-write; the torn-tail repair below
+            # makes its partial record harmless.
+            $acquired = $true
         }
-        Start-Sleep -Milliseconds 10
+        if (-not $acquired) {
+            throw 'Timed out waiting for the job journal writer lock.'
+        }
+
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($Line + "`n")
+        for ($attempt = 1; $attempt -le 600; $attempt++) {
+            $stream = $null
+            try {
+                $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::OpenOrCreate,
+                    [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::Read)
+                if ($stream.Length -gt 0) {
+                    $stream.Seek(-1, [System.IO.SeekOrigin]::End) | Out-Null
+                    if ($stream.ReadByte() -ne 10) {
+                        $lastNewline = -1L
+                        for ($position = $stream.Length - 1; $position -ge 0; $position--) {
+                            $stream.Seek($position, [System.IO.SeekOrigin]::Begin) | Out-Null
+                            if ($stream.ReadByte() -eq 10) { $lastNewline = $position; break }
+                        }
+                        $stream.SetLength($lastNewline + 1)
+                    }
+                }
+                $stream.Seek(0, [System.IO.SeekOrigin]::End) | Out-Null
+                $stream.Write($bytes, 0, $bytes.Length)
+                $stream.Flush($true)
+                return
+            } catch [System.IO.IOException] {
+                $win32Code = $_.Exception.HResult -band 0xffff
+                if ($win32Code -notin @(32, 33) -or $attempt -eq 600) { throw }
+            } finally {
+                if ($null -ne $stream) { $stream.Dispose() }
+            }
+            Start-Sleep -Milliseconds (10 + ($attempt % 5))
+        }
+    } finally {
+        if ($acquired) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
     }
 }
 
