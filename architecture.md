@@ -443,9 +443,13 @@ are in the [recovery runbook](docs/recovery-runbook.md).
 The operator, the supervisor, the workers, Windows and WHP are trusted; guest
 code and worker replies are treated as untrusted input. Workers run with the
 operator's account and full token, so a job controls a worker's lifetime but is
-not a sandbox. There is no network listener or remote interface. The
+not a sandbox. The core supervisor has no network listener or remote interface.
+The optional GitHub App integration is outside this core; it adds a loopback
+webhook listener and local named pipes, described in
+[the integration architecture](docs/integrations/github.md) and its
+[security assessment](docs/integrations/github-security.md). The
 [security model](docs/security-model.md) lists every implemented protection,
-assumption and residual risk.
+assumption and residual risk for the core.
 
 ## Source map
 

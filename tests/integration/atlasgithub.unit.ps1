@@ -450,6 +450,39 @@ Test-Case 'concurrent workers append complete distinct journal records' {
     } finally { Remove-Journal $journal }
 }
 
+Test-Case 'concurrent deliveries to one job remain durable and replayable' {
+    $journal = New-JournalPath
+    $modulePath = Join-Path $IntegrationRoot 'atlasgithub.jobs.psm1'
+    try {
+        $job = New-AtlasJob -JobKey ('e' * 32) -InstallationId '1' -RepositoryId '2' `
+            -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId '00000000'
+        $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
+        $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        1..9 | ForEach-Object -Parallel {
+            $ErrorActionPreference = 'Stop'
+            Import-Module $using:modulePath -Force
+            if ($_ -eq 9) {
+                foreach ($state in @('STARTING', 'RUNNING', 'COLLECTING_RESULT', 'COMPLETED')) {
+                    $null = Update-AtlasJobState -JournalPath $using:journal -Job $using:job -To $state
+                }
+                return
+            }
+            for ($i = 0; $i -lt 20; $i++) {
+                $id = '{0:x8}-{1:x8}' -f $_, $i
+                $null = Add-AtlasJobDelivery -JournalPath $using:journal -Job $using:job -DeliveryId $id
+            }
+        } -ThrottleLimit 9
+        $replayed = Read-AtlasJournal -JournalPath $journal
+        Assert-True (@($replayed[$job.job_id].delivery_ids).Count -eq 161) `
+            'a concurrent delivery was lost from the journal'
+        Assert-True (@($job.delivery_ids).Count -eq 161) `
+            'a concurrent delivery was lost from the live job'
+        Assert-True ($replayed[$job.job_id].state -eq 'COMPLETED' -and $job.state -eq 'COMPLETED') `
+            'a concurrent delivery overwrote the job transition'
+    } finally { Remove-Journal $journal }
+}
+
 Test-Case 'a failed journal write leaves in-memory job state unchanged' {
     $unwritableJournal = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-journal-dir-$([guid]::NewGuid().ToString('N'))")
     $null = New-Item -ItemType Directory -Path $unwritableJournal
@@ -715,6 +748,15 @@ Test-Case 'a durable result whose report failed can be recorded and reported lat
     Remove-Journal $journal
 }
 
+Test-Case 'report retries back off and cap journal pressure during an outage' {
+    $delays = @(0..8 | ForEach-Object { Get-AtlasReportRetryDelaySeconds -RetryCount $_ })
+    Assert-True ($delays[0] -eq 10) 'the first report retry is delayed too long'
+    Assert-True ($delays[1] -eq 20 -and $delays[2] -eq 40) 'early retry delays do not double'
+    Assert-True ($delays[7] -eq 900 -and $delays[8] -eq 900) 'retry delay has no fifteen-minute cap'
+    Assert-True ((Get-AtlasReportRetryDelaySeconds -RetryCount ([int]::MaxValue)) -eq 900) `
+        'a large durable retry count escaped the cap'
+}
+
 Test-Case 'a reporting failure can end as a cancellation' {
     # A job that was cancelled while its result was durable, and whose
     # report then failed, must still be able to reach its real outcome.
@@ -908,6 +950,30 @@ Test-Case 'the REST client gives up after the attempt limit' {
         Assert-True ($response.StatusCode -eq 503) "the final status was $($response.StatusCode)"
         $requests = Get-AtlasMockRequest -State $mock -Method 'GET'
         Assert-True ($requests.Count -eq 3) "the client made $($requests.Count) requests"
+    } finally { Stop-AtlasMockGitHubApi -State $mock }
+}
+
+Test-Case 'background reporting API calls can use a single bounded attempt' {
+    $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
+    try {
+        $mock.failure_mode = 'error'
+        $mock.failure_status = 503
+        $mock.failure_count = 100
+        Assert-Throws {
+            Get-AtlasInstallationToken -Jwt 'test-jwt' -InstallationId '987654' `
+                -ApiBaseUrl $mock.base_url -MaxAttempts 1 -TimeoutSeconds 1
+        } 'token minting ignored the one-attempt budget'
+        Assert-Throws {
+            Get-AtlasRepositoryMetadata -RepositoryFullName 'atlas-example/atlas-example' `
+                -Token 'test-token' -ApiBaseUrl $mock.base_url -MaxAttempts 1 -TimeoutSeconds 1
+        } 'repository metadata ignored the one-attempt budget'
+        Assert-Throws {
+            Complete-AtlasCheckRun -RepositoryFullName 'atlas-example/atlas-example' `
+                -CheckRunId 4242 -Conclusion 'failure' -Title 'test' -Summary 'test' `
+                -Token 'test-token' -ApiBaseUrl $mock.base_url -MaxAttempts 1 -TimeoutSeconds 1
+        } 'Check completion ignored the one-attempt budget'
+        $requests = Get-AtlasMockRequest -State $mock
+        Assert-True ($requests.Count -eq 3) "background API wrappers made $($requests.Count) requests"
     } finally { Stop-AtlasMockGitHubApi -State $mock }
 }
 
@@ -1281,6 +1347,23 @@ Test-Case 'a payload whose repository name is malformed is refused' {
     } 'a malformed repository name was accepted'
 }
 
+Test-Case 'repository path segments cannot be dot or dot-dot' {
+    foreach ($fullName in @('../atlas', 'owner/..', './atlas', 'owner/.')) {
+        $request = New-WebhookRequest -Sha $Sha
+        $payload = [System.Text.Encoding]::UTF8.GetString($request.Body) | ConvertFrom-Json
+        $payload.repository.full_name = $fullName
+        $body = [System.Text.Encoding]::UTF8.GetBytes(($payload | ConvertTo-Json -Depth 6 -Compress))
+        $request.Headers['X-Hub-Signature-256'] = Get-AtlasHmacSignature -Body $body -Secret $Secret
+        $failure = ''
+        try {
+            Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $body `
+                -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
+        } catch { $failure = $_.Exception.Message }
+        Assert-True ($failure -eq 'The repository name is malformed.') `
+            "repository path '$fullName' failed for the wrong reason: '$failure'"
+    }
+}
+
 Test-Case 'an installation event is acknowledged without creating work' {
     $payload = @{ action = 'created'; installation = @{ id = 987654 } } | ConvertTo-Json -Depth 4 -Compress
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
@@ -1294,6 +1377,30 @@ Test-Case 'an installation event is acknowledged without creating work' {
     Assert-True ($jobRequest.kind -eq 'installation') "the kind was $($jobRequest.kind)"
 }
 
+Test-Case 'a signed ping is acknowledged without creating work' {
+    $payload = @{ zen = 'Keep it logically awesome.'; hook_id = 1 } | ConvertTo-Json -Depth 3 -Compress
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+    $headers = @{
+        'X-Hub-Signature-256' = Get-AtlasHmacSignature -Body $bytes -Secret $Secret
+        'X-GitHub-Event' = 'ping'
+        'X-GitHub-Delivery' = 'abcdef01-2345-6789-abcd-ef0123456789'
+    }
+    $jobRequest = Get-AtlasWebhookJobRequest -Headers $headers -Body $bytes -Secrets @($Secret) -WorkloadId ''
+    Assert-True ($jobRequest.kind -eq 'ping') "the kind was $($jobRequest.kind)"
+}
+
+Test-Case 'an unsigned ping is refused' {
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes('{"zen":"Keep it logically awesome."}')
+    $headers = @{
+        'X-Hub-Signature-256' = 'sha256=' + ('0' * 64)
+        'X-GitHub-Event' = 'ping'
+        'X-GitHub-Delivery' = 'abcdef01-2345-6789-abcd-ef0123456789'
+    }
+    Assert-Throws {
+        Get-AtlasWebhookJobRequest -Headers $headers -Body $bytes -Secrets @($Secret) -WorkloadId ''
+    } 'an unsigned ping was accepted'
+}
+
 Test-Case 'an event outside the allowlist is refused' {
     $request = New-WebhookRequest -Sha $Sha -Event 'workflow_run'
     Assert-Throws {
@@ -1303,6 +1410,32 @@ Test-Case 'an event outside the allowlist is refused' {
 }
 
 # --------------------------------------------------------------- cancellation
+Test-Case 'concurrent first access creates one shared state' {
+    $key = 'AtlasGitHub.SharedState'
+    $previous = [AppDomain]::CurrentDomain.GetData($key)
+    [AppDomain]::CurrentDomain.SetData($key, $null)
+    $modulePath = Join-Path $IntegrationRoot 'atlasgithub.common.psm1'
+    $barrier = [System.Threading.Barrier]::new(16)
+    $seen = [System.Collections.Concurrent.ConcurrentBag[object]]::new()
+    try {
+        1..16 | ForEach-Object -Parallel {
+            $ErrorActionPreference = 'Stop'
+            Import-Module $using:modulePath -Force
+            if (-not ($using:barrier).SignalAndWait(30000)) { throw 'The shared-state barrier timed out.' }
+            ($using:seen).Add((Get-AtlasSharedState))
+        } -ThrottleLimit 16
+        $states = @($seen.ToArray())
+        Assert-True ($states.Count -eq 16) 'a runspace did not obtain shared state'
+        foreach ($state in $states) {
+            Assert-True ([object]::ReferenceEquals($states[0], $state)) `
+                'concurrent first access created separate shared states'
+        }
+    } finally {
+        $barrier.Dispose()
+        [AppDomain]::CurrentDomain.SetData($key, $previous)
+    }
+}
+
 Test-Case 'the shared state is visible in another runspace' {
     # The workers run in their own runspaces, so the cancellation registry and
     # the token cache have to live somewhere that a runspace shares. The
@@ -1322,10 +1455,28 @@ Test-Case 'the shared state is visible in another runspace' {
 
 Test-Case 'a cancellation request is recorded and read back' {
     $jobId = 'a' * 32
+    $unknownId = 'b' * 32
+    $jobs = [System.Collections.Concurrent.ConcurrentDictionary[string, object]]::new()
+    $job = New-AtlasJob -JobKey $jobId -InstallationId '1' -RepositoryId '2' `
+        -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+        -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId '00000000'
+    $job.state = 'QUEUED'
+    $jobs[$jobId] = $job
     Assert-True (-not (Test-AtlasJobCancelled -JobId $jobId)) 'a job was cancelled before it was asked'
-    $null = Request-AtlasJobCancellation -JobId $jobId
-    Assert-True (Test-AtlasJobCancelled -JobId $jobId) 'the cancellation was not recorded'
-    Assert-True (-not (Test-AtlasJobCancelled -JobId ('b' * 32))) 'another job was cancelled'
+    Assert-Throws { Request-AtlasJobCancellation -JobId $unknownId -Jobs $jobs } `
+        'an unknown job reserved an unbounded cancellation entry'
+    Assert-True (-not (Test-AtlasJobCancelled -JobId $unknownId)) `
+        'an unknown cancellation entered the registry'
+    try {
+        $null = Request-AtlasJobCancellation -JobId $jobId -Jobs $jobs
+        Assert-True (Test-AtlasJobCancelled -JobId $jobId) 'the cancellation was not recorded'
+        $job.state = 'COMPLETED'
+        Assert-Throws { Request-AtlasJobCancellation -JobId $jobId -Jobs $jobs } `
+            'a terminal job accepted a new cancellation'
+    } finally {
+        $removed = $false
+        $null = (Get-AtlasSharedState).Cancellations.TryRemove($jobId, [ref]$removed)
+    }
 }
 
 # --------------------------------------------------------------- app tokens

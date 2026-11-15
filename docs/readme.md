@@ -10,6 +10,7 @@ Start with the [project README](../readme.md) for an overview.
 | **Historical** | A dated record of a decision, plan or observation; not updated to match later code |
 | **Evidence** | A dated result tied to a specific commit, executable and host; never edited |
 | **Planned** | Future work; nothing in it is implemented |
+| **Owner-gated** | Preparation exists, but the external action is not performed or authorized |
 
 ## Understanding Atlas
 
@@ -44,12 +45,22 @@ Start with the [project README](../readme.md) for an overview.
 | [Wire protocol](wire-protocol.md) | Current | Supervisor–worker frame format and validation rules |
 | [Benchmarking](benchmarking.md) | Current | Workloads, metrics, statistics and thresholds |
 | [Roadmap](roadmap.md) | Planned | Future work, including the GitHub integration's remaining qualification |
-| [GitHub integration](integrations/github.md) | Implemented, untested against GitHub | Architecture, trust model, policy, operations and known limits |
+| [GitHub integration](integrations/github.md) | Implemented; private pilot; public deployment unqualified | Architecture, trust model, policy, operations and known limits |
+| [GitHub App guide](integrations/github-app.md) | Implemented; private pilot | Registration, authentication and pilot acceptance |
+| [GitHub App permissions](integrations/github-app-permissions.md) | Current | Metadata read and Checks write matrix, with exact API operations |
+| [GitHub development pilot](integrations/github-development.md) | Executed | Preflight, acceptance matrix, sanitized pilot record and stop conditions |
+| [GitHub security](integrations/github-security.md) | Assessment | Integration trust boundaries and residual risks |
+| [GitHub validation](integrations/github-validation.md) | Assessment | Scenario-to-test coverage and evidence limits |
+| [GitHub Actions action](integrations/github-actions.md) | Evaluation | Whether a custom action is needed; specified only, not implemented |
+| [GitHub Actions runner analysis](integrations/github-actions-runner-analysis.md) | Assessment | Models A, B and C; general-purpose runner explicitly rejected |
+| [GitHub storage migration](integrations/github-storage.md) | Proposal | GH-7 transactional-store design; not implemented |
 | [GitHub proposal](integrations/github-proposal.md) | Proposal | Scope, limits, local evidence and private pilot |
 | [GitHub Developer Program](integrations/github-developer-program.md) | Assessment | Program criteria and Atlas applicability |
 | [GitHub readiness](integrations/github-developer-program-readiness.md) | Assessment | Evidence and owner actions remaining |
-| [GitHub security](integrations/github-security.md) | Assessment | Integration trust boundaries and residual risks |
-| [GitHub validation](integrations/github-validation.md) | Assessment | Scenario-to-test coverage and evidence limits |
+| [GitHub App registration packet](integrations/github-app-registration.md) | Owner-gated worksheet | Public App fields, permissions, credential handling and rollback |
+| [GitHub deployment runbook](integrations/github-deployment.md) | Owner-gated runbook | Public host, TLS reverse proxy, supervision, verification and limits |
+| [Developer Program application packet](integrations/github-developer-program-application.md) | Owner-gated draft | Criteria mapping, draft answers, evidence index and claims to avoid |
+| [GitHub primary-source research](integrations/github-primary-source-research.md) | Assessment | GitHub documentation checked on 2026-11-12 and 2026-11-14 |
 | [Operating protocol](../operating_protocol.md) and [skill usage](../skill_usage.md) | Current | Rules for agent-assisted work in this repository |
 
 ## Release governance
@@ -62,6 +73,7 @@ Start with the [project README](../readme.md) for an overview.
 | [Release candidate](release-candidate.md) | Governed | How a candidate is built, frozen and verified |
 | [Task ledger](../tasks/todo.md) | Governed | Qualification tasks T1–T12 and their recorded decisions |
 | [Project status](project-status.md) | Current summary, with a historical snapshot | Qualification status and where its evidence is |
+| [Publication readiness](publication.md) | Owner-gated assessment | Repository visibility routes, publication findings, pre-publication checks and rollback |
 
 ## Recovery qualification (T5)
 

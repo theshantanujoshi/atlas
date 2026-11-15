@@ -58,10 +58,11 @@ The supported workflow is: `create` → `configure` → `start` → `wait` → `
 The full command reference, including every output field and exit code, is in the
 [CLI reference](docs/cli.md).
 
-An uncommitted, development-only [GitHub App and Checks integration](docs/integrations/github.md)
+The development-only [GitHub App and Checks integration](docs/integrations/github.md)
 can run a fixed Atlas guest when GitHub requests a check suite. Local tests use
-a mock GitHub API; no real App pilot has been performed. Its result is a host
-workload signal, not a test of the commit's source code. See the
+a mock GitHub API; a limited private App pilot also exercised GitHub webhooks
+and Checks. Its result is a host workload signal, not a test of the commit's
+source code. Public deployment remains unqualified. See the
 [Developer Program readiness assessment](docs/integrations/github-developer-program-readiness.md).
 
 ## What it does not do
@@ -158,7 +159,7 @@ ctest --test-dir build -C Release --output-on-failure            # full suite; n
 ctest --test-dir build -C Release -L policy --output-on-failure  # host-only checks
 ```
 
-The suite registers **24 tests** (23 without Python), of which **13 require WHP**
+The suite registers **26 tests** (25 without Python), of which **14 require WHP**
 and run real guest code. A build or a policy-only run is *not* evidence that
 guests executed. CI runs the policy tests on a GitHub-hosted runner and the full
 suite on a self-hosted WHP runner, because hosted runners have no nested
@@ -181,7 +182,7 @@ is in [the 10-day stress series](docs/stress-testing-10-day-series.md).
 | Area | State |
 |---|---|
 | Implemented and tested | VM lifecycle, guest memory policy, bounded console I/O, worker supervision and job containment, supervisor–worker protocol and reply validation, structured diagnostics, benchmark harness |
-| Verified on hardware | 13 real-WHP CTests on the reference host, plus an accelerated stress run of 295 iterations (600 complete VM lifecycles, 320 start/stop cycles, 60 fault-injection runs, 10 forced supervisor deaths) with zero failures and zero orphans |
+| Verified on hardware | 14 real-WHP CTests on the reference host (the full 26-test suite passes), plus an accelerated stress run of 295 iterations (600 complete VM lifecycles, 320 start/stop cycles, 60 fault-injection runs, 10 forced supervisor deaths) with zero failures and zero orphans |
 | Qualified for release | **Nothing.** The release decision is NO-GO |
 | Experimental | The `loop`, `io-*`, `wrong-result`, `write-code`, `execute-data` and `unmapped-*` payloads are fault and cancellation fixtures, not business workloads |
 | Planned | Future work is listed in the [roadmap](docs/roadmap.md); none of it is implemented |

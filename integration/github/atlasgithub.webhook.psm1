@@ -10,7 +10,7 @@
 
 Set-StrictMode -Version Latest
 
-$script:AllowedEvents = @('check_suite', 'installation', 'installation_repositories')
+$script:AllowedEvents = @('check_suite', 'installation', 'installation_repositories', 'ping')
 
 function Read-AtlasHttpHead {
     <#
@@ -150,6 +150,18 @@ function Get-AtlasWebhookJobRequest {
         throw 'The delivery identifier is malformed.'
     }
 
+    # GitHub sends a signed ping when an App webhook is created or updated.
+    # Acknowledging it proves reachability and keeps the App's delivery record
+    # healthy; it creates no work and reads no payload field.
+    if ($event -eq 'ping') {
+        return [pscustomobject]@{
+            kind = 'ping'
+            delivery_id = $delivery
+            event = $event
+            installation_id = ''
+        }
+    }
+
     $payload = [System.Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
     if ($null -eq $payload.PSObject.Properties['installation']) {
         throw 'The payload names no installation.'
@@ -198,7 +210,10 @@ function Get-AtlasWebhookJobRequest {
     $repositoryId = [string]$repository.id
     if ($repositoryId -notmatch '^[0-9]+$') { throw 'The repository identifier is malformed.' }
     $fullName = [string]$repository.full_name
-    if ($fullName -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'The repository name is malformed.' }
+    if ($fullName -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or
+        @($fullName.Split('/') | Where-Object { $_ -eq '.' -or $_ -eq '..' }).Count -gt 0) {
+        throw 'The repository name is malformed.'
+    }
     if ($commitSha -notmatch '^[0-9a-f]{40}$') { throw 'The commit SHA is malformed.' }
 
     return [pscustomobject]@{

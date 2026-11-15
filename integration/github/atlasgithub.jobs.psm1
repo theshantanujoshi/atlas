@@ -375,34 +375,42 @@ function Update-AtlasJobState {
         [AllowNull()]$Note
     )
 
-    $from = [string]$Job.state
-    if ($from -eq $To) { return $Job }
-    if (-not (Test-AtlasJobTransition -From $from -To $To)) {
-        throw "Illegal job transition from '$from' to '$To'."
-    }
-    $next = Copy-AtlasJobRecord -Job $Job
-    $next.state = $To
-    if ($null -ne $Result) { $next.result = $Result }
-    if ($null -ne $FailureStage) { $next.failure_stage = $FailureStage }
-    if ($null -ne $CheckRunId) { $next.github_check_run_id = $CheckRunId }
-    if ($null -ne $DiagnosticReference) { $next.diagnostic_reference = $DiagnosticReference }
-    switch ($To) {
-        'QUEUED' { $next.queued_at = [DateTimeOffset]::UtcNow.ToString('o') }
-        'STARTING' { $next.started_at = [DateTimeOffset]::UtcNow.ToString('o') }
-    }
-    if (Test-AtlasTerminalState -State $To) { $next.finished_at = [DateTimeOffset]::UtcNow.ToString('o') }
+    # The listener can add a delivery while a worker advances this same job.
+    # Hold one lock across snapshot, append and live update so journal records
+    # cannot overwrite a delivery or transition from another runspace.
+    [System.Threading.Monitor]::Enter($Job)
+    try {
+        $from = [string]$Job.state
+        if ($from -eq $To) { return $Job }
+        if (-not (Test-AtlasJobTransition -From $from -To $To)) {
+            throw "Illegal job transition from '$from' to '$To'."
+        }
+        $next = Copy-AtlasJobRecord -Job $Job
+        $next.state = $To
+        if ($null -ne $Result) { $next.result = $Result }
+        if ($null -ne $FailureStage) { $next.failure_stage = $FailureStage }
+        if ($null -ne $CheckRunId) { $next.github_check_run_id = $CheckRunId }
+        if ($null -ne $DiagnosticReference) { $next.diagnostic_reference = $DiagnosticReference }
+        switch ($To) {
+            'QUEUED' { $next.queued_at = [DateTimeOffset]::UtcNow.ToString('o') }
+            'STARTING' { $next.started_at = [DateTimeOffset]::UtcNow.ToString('o') }
+        }
+        if (Test-AtlasTerminalState -State $To) { $next.finished_at = [DateTimeOffset]::UtcNow.ToString('o') }
 
-    $entry = [ordered]@{
-        at = [DateTimeOffset]::UtcNow.ToString('o')
-        job_id = $Job.job_id
-        from = $from
-        to = $To
-        note = $Note
-        job = $next
+        $entry = [ordered]@{
+            at = [DateTimeOffset]::UtcNow.ToString('o')
+            job_id = $Job.job_id
+            from = $from
+            to = $To
+            note = $Note
+            job = $next
+        }
+        Add-AtlasJournalEntry -JournalPath $JournalPath -Entry $entry
+        Set-AtlasJobRecord -Target $Job -Source $next
+        return $Job
+    } finally {
+        [System.Threading.Monitor]::Exit($Job)
     }
-    Add-AtlasJournalEntry -JournalPath $JournalPath -Entry $entry
-    Set-AtlasJobRecord -Target $Job -Source $next
-    return $Job
 }
 
 function Add-AtlasJobDelivery {
@@ -417,21 +425,26 @@ function Add-AtlasJobDelivery {
         [Parameter(Mandatory)][string]$DeliveryId
     )
 
-    $known = @($Job.delivery_ids)
-    if ($known -contains $DeliveryId) { return $false }
-    $next = Copy-AtlasJobRecord -Job $Job
-    $next.delivery_ids = @($known + $DeliveryId)
-    $entry = [ordered]@{
-        at = [DateTimeOffset]::UtcNow.ToString('o')
-        job_id = $Job.job_id
-        from = [string]$Job.state
-        to = [string]$Job.state
-        note = "delivery $DeliveryId"
-        job = $next
+    [System.Threading.Monitor]::Enter($Job)
+    try {
+        $known = @($Job.delivery_ids)
+        if ($known -contains $DeliveryId) { return $false }
+        $next = Copy-AtlasJobRecord -Job $Job
+        $next.delivery_ids = @($known + $DeliveryId)
+        $entry = [ordered]@{
+            at = [DateTimeOffset]::UtcNow.ToString('o')
+            job_id = $Job.job_id
+            from = [string]$Job.state
+            to = [string]$Job.state
+            note = "delivery $DeliveryId"
+            job = $next
+        }
+        Add-AtlasJournalEntry -JournalPath $JournalPath -Entry $entry
+        $Job.delivery_ids = $next.delivery_ids
+        return $true
+    } finally {
+        [System.Threading.Monitor]::Exit($Job)
     }
-    Add-AtlasJournalEntry -JournalPath $JournalPath -Entry $entry
-    $Job.delivery_ids = $next.delivery_ids
-    return $true
 }
 
 function Add-AtlasReportRetry {
@@ -440,21 +453,26 @@ function Add-AtlasReportRetry {
         [Parameter(Mandatory)][string]$JournalPath,
         [Parameter(Mandatory)][object]$Job
     )
-    if ([string]$Job.state -ne 'REPORTING_FAILED') {
-        throw 'Only a reporting-failed job may be retried.'
+    [System.Threading.Monitor]::Enter($Job)
+    try {
+        if ([string]$Job.state -ne 'REPORTING_FAILED') {
+            throw 'Only a reporting-failed job may be retried.'
+        }
+        $next = Copy-AtlasJobRecord -Job $Job
+        $next.retry_count = [int]$Job.retry_count + 1
+        Add-AtlasJournalEntry -JournalPath $JournalPath -Entry ([ordered]@{
+            at = [DateTimeOffset]::UtcNow.ToString('o')
+            job_id = $Job.job_id
+            from = 'REPORTING_FAILED'
+            to = 'REPORTING_FAILED'
+            note = 'report retry'
+            job = $next
+        })
+        $Job.retry_count = $next.retry_count
+        return $Job
+    } finally {
+        [System.Threading.Monitor]::Exit($Job)
     }
-    $next = Copy-AtlasJobRecord -Job $Job
-    $next.retry_count = [int]$Job.retry_count + 1
-    Add-AtlasJournalEntry -JournalPath $JournalPath -Entry ([ordered]@{
-        at = [DateTimeOffset]::UtcNow.ToString('o')
-        job_id = $Job.job_id
-        from = 'REPORTING_FAILED'
-        to = 'REPORTING_FAILED'
-        note = 'report retry'
-        job = $next
-    })
-    $Job.retry_count = $next.retry_count
-    return $Job
 }
 
 function Test-AtlasJobDelivered {

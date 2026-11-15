@@ -1,8 +1,9 @@
 # GitHub Actions runner models — feasibility analysis
 
 **Status.** Analysed. Models A and B are **not supported** by this repository.
-Model C is locally tested against a mock GitHub API. Nothing here is a plan to
-build a runner.
+Model C is tested locally against a mock GitHub API and in a private
+real-GitHub pilot; public deployment is not qualified. Nothing here is a plan
+to build a runner.
 
 **Question.** If Atlas is to be reachable from GitHub, which of these three
 arrangements should it use?
@@ -141,7 +142,8 @@ and the suite event does not cover fork pull requests.
 in front of it, a GitHub App to register, and an operator to run two
 processes.
 
-**Verdict: implemented and tested locally, not against GitHub.** This is the model in
+**Verdict: implemented, locally tested, and exercised in a private real-GitHub
+pilot; public deployment is not qualified.** This is the model in
 [the architecture document](github.md).
 
 ## 4. Capability matrix
@@ -162,7 +164,7 @@ processes.
 | Matches the Atlas release contract's operator model | Yes | **No** | Yes |
 | Additional dependency for a consuming repository | The action | The runner | None |
 | Implemented in this repository | No | No | **Yes** |
-| Tested in this repository | No | No | **Yes**, against a local GitHub API mock |
+| Tested in this repository | No | No | **Yes**, against a local GitHub API mock and in a private real-GitHub pilot |
 
 ## Runner requirement assessment
 

@@ -28,13 +28,16 @@ These milestones are carried forward from [limitations](limitations.md):
 
 ## GitHub integration
 
-**Status: Development implementation, locally tested; not qualified against the real GitHub
-service.** The implementation is in `integration/github/`, with unit and pipeline
-cases registered in CTest as `github_unit` and
-`github_pipeline`. No GitHub App, webhook URL, installation credential or test
-repository is provisioned, so the integration's behaviour against the real
-service is **unverified**. See [the architecture
-document](integrations/github.md) and [the
+**Status: Development implementation, locally tested and exercised in a private
+real-GitHub pilot on 2026-11-13; public deployment is not qualified.** The
+implementation is in `integration/github/`, with unit and pipeline cases
+registered in CTest as `github_unit` and `github_pipeline`. The private pilot
+used one App and one private repository for a signed `check_suite.requested`
+delivery, App JWT installation lookup, installation-token exchange and the Check
+Run lifecycle. It did not include a reviewed public HTTPS ingress, separate
+service and adapter accounts, fork pull requests, concurrent load or a second
+host. See [the architecture document](integrations/github.md), the
+[validation map](integrations/github-validation.md) and [the
 proposal](integrations/github-proposal.md).
 
 Atlas still cannot run GitHub Actions workflows, arbitrary repository code or
@@ -81,7 +84,8 @@ flowchart LR
 
 ### Open questions
 
-- Hosting of the webhook endpoint, and the secret and key management for the App.
-- Mapping from repository events to approved workloads.
+- Hosting of the webhook endpoint behind a reviewed TLS proxy, and the secret and key management for the App.
+- Whether additional suite actions or repository events should map to approved workloads; `rerequested` currently does not create a new job.
 - Rate limiting and queueing across a small number of WHP hosts.
-- Retention of raw output alongside check runs.
+- Retention and transactional storage for job records and Check Run results.
+- Owner decisions on public documentation, public App registration, public deployment and TLS ingress, Developer Program registration and any Marketplace listing; the support address has been supplied. Preparation: [publication](publication.md), [App registration](integrations/github-app-registration.md), [deployment](integrations/github-deployment.md) and the [application packet](integrations/github-developer-program-application.md).

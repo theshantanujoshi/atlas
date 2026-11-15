@@ -80,15 +80,20 @@ The GitHub-hosted Windows build job does not establish WHP availability. The
 complete hardware suite is intentionally assigned to a labeled Windows x64
 self-hosted runner; absence of such a runner leaves the hardware gate pending.
 
-The GitHub integration in `integration/github/` is implemented and tested against
-a local mock of the GitHub REST API. It has never been run against a real
-GitHub App, so its behaviour against the real service — the webhook delivery
-path, the installation-token exchange, the repository-installation
-cross-check, the Check Run lifecycle and the rate-limit responses — is
-**unverified**. The integration is also an additive component outside the
-release contract's qualification scope: it does not qualify the candidate, it
-does not close a release gate, and the Day 7 decision is unchanged by it. See
-[the integration architecture](integrations/github.md) and
+The GitHub integration in `integration/github/` is implemented and tested
+locally against a mock of the GitHub REST API. A private real-GitHub pilot on
+2026-11-13 exercised an installed App, a signed `check_suite.requested`
+delivery, App JWT installation lookup, installation-token exchange, duplicate
+and tampered deliveries, repository authorization, the Check Run lifecycle and
+cancellation. Those results cover one private repository through an ephemeral
+HTTPS tunnel. The integration has **not** been qualified for public
+deployment: a reviewed TLS ingress, separate service and adapter accounts,
+GitHub Enterprise, fork pull requests, concurrent load and journal retention
+remain open. It is also an additive component outside the release contract's
+qualification scope: it does not qualify the candidate, it does not close a
+release gate, and the Day 7 decision is unchanged by it. See
+[the integration architecture](integrations/github.md), the
+[validation map](integrations/github-validation.md) and
 [the proposal](integrations/github-proposal.md).
 
 ## Platform and runtime limits
