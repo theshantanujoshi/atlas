@@ -30,6 +30,35 @@ section records the state of each remediation against the current candidate
 
 The release decision remains NO-GO and is unchanged.
 
+**2026-11-15 status correction for REM-3:** The 2026-11-12 soak is no longer
+running. Its last resource sample is dated 2026-11-12 19:46:00 UTC; Windows
+System Event 1074 records a user-initiated power-off at 01:16:11 local on
+2026-11-13. The run lasted about 7 hours 9 minutes and has no result file or
+host-restart event. The dated table above records what
+was believed on 2026-11-12; it is not a current running-state claim. A
+separate 135-minute candidate soak completed on 2026-11-15; it passed its
+lifecycle, fault/recovery and resource gates but not the 24-hour or
+host-restart gates. A [new 24-hour run](results/candidate-soak-2026-11-15.md)
+on the corrected binary has started; its result is pending.
+
+**2026-11-15 candidate identity update:** The
+[supervisor halt-RIP finding](results/adversarial-rip-finding-2026-11-15.md)
+and subsequent [backend halt-RIP finding](results/backend-halt-rip-finding-2026-11-15.md)
+changed the executable from SHA-256 `8a930961ed526cba427d99b945c89053ebfe19ff1c71d7d11a50c3ac327da27d`
+to `926bfd7f1cfbaf8a665eef02097e98213b61d843f2d0ce29d3eadb77c7ed00b7`.
+Earlier performance and soak results remain tied to their respective older
+binaries. The latest executable passed the [complete Release suite 31/31](results/candidate-ctest-2026-11-15-realhalt.log),
+including the default adversarial probe's real-WHP halt checks.
+R6 and R8 cannot be treated as closed for the changed uncommitted candidate
+until its benchmark and artifact identity are verified again. The signed Day 7
+NO-GO decision is unchanged.
+
+**2026-11-16 correction:** Two later current-hash soak attempts were
+interrupted by host power-offs. Their final results and raw streams are absent
+from this checkout. REM-3 remains open, as do current-hash performance and
+artifact-identity checks. The 2026-11-15 running-state sentence above is a
+dated observation, not the present state.
+
 
 ---
 

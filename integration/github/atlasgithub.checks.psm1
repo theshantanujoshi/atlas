@@ -27,6 +27,38 @@ $script:PublicFailureStages = @(
     'stop', 'worker', 'protocol', 'shutdown', 'cleanup'
 )
 
+# The Atlas adapter is a separate process. A Check Run summary must not echo a
+# string from that process verbatim: a defective or compromised adapter could
+# return a host path or a diagnostic. Every value published to GitHub is
+# therefore reduced to a value from one of these fixed vocabularies.
+$script:PublicOutcomes = @('halted', 'failed', 'timed_out', 'cancelled', 'unknown')
+$script:PublicLifecycles = @('stopped', 'failed', 'running', 'unknown')
+$script:PublicGuestResults = @(
+    'matched', 'mismatch', 'failed', 'cancelled', 'unexpected stop',
+    'not completed', 'unknown'
+)
+$script:PublicResourcePolicies = @('within policy', 'outside policy', 'unknown')
+$script:PublicCleanup = @(
+    'released', 'delete rejected', 'delete unreachable', 'requested',
+    'unconfirmed', 'unknown'
+)
+
+function Format-AtlasPublicValue {
+    <#
+    .SYNOPSIS
+    Reduces a result field to a fixed, allowlisted public value.
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowNull()]$Value,
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Allowed
+    )
+
+    $text = [string]$Value
+    if ($Allowed -contains $text) { return $text }
+    return 'unknown'
+}
+
 function Get-AtlasCheckConclusion {
     <#
     .SYNOPSIS
@@ -79,11 +111,11 @@ function Format-AtlasCheckOutput {
     $lines.Add("Result:     $resultState")
 
     if ($null -ne $Result) {
-        $lines.Add("Execution:  $($Result.outcome)")
-        $lines.Add("VM life:    $($Result.vm_lifecycle)")
-        $lines.Add("Guest:      $($Result.guest_result)")
-        $lines.Add("Resources:  $($Result.resource_policy)")
-        $lines.Add("Cleanup:    $($Result.cleanup)")
+        $lines.Add("Execution:  $(Format-AtlasPublicValue -Value $Result.outcome -Allowed $script:PublicOutcomes)")
+        $lines.Add("VM life:    $(Format-AtlasPublicValue -Value $Result.vm_lifecycle -Allowed $script:PublicLifecycles)")
+        $lines.Add("Guest:      $(Format-AtlasPublicValue -Value $Result.guest_result -Allowed $script:PublicGuestResults)")
+        $lines.Add("Resources:  $(Format-AtlasPublicValue -Value $Result.resource_policy -Allowed $script:PublicResourcePolicies)")
+        $lines.Add("Cleanup:    $(Format-AtlasPublicValue -Value $Result.cleanup -Allowed $script:PublicCleanup)")
     }
     if (-not [string]::IsNullOrWhiteSpace($FailureStage)) {
         $publicStage = if ($script:PublicFailureStages -contains $FailureStage) { $FailureStage } else { 'unknown' }
@@ -92,7 +124,11 @@ function Format-AtlasCheckOutput {
     if (-not [string]::IsNullOrWhiteSpace($Diagnostic)) {
         $lines.Add('Diagnostic: Review the local Atlas job record for details.')
     }
-    return ($lines -join "`n")
+    $summary = $lines -join "`n"
+    # GitHub bounds a Check Run summary. Truncate deterministically rather than
+    # letting the API reject the report and strand the job in reporting.
+    if ($summary.Length -gt 60000) { $summary = $summary.Substring(0, 60000) }
+    return $summary
 }
 
 function New-AtlasCheckRun {
@@ -130,7 +166,11 @@ function New-AtlasCheckRun {
     if ($response.StatusCode -ne 201) {
         throw "Creating the check run failed with HTTP $($response.StatusCode)."
     }
-    return [long](($response.Body | ConvertFrom-Json).id)
+    $checkRunId = 0L
+    if (-not [long]::TryParse([string](($response.Body | ConvertFrom-Json).id), [ref]$checkRunId) -or $checkRunId -lt 1) {
+        throw 'The check run response did not contain a valid identifier.'
+    }
+    return $checkRunId
 }
 
 function Find-AtlasCheckRunByJobId {
@@ -270,6 +310,9 @@ function Get-AtlasCheckRun {
     <#
     .SYNOPSIS
     Reads a Check Run, used when reconciling after a restart.
+    .DESCRIPTION
+    Only a 404 means the Check Run is absent. Any other non-200 response is a
+    reporting/infrastructure failure, not evidence that the run disappeared.
     #>
     [CmdletBinding()]
     param(
@@ -288,8 +331,44 @@ function Get-AtlasCheckRun {
         'X-GitHub-Api-Version' = $ApiVersion
         'User-Agent' = $UserAgent
     }
-    if ($response.StatusCode -ne 200) { return $null }
+    if ($response.StatusCode -eq 404) { return $null }
+    if ($response.StatusCode -ne 200) {
+        throw "Reading the check run failed with HTTP $($response.StatusCode)."
+    }
     return ($response.Body | ConvertFrom-Json)
+}
+
+function Test-AtlasCheckRunIdentity {
+    <#
+    .SYNOPSIS
+    Confirms that a Check Run still belongs to this job, commit and App.
+    .DESCRIPTION
+    A Check Run identifier is read from the journal, which is local durable
+    state. Before a reattached job trusts it, the identifier must still resolve
+    to this App's Check Run for the same commit, name and external job id.
+    The endpoint is repository scoped, so GitHub has already bound the lookup
+    to the repository named in the path.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$CheckRun,
+        [Parameter(Mandatory)][string]$CommitSha,
+        [Parameter(Mandatory)][string]$JobId,
+        [Parameter(Mandatory)][string]$CheckName,
+        [Parameter(Mandatory)][long]$AppId,
+        # A report may be retried after a PATCH succeeded but its journal
+        # update was lost. In that one case a completed run is still ours.
+        [switch]$AllowCompleted
+    )
+
+    if ([string]$CheckRun.head_sha -cne $CommitSha) { return $false }
+    if ([string]$CheckRun.external_id -cne $JobId) { return $false }
+    if ([string]$CheckRun.name -cne $CheckName) { return $false }
+    if ($null -eq $CheckRun.PSObject.Properties['app'] -or $null -eq $CheckRun.app -or
+        [long]$CheckRun.app.id -ne $AppId) { return $false }
+    $status = [string]$CheckRun.status
+    if ($AllowCompleted) { return $status -in @('queued', 'in_progress', 'completed') }
+    return $status -in @('queued', 'in_progress')
 }
 
 function Get-AtlasRepositoryInstallation {
@@ -358,6 +437,6 @@ function Get-AtlasRepositoryMetadata {
 
 Export-ModuleMember -Function @(
     'Get-AtlasCheckConclusion', 'Format-AtlasCheckOutput', 'New-AtlasCheckRun', 'Set-AtlasCheckRunInProgress',
-    'Complete-AtlasCheckRun', 'Get-AtlasCheckRun', 'Get-AtlasRepositoryInstallation', 'Get-AtlasRepositoryMetadata',
-    'Find-AtlasCheckRunByJobId'
+    'Complete-AtlasCheckRun', 'Get-AtlasCheckRun', 'Test-AtlasCheckRunIdentity',
+    'Get-AtlasRepositoryInstallation', 'Get-AtlasRepositoryMetadata', 'Find-AtlasCheckRunByJobId'
 )

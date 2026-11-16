@@ -131,6 +131,7 @@ if ($state.phase -eq 'restart-armed') {
         machine = $env:COMPUTERNAME
         os_version = [string]$os.Version
         os_caption = $os.Caption
+        boot_time_utc = ([DateTimeOffset]$os.LastBootUpTime).ToUniversalTime().ToString('o')
         last_boot_uptime_before = ((Get-Date) - $os.LastBootUpTime).ToString()
         preflight_exit = $preflightExit
         preflight_json = $preflightOut
@@ -160,8 +161,12 @@ if ($state.phase -eq 'restart-verify') {
     $smoke = Start-Process -FilePath $PowerShellExecutable -ArgumentList @('-NoProfile', '-File',
         (Join-Path $repo 'tools/recovery-smoke.ps1'), '-Executable', $resolvedExecutable) `
         -NoNewWindow -PassThru -RedirectStandardOutput $smokeOut -RedirectStandardError $smokeErr
-    $null = $smoke.WaitForExit(180000)
-    $smokeExit = $smoke.ExitCode
+    $smokeFinished = $smoke.WaitForExit(180000)
+    if (-not $smokeFinished) {
+        $smoke.Kill()
+        $null = $smoke.WaitForExit(5000)
+    }
+    $smokeExit = if ($smokeFinished) { $smoke.ExitCode } else { -1 }
     $smokePassed = $false
     if ($smokeExit -eq 0 -and (Test-Path -LiteralPath $smokeOut)) {
         $smokeText = (Get-Content -LiteralPath $smokeOut -Raw).Trim()
@@ -169,10 +174,18 @@ if ($state.phase -eq 'restart-verify') {
     }
     $orphans = @(Get-Process -Name hybrid_vmm -ErrorAction SilentlyContinue).Count
     $downtimeSeconds = [math]::Round(([DateTimeOffset]::UtcNow - [DateTimeOffset]::Parse($state.restart_requested_utc)).TotalSeconds, 1)
+    $postBootTime = ([DateTimeOffset]$os.LastBootUpTime).ToUniversalTime()
+    $preBootText = if ($state.drill.pre_restart.PSObject.Properties['boot_time_utc']) {
+        [string]$state.drill.pre_restart.boot_time_utc
+    } else { '' }
+    $bootChanged = -not [string]::IsNullOrWhiteSpace($preBootText) -and
+        $postBootTime -gt [DateTimeOffset]::Parse($preBootText) -and
+        $postBootTime -ge [DateTimeOffset]::Parse($state.restart_requested_utc)
     $post = [ordered]@{
         at_utc = UtcNow
         machine = $env:COMPUTERNAME
         os_version = [string]$os.Version
+        boot_time_utc = $postBootTime.ToString('o')
         last_boot_uptime_after = ((Get-Date) - $os.LastBootUpTime).ToString()
         postflight_exit = $postflightExit
         postflight_json = $postflightOut
@@ -183,7 +196,9 @@ if ($state.phase -eq 'restart-verify') {
         downtime_seconds = $downtimeSeconds
     }
     Write-JsonFile -Path (Join-Path $Root 'host-restart-post-restart.json') -Value $post
-    $drillPassed = ($postflightExit -eq 0) -and $smokePassed -and ($orphans -eq 0)
+    $drillPassed = ([int]$state.drill.pre_restart.preflight_exit -eq 0) -and
+        ($postflightExit -eq 0) -and $smokePassed -and ($orphans -eq 0) -and
+        ($downtimeSeconds -le 600) -and $bootChanged
     Write-Host ("  postflight exit={0} smoke={1} orphans={2} downtime={3}s -> {4}" -f `
         $postflightExit, $smokePassed, $orphans, $downtimeSeconds, $(if ($drillPassed) { 'passed' } else { 'FAILED' }))
 
@@ -191,7 +206,10 @@ if ($state.phase -eq 'restart-verify') {
     $event = [ordered]@{
         drill = 'host-restart'; outcome = $(if ($drillPassed) { 'passed' } else { 'failed' })
         at_utc = UtcNow; elapsed_ms = [int]($downtimeSeconds * 1000)
-        preflight_exit = $postflightExit; smoke_passed = $smokePassed
+        restart_requested_utc = $state.restart_requested_utc
+        pre_boot_utc = $preBootText; post_boot_utc = $postBootTime.ToString('o')
+        preflight_exit = [int]$state.drill.pre_restart.preflight_exit
+        postflight_exit = $postflightExit; smoke_passed = $smokePassed
         orphan_processes = $orphans; evidence = 'host-restart-pre-restart.json, host-restart-post-restart.json'
         note = 'Host restart performed after the continuous soak, because the contract analyzer requires an unbroken 60 s resource series across the measured window.'
     }
@@ -199,7 +217,9 @@ if ($state.phase -eq 'restart-verify') {
         (($event | ConvertTo-Json -Compress) + [Environment]::NewLine), [System.Text.UTF8Encoding]::new($false))
     $resultPath = Join-Path $soakDirectory 'result.json'
     $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
-    $result.missing_required_evidence = @($result.missing_required_evidence | Where-Object { $_ -ne 'host-restart' })
+    if ($drillPassed) {
+        $result.missing_required_evidence = @($result.missing_required_evidence | Where-Object { $_ -ne 'host-restart' })
+    }
     Write-JsonFile -Path $resultPath -Value $result
     $state.drill = [ordered]@{ pre_restart = $state.drill.pre_restart; post_restart = $post; passed = $drillPassed }
     $state.restart_detected_utc = UtcNow

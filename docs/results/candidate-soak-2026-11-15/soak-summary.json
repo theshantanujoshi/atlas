@@ -1,0 +1,458 @@
+{
+  "schema_version": 1,
+  "evidence_directory": "D:\\hypervisor\\docs\\results\\candidate-soak-2026-11-15",
+  "executable_sha256": "8a930961ed526cba427d99b945c89053ebfe19ff1c71d7d11a50c3ac327da27d",
+  "run_id": "0ff3fe66ef0e408eac1e0d948489a512",
+  "started_at_utc": "2026-11-15T19:56:10.8290082+05:30",
+  "completed_at_utc": "2026-11-15T22:11:33.633914+05:30",
+  "duration_minutes": 135.38,
+  "harness_status": "incomplete",
+  "overall_passed": false,
+  "failed_gates": [
+    "gate_4_1_duration_24h",
+    "gate_4_5_host_restart_drill"
+  ],
+  "gates": {
+    "gate_4_1_duration_24h": {
+      "required": "Continuous >= 24 hours (1440 minutes) on frozen candidate",
+      "observed_minutes": 135.38,
+      "passed": false
+    },
+    "gate_4_2_lifecycle_batches": {
+      "required": "Batches at 1, 2, 4, 8 VMs with zero unhandled crashes/orphans",
+      "completed_batches": 176,
+      "vm_counts_covered": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "passed": true
+    },
+    "gate_4_3_fault_cancel_drills": {
+      "required": "Deadline fault diagnosed as run failure; host cancel cleanly stopped",
+      "deadline_fault_passed": true,
+      "host_cancel_passed": true,
+      "passed": true
+    },
+    "gate_4_4_recovery_drills": {
+      "required": "Supervisor and worker death recovered within 10-minute limit",
+      "supervisor_recovery_passed": true,
+      "worker_recovery_passed": true,
+      "under_10_minutes": true,
+      "passed": true
+    },
+    "gate_4_5_host_restart_drill": {
+      "required": "New host boot, WHP preflight and smoke within 10 minutes; zero orphan workers",
+      "restart_drill_recorded": false,
+      "restart_drill_verified": false,
+      "passed": false
+    },
+    "gate_4_6_resource_growth_limits": {
+      "required": "First/last 60-minute medians <= +8 MiB and <= +8 handles; zero orphan accumulation",
+      "violations": [],
+      "passed": true
+    }
+  },
+  "resource_stats": {
+    "supervisor": {
+      "sample_count": 710,
+      "min_private_bytes": 897024.0,
+      "max_private_bytes": 995328.0,
+      "median_private_bytes": 897024.0,
+      "min_handles": 101.0,
+      "max_handles": 101.0,
+      "median_handles": 101.0
+    },
+    "plateau_1_vms": {
+      "sample_count": 1188,
+      "median_private_bytes": 925696.0,
+      "max_private_bytes": 2097152.0,
+      "median_handles": 57.0,
+      "max_handles": 101.0
+    },
+    "plateau_2_vms": {
+      "sample_count": 1188,
+      "median_private_bytes": 929792.0,
+      "max_private_bytes": 2097152.0,
+      "median_handles": 57.0,
+      "max_handles": 101.0
+    },
+    "plateau_4_vms": {
+      "sample_count": 1188,
+      "median_private_bytes": 929792.0,
+      "max_private_bytes": 2105344.0,
+      "median_handles": 61.0,
+      "max_handles": 101.0
+    },
+    "plateau_8_vms": {
+      "sample_count": 1224,
+      "median_private_bytes": 2035712.0,
+      "max_private_bytes": 2105344.0,
+      "median_handles": 61.0,
+      "max_handles": 101.0
+    }
+  },
+  "sustained_median_comparison": {
+    "plateau_1_vms/supervisor": {
+      "first_hour_median_private_bytes": 897024.0,
+      "last_hour_median_private_bytes": 897024.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 101.0,
+      "last_hour_median_handles": 101.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_1_vms/worker:r0ff3fe66v0": {
+      "first_hour_median_private_bytes": 2039808.0,
+      "last_hour_median_private_bytes": 2043904.0,
+      "private_bytes_growth": 4096.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_1_vms/worker:r0ff3fe66v1": {
+      "first_hour_median_private_bytes": 929792.0,
+      "last_hour_median_private_bytes": 929792.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_1_vms/worker:r0ff3fe66v2": {
+      "first_hour_median_private_bytes": 933888.0,
+      "last_hour_median_private_bytes": 991232.0,
+      "private_bytes_growth": 57344.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_1_vms/worker:r0ff3fe66v3": {
+      "first_hour_median_private_bytes": 917504.0,
+      "last_hour_median_private_bytes": 978944.0,
+      "private_bytes_growth": 61440.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_1_vms/worker:r0ff3fe66v4": {
+      "first_hour_median_private_bytes": 917504.0,
+      "last_hour_median_private_bytes": 917504.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_1_vms/worker:r0ff3fe66v5": {
+      "first_hour_median_private_bytes": 929792.0,
+      "last_hour_median_private_bytes": 929792.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_1_vms/worker:r0ff3fe66v6": {
+      "first_hour_median_private_bytes": 868352.0,
+      "last_hour_median_private_bytes": 921600.0,
+      "private_bytes_growth": 53248.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_1_vms/worker:r0ff3fe66v7": {
+      "first_hour_median_private_bytes": 856064.0,
+      "last_hour_median_private_bytes": 864256.0,
+      "private_bytes_growth": 8192.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_2_vms/supervisor": {
+      "first_hour_median_private_bytes": 897024.0,
+      "last_hour_median_private_bytes": 897024.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 101.0,
+      "last_hour_median_handles": 101.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_2_vms/worker:r0ff3fe66v0": {
+      "first_hour_median_private_bytes": 2039808.0,
+      "last_hour_median_private_bytes": 2043904.0,
+      "private_bytes_growth": 4096.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_2_vms/worker:r0ff3fe66v1": {
+      "first_hour_median_private_bytes": 2039808.0,
+      "last_hour_median_private_bytes": 2039808.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_2_vms/worker:r0ff3fe66v2": {
+      "first_hour_median_private_bytes": 933888.0,
+      "last_hour_median_private_bytes": 991232.0,
+      "private_bytes_growth": 57344.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_2_vms/worker:r0ff3fe66v3": {
+      "first_hour_median_private_bytes": 917504.0,
+      "last_hour_median_private_bytes": 978944.0,
+      "private_bytes_growth": 61440.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_2_vms/worker:r0ff3fe66v4": {
+      "first_hour_median_private_bytes": 917504.0,
+      "last_hour_median_private_bytes": 917504.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_2_vms/worker:r0ff3fe66v5": {
+      "first_hour_median_private_bytes": 929792.0,
+      "last_hour_median_private_bytes": 929792.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_2_vms/worker:r0ff3fe66v6": {
+      "first_hour_median_private_bytes": 868352.0,
+      "last_hour_median_private_bytes": 921600.0,
+      "private_bytes_growth": 53248.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_2_vms/worker:r0ff3fe66v7": {
+      "first_hour_median_private_bytes": 856064.0,
+      "last_hour_median_private_bytes": 864256.0,
+      "private_bytes_growth": 8192.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_4_vms/supervisor": {
+      "first_hour_median_private_bytes": 897024.0,
+      "last_hour_median_private_bytes": 897024.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 101.0,
+      "last_hour_median_handles": 101.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_4_vms/worker:r0ff3fe66v0": {
+      "first_hour_median_private_bytes": 2039808.0,
+      "last_hour_median_private_bytes": 2043904.0,
+      "private_bytes_growth": 4096.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_4_vms/worker:r0ff3fe66v1": {
+      "first_hour_median_private_bytes": 2039808.0,
+      "last_hour_median_private_bytes": 2039808.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_4_vms/worker:r0ff3fe66v2": {
+      "first_hour_median_private_bytes": 2043904.0,
+      "last_hour_median_private_bytes": 2103296.0,
+      "private_bytes_growth": 59392.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_4_vms/worker:r0ff3fe66v3": {
+      "first_hour_median_private_bytes": 2076672.0,
+      "last_hour_median_private_bytes": 2088960.0,
+      "private_bytes_growth": 12288.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_4_vms/worker:r0ff3fe66v4": {
+      "first_hour_median_private_bytes": 917504.0,
+      "last_hour_median_private_bytes": 917504.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_4_vms/worker:r0ff3fe66v5": {
+      "first_hour_median_private_bytes": 929792.0,
+      "last_hour_median_private_bytes": 929792.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_4_vms/worker:r0ff3fe66v6": {
+      "first_hour_median_private_bytes": 868352.0,
+      "last_hour_median_private_bytes": 921600.0,
+      "private_bytes_growth": 53248.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_4_vms/worker:r0ff3fe66v7": {
+      "first_hour_median_private_bytes": 856064.0,
+      "last_hour_median_private_bytes": 864256.0,
+      "private_bytes_growth": 8192.0,
+      "first_hour_median_handles": 57.0,
+      "last_hour_median_handles": 57.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_8_vms/supervisor": {
+      "first_hour_median_private_bytes": 897024.0,
+      "last_hour_median_private_bytes": 897024.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 101.0,
+      "last_hour_median_handles": 101.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_8_vms/worker:r0ff3fe66v0": {
+      "first_hour_median_private_bytes": 2039808.0,
+      "last_hour_median_private_bytes": 2043904.0,
+      "private_bytes_growth": 4096.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_8_vms/worker:r0ff3fe66v1": {
+      "first_hour_median_private_bytes": 2039808.0,
+      "last_hour_median_private_bytes": 2039808.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_8_vms/worker:r0ff3fe66v2": {
+      "first_hour_median_private_bytes": 2043904.0,
+      "last_hour_median_private_bytes": 2101248.0,
+      "private_bytes_growth": 57344.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_8_vms/worker:r0ff3fe66v3": {
+      "first_hour_median_private_bytes": 2072576.0,
+      "last_hour_median_private_bytes": 2088960.0,
+      "private_bytes_growth": 16384.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_8_vms/worker:r0ff3fe66v4": {
+      "first_hour_median_private_bytes": 2027520.0,
+      "last_hour_median_private_bytes": 2027520.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_8_vms/worker:r0ff3fe66v5": {
+      "first_hour_median_private_bytes": 2039808.0,
+      "last_hour_median_private_bytes": 2039808.0,
+      "private_bytes_growth": 0.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_8_vms/worker:r0ff3fe66v6": {
+      "first_hour_median_private_bytes": 1982464.0,
+      "last_hour_median_private_bytes": 2031616.0,
+      "private_bytes_growth": 49152.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    },
+    "plateau_8_vms/worker:r0ff3fe66v7": {
+      "first_hour_median_private_bytes": 1966080.0,
+      "last_hour_median_private_bytes": 1974272.0,
+      "private_bytes_growth": 8192.0,
+      "first_hour_median_handles": 61.0,
+      "last_hour_median_handles": 61.0,
+      "handle_growth": 0.0,
+      "private_bytes_limit_exceeded": false,
+      "handles_limit_exceeded": false
+    }
+  }
+}

@@ -57,6 +57,10 @@ Write-AtlasLog -Level 'info' -Event 'adapter_started' -Fields @{
     while ($true) {
         $null = $pipe.WaitForConnection()
         $payload = ''
+        # A bounded read that times out disposes the pipe instance, because a
+        # pending named-pipe read can only be cancelled by closing the handle.
+        # The instance is then replaced so the next client is served promptly.
+        $rearm = $false
         try {
             $line = Read-AtlasPipeLine -Stream $pipe -MaxBytes 65536 -TimeoutMilliseconds 15000
             if ([string]::IsNullOrWhiteSpace($line)) { throw 'The request was empty.' }
@@ -80,19 +84,30 @@ Write-AtlasLog -Level 'info' -Event 'adapter_started' -Fields @{
         catch {
             $payload = @{ ok = $false; error = 'The adapter rejected the request.' } | ConvertTo-Json -Compress -Depth 4
             Write-AtlasLog -Level 'warn' -Event 'adapter_request_rejected' -Fields @{ error_type = $_.Exception.GetType().Name }
+            if ($_.Exception -is [System.TimeoutException]) { $rearm = $true }
         }
         finally {
-            try {
-                $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload + "`n")
-                $pipe.Write($bytes, 0, $bytes.Length)
-                $pipe.Flush()
+            if ($rearm) {
+                # The timed-out client gets no reply: it never sent a request.
+                # The instance is replaced so the next client is not queued
+                # behind a stream that can no longer be read.
+                Write-AtlasLog -Level 'warn' -Event 'adapter_request_timed_out' -Fields @{}
+                try { $pipe.Dispose() } catch { }
+                $pipe = Start-AtlasPipeServer -PipeName ([string]$configuration.atlas.pipe_name) `
+                    -ServiceSid ([string]$configuration.atlas.service_sid)
+            } else {
+                try {
+                    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload + "`n")
+                    $pipe.Write($bytes, 0, $bytes.Length)
+                    $pipe.Flush()
+                }
+                catch {
+                    # The client went away before the reply was written. There is
+                    # nothing to report to it, so the adapter only disconnects.
+                    Write-AtlasLog -Level 'warn' -Event 'adapter_reply_not_delivered' -Fields @{}
+                }
+                try { $pipe.Disconnect() } catch { }
             }
-            catch {
-                # The client went away before the reply was written. There is
-                # nothing to report to it, so the adapter only disconnects.
-                Write-AtlasLog -Level 'warn' -Event 'adapter_reply_not_delivered' -Fields @{}
-            }
-            try { $pipe.Disconnect() } catch { }
         }
     }
 }

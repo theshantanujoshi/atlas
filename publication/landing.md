@@ -19,7 +19,7 @@ endpoint, Marketplace listing or production service is available.
 
 ## Support
 
-Contact `<support address>` for questions about the integration.
+Contact `<shanjoshi39@gmail.com>` for questions about the integration.
 
 ## Documentation
 

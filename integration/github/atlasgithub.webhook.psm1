@@ -146,7 +146,10 @@ function Get-AtlasWebhookJobRequest {
         throw "The '$event' event is not accepted."
     }
     $delivery = [string]$Headers['X-GitHub-Delivery']
-    if ($delivery -notmatch '^[0-9a-fA-F-]{8,64}$') {
+    # GitHub delivery identifiers are UUIDs. The delivery identifier is the
+    # idempotency key for a job, so the external form is required to be exactly
+    # the shape GitHub sends rather than merely a safe character string.
+    if ($delivery -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
         throw 'The delivery identifier is malformed.'
     }
 

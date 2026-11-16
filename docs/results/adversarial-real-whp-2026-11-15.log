@@ -1,0 +1,149 @@
+Start testing: Nov 15 21:48 India Standard Time
+----------------------------------------------------------
+5/31 Testing: adversarial
+5/31 Test: adversarial
+Command: "D:/hypervisor/build/audit1/Release/adversarial_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"adversarial" start time: Nov 15 21:48 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker reported terminal cancellation without a stop command"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal failure lacks a stage or diagnostic"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal failure lacks a stage or diagnostic"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker reported transient stopping state in a control reply"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker reported nonterminal worker result fields"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Trailing worker frame data"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Trailing worker frame data"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Truncated or closed worker pipe"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"adv-race","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"adv-race","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+CONTROL valid forged halt accepted as expected
+PASS rejected forged reply: a wrong result register (state=failed)
+PASS rejected forged reply: wrong console output (state=failed)
+PASS rejected forged reply: a wrong guest data word (state=failed)
+PASS rejected forged reply: a wrong exit count (state=failed)
+PASS rejected forged reply: a wrong exit reason (state=failed)
+PASS rejected forged reply: a failure stage on a success (state=failed)
+PASS rejected forged reply: a diagnostic on a success (state=failed)
+PASS rejected forged reply: a mismatched payload (state=failed)
+PASS rejected forged reply: a mismatched seed (state=failed)
+PASS rejected forged reply: a mismatched RAM size (state=failed)
+PASS rejected forged reply: a mismatched deadline (state=failed)
+PASS rejected forged reply: a cancellation without a stop (state=failed)
+PASS rejected forged reply: a failure without a stage (state=failed)
+PASS rejected forged reply: a failure without a reason (state=failed)
+PASS rejected forged reply: a transient stopping state (state=failed)
+PASS rejected forged reply: a result before a terminal state (state=failed)
+PASS rejected forged reply: an oversized output (state=failed)
+PASS rejected forged reply: trailing frame data (Trailing worker frame data)
+PASS rejected forged guest-fault fields: forged-memory
+PASS rejected forged guest-fault fields: forged-rip
+PASS rejected forged guest-fault fields: forged-rip-in-code
+PASS rejected forged guest-fault fields: forged-memory-gpa-only
+PASS rejected forged guest-fault fields: forged-memory-access-only
+PASS rejected forged guest-fault fields: forged-rip-base
+PASS rejected forged guest-fault fields: forged-rip-past
+PASS rejected a halt outside the configured payload's code
+REAL payload=smoke rip=0x1009 memory_gpa=0x0 memory_access=0 exit_reason=8 exits=2 output=1
+REAL payload=memory rip=0x100d memory_gpa=0x0 memory_access=0 exit_reason=8 exits=1 output=0
+REAL payload=benchmark rip=0x102c memory_gpa=0x0 memory_access=0 exit_reason=8 exits=3 output=2
+REAL payload=console-burst rip=0x100b memory_gpa=0x0 memory_access=0 exit_reason=8 exits=4097 output=4096
+PASS real worker halt ground truth: no memory fault, halt rip inside the code page
+PASS 60 malformed worker inputs each produced a bounded non-zero exit
+RESOURCE concurrent control successes=10 failures=4
+RESOURCE cycles=40 handles=57 -> 57 private_bytes=1040384 -> 1118208 atlas_processes=9 -> 9
+PASS adversarial supervisor suite
+<end of output>
+Test time =   6.15 sec
+----------------------------------------------------------
+Test Passed.
+"adversarial" end time: Nov 15 21:48 India Standard Time
+"adversarial" time elapsed: 00:00:06
+----------------------------------------------------------
+
+End testing: Nov 15 21:48 India Standard Time
+
+adversarial =   6.15 sec*proc
+
+hardware =   6.15 sec*proc
+
+process =   6.15 sec*proc
+

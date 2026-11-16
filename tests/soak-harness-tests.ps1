@@ -11,6 +11,10 @@ $harness = Join-Path $root 'tools\run-soak.ps1'
 $acceptance = Join-Path $PSScriptRoot 'soak-acceptance.ps1'
 $analyzer = Join-Path $root 'tools\analyze-soak.ps1'
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('atlas-soak-test-' + [guid]::NewGuid().ToString('N'))
+# The harness binds every run to one candidate executable. The self-test must
+# name the candidate it is actually exercising; otherwise a rebuilt candidate
+# fails the harness before any of its gates are tested.
+$candidateSha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
 
 function Assert-Throws([scriptblock]$Action, [string]$Message) {
     try {
@@ -22,7 +26,7 @@ function Assert-Throws([scriptblock]$Action, [string]$Message) {
 }
 
 try {
-    $planOutput = & $harness -Executable $Executable -EvidenceDirectory $scratch -DurationMinutes 1440 -PlanOnly
+    $planOutput = & $harness -Executable $Executable -EvidenceDirectory $scratch -DurationMinutes 1440 -PlanOnly -ExpectedCandidateSha256 $candidateSha256
     if (-not $?) { throw 'Plan-only invocation failed' }
     $plan = $planOutput | ConvertFrom-Json
     if ($plan.duration_minutes -ne 1440) { throw 'Plan did not preserve the requested duration' }
@@ -33,11 +37,21 @@ try {
 
     New-Item -ItemType Directory -Path $scratch | Out-Null
     Assert-Throws {
-        & $harness -Executable $Executable -EvidenceDirectory $scratch -DurationMinutes 1440 -PlanOnly
+        & $harness -Executable $Executable -EvidenceDirectory $scratch -DurationMinutes 1440 -PlanOnly -ExpectedCandidateSha256 $candidateSha256
     } 'Harness accepted an existing evidence directory'
 
+    # A candidate hash that does not match the executable must be rejected
+    # before any evidence directory is created.
+    $wrongHashScratch = Join-Path ([System.IO.Path]::GetTempPath()) ('atlas-soak-wronghash-' + [guid]::NewGuid().ToString('N'))
+    Assert-Throws {
+        & $harness -Executable $Executable -EvidenceDirectory $wrongHashScratch -DurationMinutes 1 -PlanOnly -ExpectedCandidateSha256 ('0' * 64)
+    } 'Harness accepted an executable hash that does not match the candidate'
+    if (Test-Path -LiteralPath $wrongHashScratch) {
+        throw 'Rejected candidate hash still created an evidence directory'
+    }
+
     Remove-Item -LiteralPath $scratch -Recurse -Force
-    & $harness -Executable $Executable -EvidenceDirectory $scratch -DurationMinutes 1 -MaximumCycles 1 -PlateauSeconds 0
+    & $harness -Executable $Executable -EvidenceDirectory $scratch -DurationMinutes 1 -MaximumCycles 1 -PlateauSeconds 0 -ExpectedCandidateSha256 $candidateSha256
     if (-not $?) { throw 'Single-cycle soak invocation failed' }
     $result = Get-Content -LiteralPath (Join-Path $scratch 'result.json') -Raw | ConvertFrom-Json
     if ($result.status -ne 'partial') { throw "Expected partial result, got $($result.status)" }
@@ -80,7 +94,7 @@ try {
     }
 
     Assert-Throws {
-        & $acceptance -EvidenceDirectory $scratch
+        & $acceptance -EvidenceDirectory $scratch -ExpectedCandidateSha256 $candidateSha256
     } 'Soak acceptance passed on partial evidence'
 
     # Test synthetic interrupted/failed run
@@ -89,7 +103,7 @@ try {
         $dummyPlan = [ordered]@{
             schema_version = 1
             executable = $Executable
-            executable_sha256 = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861'
+            executable_sha256 = $candidateSha256
             duration_minutes = 1
         }
         $dummyResult = [ordered]@{
@@ -97,7 +111,7 @@ try {
             run_id = 'test-interrupted'
             status = 'failed'
             error_message = 'Injected test failure'
-            executable_sha256 = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861'
+            executable_sha256 = $candidateSha256
             started_at_utc = [DateTimeOffset]::UtcNow.ToString('o')
             completed_at_utc = [DateTimeOffset]::UtcNow.ToString('o')
             missing_required_evidence = @('host-restart', 'uninterrupted-execution')
@@ -105,7 +119,7 @@ try {
         New-Item -ItemType Directory -Path $failScratch | Out-Null
         [System.IO.File]::WriteAllText((Join-Path $failScratch 'plan.json'), ($dummyPlan | ConvertTo-Json))
         [System.IO.File]::WriteAllText((Join-Path $failScratch 'result.json'), ($dummyResult | ConvertTo-Json))
-        $failSummary = & $analyzer -EvidenceDirectory $failScratch -AllowPartial
+        $failSummary = & $analyzer -EvidenceDirectory $failScratch -ExpectedCandidateSha256 $candidateSha256 -AllowPartial
         if ($failSummary.overall_passed) { throw 'Failed run was incorrectly marked as passing overall' }
     } finally {
         Remove-Item -LiteralPath $failScratch -Recurse -Force -ErrorAction SilentlyContinue
@@ -120,14 +134,15 @@ try {
         $vPlan = [ordered]@{
             schema_version = 1
             executable = $Executable
-            executable_sha256 = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861'
+            executable_sha256 = $candidateSha256
             duration_minutes = 1440
+            resource_sampling = [ordered]@{ workers = 1; max_interval_seconds = 60 }
         }
         $vResult = [ordered]@{
             schema_version = 1
             run_id = 'test-24h-violation'
             status = 'passed'
-            executable_sha256 = '3356fa30e4e65993ef3b658fb71b93af7867eb7c36c37df59544306d854ef861'
+            executable_sha256 = $candidateSha256
             started_at_utc = $start24h.ToString('o')
             completed_at_utc = $end24h.ToString('o')
             missing_required_evidence = @()
@@ -142,7 +157,15 @@ try {
         $eventsList.Add(([ordered]@{ drill = 'host-cancel'; outcome = 'passed' } | ConvertTo-Json -Compress))
         $eventsList.Add(([ordered]@{ scenario = 'forced-supervisor-death-and-restart'; outcome = 'passed'; elapsed_ms = 250.0 } | ConvertTo-Json -Compress))
         $eventsList.Add(([ordered]@{ scenario = 'forced-worker-death-and-smoke-recovery'; outcome = 'passed'; elapsed_ms = 200.0 } | ConvertTo-Json -Compress))
-        $eventsList.Add(([ordered]@{ drill = 'host-restart'; outcome = 'passed' } | ConvertTo-Json -Compress))
+        $restart = [ordered]@{
+            drill = 'host-restart'; outcome = 'passed'; elapsed_ms = 250000
+            preflight_exit = 0; postflight_exit = 0; smoke_passed = $true
+            orphan_processes = 0
+            pre_boot_utc = $start24h.AddDays(-1).ToString('o')
+            restart_requested_utc = $end24h.AddMinutes(-5).ToString('o')
+            post_boot_utc = $end24h.AddMinutes(-4).ToString('o')
+        }
+        $eventsList.Add(($restart | ConvertTo-Json -Compress))
         [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'events.jsonl'), $eventsList.ToArray())
 
         # First and last 70 minutes of samples for each plateau's supervisor
@@ -175,7 +198,7 @@ try {
             [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'resource-samples.jsonl'), $lines.ToArray())
         }
         function Assert-ResourceGateFails([string]$Message) {
-            $summary = & $analyzer -EvidenceDirectory $violationScratch -AllowPartial
+            $summary = & $analyzer -EvidenceDirectory $violationScratch -ExpectedCandidateSha256 $candidateSha256 -AllowPartial
             if ($summary.overall_passed -or $summary.failed_gates -notcontains 'gate_4_6_resource_growth_limits') {
                 throw $Message
             }
@@ -188,6 +211,24 @@ try {
         # Surviving-worker violations are gated like the supervisor's
         Write-ResourceSamples @{ 'worker:8' = @{ bytes = 200MB; handles = 5000 } }
         Assert-ResourceGateFails 'Worker resource growth was not flagged'
+
+        # A worker omitted from one plateau must not disappear from the gate.
+        Write-ResourceSamples
+        $resourcesPath = Join-Path $violationScratch 'resource-samples.jsonl'
+        $withoutWorker = @(Get-Content -LiteralPath $resourcesPath | Where-Object { $_ -notmatch '"vm":"w8"' })
+        [System.IO.File]::WriteAllLines($resourcesPath, [string[]]$withoutWorker)
+        Assert-ResourceGateFails 'Missing worker samples at one plateau passed the growth gate'
+
+        # A worker present only in the first hour is still missing the final
+        # comparison; its early samples must not make the group optional.
+        Write-ResourceSamples
+        $withoutLastHour = @(Get-Content -LiteralPath $resourcesPath | Where-Object {
+            $sample = $_ | ConvertFrom-Json
+            -not ($sample.role -eq 'worker' -and $sample.vm -eq 'w8' -and
+                [DateTimeOffset]$sample.at_utc -ge $end24h.AddMinutes(-60))
+        })
+        [System.IO.File]::WriteAllLines($resourcesPath, [string[]]$withoutLastHour)
+        Assert-ResourceGateFails 'A worker missing the last-hour plateau samples passed the growth gate'
 
         # Missing resource evidence fails rather than passing vacuously
         Remove-Item -LiteralPath (Join-Path $violationScratch 'resource-samples.jsonl')
@@ -206,7 +247,7 @@ try {
         # A full-length run reported as incomplete still meets the duration gate
         $vResult.status = 'incomplete'
         [System.IO.File]::WriteAllText((Join-Path $violationScratch 'result.json'), ($vResult | ConvertTo-Json))
-        $incompleteSummary = & $analyzer -EvidenceDirectory $violationScratch -AllowPartial
+        $incompleteSummary = & $analyzer -EvidenceDirectory $violationScratch -ExpectedCandidateSha256 $candidateSha256 -AllowPartial
         if (-not $incompleteSummary.gates.gate_4_1_duration_24h.passed) {
             throw 'A 24-hour incomplete run was reported as failing the duration gate'
         }
@@ -218,17 +259,51 @@ try {
         $failedBatchEvents = @($eventsList | Where-Object { $_ -notmatch '"vm_count":8' }) +
             @(([ordered]@{ vm_count = 8; batch_wall_ms = 10.0; outcome = 'failed' } | ConvertTo-Json -Compress))
         [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'events.jsonl'), [string[]]$failedBatchEvents)
-        $batchSummary = & $analyzer -EvidenceDirectory $violationScratch -AllowPartial
+        $batchSummary = & $analyzer -EvidenceDirectory $violationScratch -ExpectedCandidateSha256 $candidateSha256 -AllowPartial
         if ($batchSummary.gates.gate_4_2_lifecycle_batches.passed) { throw 'A failed lifecycle batch counted as passed' }
+        [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'events.jsonl'), $eventsList.ToArray())
+
+        # A claimed restart outcome is insufficient without the measured
+        # recovery time, WHP probes, smoke result and worker cleanup.
+        foreach ($bad in @(
+            @{ field = 'elapsed_ms'; remove = $true },
+            @{ field = 'elapsed_ms'; value = 600001 },
+            @{ field = 'elapsed_ms'; value = 'NaN' },
+            @{ field = 'preflight_exit'; value = 1 },
+            @{ field = 'postflight_exit'; value = 1 },
+            @{ field = 'smoke_passed'; value = $false },
+            @{ field = 'orphan_processes'; value = 1 },
+            @{ field = 'post_boot_utc'; value = $start24h.AddDays(-1).ToString('o') },
+            @{ field = 'post_boot_utc'; value = $end24h.AddMinutes(-6).ToString('o') },
+            @{ field = 'restart_requested_utc'; remove = $true }
+        )) {
+            $record = [ordered]@{
+                drill = 'host-restart'; outcome = 'passed'; elapsed_ms = 250000
+                preflight_exit = 0; postflight_exit = 0; smoke_passed = $true
+                orphan_processes = 0
+                pre_boot_utc = $start24h.AddDays(-1).ToString('o')
+                restart_requested_utc = $end24h.AddMinutes(-5).ToString('o')
+                post_boot_utc = $end24h.AddMinutes(-4).ToString('o')
+            }
+            if ($bad.ContainsKey('remove')) { $record.Remove($bad.field) }
+            else { $record[$bad.field] = $bad.value }
+            $eventsList[8] = $record | ConvertTo-Json -Compress
+            [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'events.jsonl'), $eventsList.ToArray())
+            $restartSummary = & $analyzer -EvidenceDirectory $violationScratch -ExpectedCandidateSha256 $candidateSha256 -AllowPartial
+            if ($restartSummary.gates.gate_4_5_host_restart_drill.passed) {
+                throw "Host restart with invalid $($bad.field) passed its gate"
+            }
+        }
+        $eventsList[8] = $restart | ConvertTo-Json -Compress
         [System.IO.File]::WriteAllLines((Join-Path $violationScratch 'events.jsonl'), $eventsList.ToArray())
 
         # Clean 24-hour pass with memory growth within 8 MiB (+2 MiB) and handles (+2)
         Write-ResourceSamples
-        $passSummary = & $analyzer -EvidenceDirectory $violationScratch -AllowPartial
+        $passSummary = & $analyzer -EvidenceDirectory $violationScratch -ExpectedCandidateSha256 $candidateSha256 -AllowPartial
         if (-not $passSummary.overall_passed) {
             throw "Synthetic 24h pass failed gates: $($passSummary.failed_gates -join ', ')"
         }
-        & $acceptance -EvidenceDirectory $violationScratch | Out-Null
+        & $acceptance -EvidenceDirectory $violationScratch -ExpectedCandidateSha256 $candidateSha256 | Out-Null
     } finally {
         Remove-Item -LiteralPath $violationScratch -Recurse -Force -ErrorAction SilentlyContinue
     }

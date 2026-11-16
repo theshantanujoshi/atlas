@@ -39,8 +39,15 @@ function New-AtlasSupervisor {
     .DESCRIPTION
     The supervisor is started with redirected standard streams: commands are
     written to its standard input and one JSON event is read back per command
-    from its standard output. Standard error is drained on a background task so
-    that diagnostics never block the command channel.
+    from its standard output.
+
+    Standard error is deliberately not redirected. The supervisor writes one
+    structured diagnostic line per failure, and the adapter lives for as long
+    as the service does, so a redirected stream would accumulate every
+    diagnostic the supervisor ever wrote in the adapter's memory with no
+    bound. The supervisor inherits the adapter's error stream instead: the
+    diagnostics still reach the operator's error log, and the adapter keeps no
+    copy of them.
     #>
     [CmdletBinding()]
     param(
@@ -57,16 +64,14 @@ function New-AtlasSupervisor {
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
+    # Inherited, never redirected: see the note above.
+    $start.RedirectStandardError = $false
     $start.CreateNoWindow = $true
     $process = [System.Diagnostics.Process]::new()
     $process.StartInfo = $start
     if (-not $process.Start()) { throw 'The Atlas supervisor did not start.' }
-    $stderrTask = $process.StandardError.ReadToEndAsync()
     return [pscustomobject]@{
         Process = $process
-        StderrTask = $stderrTask
-        Diagnostics = [System.Collections.Generic.List[string]]::new()
     }
 }
 
@@ -83,7 +88,7 @@ function Read-AtlasSupervisorEvent {
 
     $task = $Supervisor.Process.StandardOutput.ReadLineAsync()
     if (-not $task.Wait($TimeoutMilliseconds)) {
-        throw 'The Atlas supervisor did not answer within the control bound.'
+        throw [System.TimeoutException]::new('The Atlas supervisor did not answer within the control bound.')
     }
     $line = $task.Result
     if ($null -eq $line) {
@@ -115,10 +120,26 @@ function Send-AtlasSupervisorCommand {
         throw 'The Atlas supervisor command lock timed out.'
     }
     try {
+        if ($null -ne $Supervisor.PSObject.Properties['CommandChannelRetired'] -and
+            [bool]$Supervisor.CommandChannelRetired) {
+            throw 'The Atlas supervisor command channel was retired after a timeout.'
+        }
         if ($Supervisor.Process.HasExited) { throw 'The Atlas supervisor is not running.' }
         $Supervisor.Process.StandardInput.WriteLine($Command)
         $Supervisor.Process.StandardInput.Flush()
         return Read-AtlasSupervisorEvent -Supervisor $Supervisor -TimeoutMilliseconds $TimeoutMilliseconds
+    } catch [System.TimeoutException] {
+        # The read is still pending. A late reply must never be consumed as the
+        # response to a later command, so retire the channel before releasing
+        # the lock and stop the supervisor that owns it.
+        $Supervisor | Add-Member -NotePropertyName CommandChannelRetired -NotePropertyValue $true -Force
+        try {
+            if (-not $Supervisor.Process.HasExited) {
+                $Supervisor.Process.Kill($true)
+                $null = $Supervisor.Process.WaitForExit(5000)
+            }
+        } catch { }
+        throw
     } finally {
         # Release returns the previous count. Its value must not reach the
         # output stream, or it would be returned to the caller alongside the
@@ -156,16 +177,36 @@ function Get-AtlasVmName {
     Derives the Atlas VM name for a job.
     .DESCRIPTION
     The name is derived from the job key and is always a valid Atlas name:
-    lowercase letters, digits and dashes, 32 characters or fewer.
+    valid VM-name characters, 32 characters or fewer.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$JobKey,
         [string]$Prefix = 'gh'
     )
-    $name = "$Prefix-$($JobKey.Substring(0, 24))"
-    if ($name.Length -gt 32) { $name = $name.Substring(0, 32) }
-    return $name
+    if ($Prefix -cnotmatch '^[a-z0-9][a-z0-9_.-]{0,6}$') {
+        throw 'The Atlas VM name prefix must be one to seven valid VM-name characters.'
+    }
+    return "$Prefix-$($JobKey.Substring(0, 24))"
+}
+
+function Test-AtlasVmName {
+    <#
+    .SYNOPSIS
+    Reports whether a name is one the Atlas supervisor accepts for a VM.
+    .DESCRIPTION
+    The adapter interpolates the VM name into a whitespace-delimited
+    supervisor command. The name is therefore validated against the shape the
+    supervisor itself enforces, so that a malformed name can never become
+    extra command arguments. This is the adapter's own boundary, not the
+    callee's.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$VmName)
+
+    if ([string]::IsNullOrWhiteSpace($VmName)) { return $false }
+    if ($VmName.Length -gt 32) { return $false }
+    return $VmName -cmatch '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
 }
 
 function Invoke-AtlasAdapterVerb {
@@ -188,9 +229,19 @@ function Invoke-AtlasAdapterVerb {
         [Parameter(Mandatory)][object]$Supervisor
     )
 
+    # Every verb except health names a VM. The name is validated here, before
+    # it is interpolated into a supervisor command, so that a malformed name
+    # cannot inject extra arguments into that command.
+    if ($Verb -ne 'health' -and -not (Test-AtlasVmName -VmName $VmName)) {
+        throw "The VM name for '$Verb' is malformed."
+    }
+
     switch ($Verb) {
         'health' {
             $event = Send-AtlasSupervisorCommand -Supervisor $Supervisor -Command 'list'
+            if ([string]$event.event -cne 'list') {
+                throw 'The Atlas supervisor did not return a list event.'
+            }
             return [pscustomobject]@{
                 ok = $true
                 supervisor_pid = $Supervisor.Process.Id
@@ -200,7 +251,6 @@ function Invoke-AtlasAdapterVerb {
             }
         }
         'submit' {
-            if ([string]::IsNullOrWhiteSpace($VmName)) { throw 'submit requires a VM name.' }
             if ([string]::IsNullOrWhiteSpace($WorkloadId)) { throw 'submit requires a workload identifier.' }
             $workload = Resolve-AtlasWorkload -WorkloadId $WorkloadId
             # Submit is idempotent. If the guest already exists, from an
@@ -225,7 +275,6 @@ function Invoke-AtlasAdapterVerb {
             return [pscustomobject]@{ ok = $true; snapshot = $started }
         }
         'inspect' {
-            if ([string]::IsNullOrWhiteSpace($VmName)) { throw 'inspect requires a VM name.' }
             $event = Send-AtlasSupervisorCommand -Supervisor $Supervisor -Command "inspect $VmName"
             if ([string]$event.event -eq 'error') {
                 return [pscustomobject]@{ ok = $false; error = [string]$event.message; stage = 'inspect' }
@@ -233,7 +282,6 @@ function Invoke-AtlasAdapterVerb {
             return [pscustomobject]@{ ok = $true; snapshot = $event }
         }
         'cancel' {
-            if ([string]::IsNullOrWhiteSpace($VmName)) { throw 'cancel requires a VM name.' }
             $event = Send-AtlasSupervisorCommand -Supervisor $Supervisor -Command "stop $VmName"
             if ([string]$event.event -eq 'error') {
                 return [pscustomobject]@{ ok = $false; error = [string]$event.message; stage = 'stop' }
@@ -241,7 +289,6 @@ function Invoke-AtlasAdapterVerb {
             return [pscustomobject]@{ ok = $true; snapshot = $event }
         }
         'result' {
-            if ([string]::IsNullOrWhiteSpace($VmName)) { throw 'result requires a VM name.' }
             $event = Send-AtlasSupervisorCommand -Supervisor $Supervisor -Command "inspect $VmName"
             if ([string]$event.event -eq 'error') {
                 return [pscustomobject]@{ ok = $false; error = [string]$event.message; stage = 'result' }
@@ -250,7 +297,6 @@ function Invoke-AtlasAdapterVerb {
             return [pscustomobject]@{ ok = $true; terminal = $terminal; snapshot = $event }
         }
         'delete' {
-            if ([string]::IsNullOrWhiteSpace($VmName)) { throw 'delete requires a VM name.' }
             $event = Send-AtlasSupervisorCommand -Supervisor $Supervisor -Command "delete $VmName"
             if ([string]$event.event -eq 'error') {
                 return [pscustomobject]@{ ok = $false; error = [string]$event.message; stage = 'cleanup' }
@@ -338,9 +384,16 @@ function Read-AtlasPipeLine {
     Reads one newline-terminated line from a pipe, with a size cap and a deadline.
     .DESCRIPTION
     The adapter must never block forever on a client that connects and then
-    says nothing: a single such client would wedge every later request. The
-    read is therefore bounded in both size and time, and a partial line is
+    says nothing: a single such client would wedge every later request.
+    The read is therefore bounded in both size and time, and a partial line is
     discarded rather than completed.
+
+    A named pipe cannot time a blocking read: NamedPipeServerStream reports
+    CanTimeout = False and rejects ReadTimeout. The bound is therefore
+    enforced with an asynchronous read and a bounded wait. When the bound is
+    reached the pending read is cancelled by disposing the stream, and a
+    System.TimeoutException is thrown. The caller must then arm a fresh pipe
+    instance before it serves the next client.
     #>
     [CmdletBinding()]
     param(
@@ -353,10 +406,23 @@ function Read-AtlasPipeLine {
     $buffer = [System.Collections.Generic.List[byte]]::new()
     $one = [byte[]]::new(1)
     while ($buffer.Count -lt $MaxBytes) {
-        if ([DateTime]::UtcNow -ge $deadline) {
-            throw 'The request line did not arrive within the control bound.'
+        $remaining = ($deadline - [DateTime]::UtcNow).TotalMilliseconds
+        if ($remaining -le 0) { break }
+        $task = $Stream.ReadAsync($one, 0, 1)
+        $completed = $false
+        try {
+            $completed = $task.Wait([int][math]::Min($remaining, 60000))
+        } catch {
+            # The read faulted: the original error is rethrown below.
+            $completed = $true
         }
-        $read = $Stream.Read($one, 0, 1)
+        if (-not $completed) {
+            # The only way to cancel a pending named-pipe read is to close the
+            # handle, so the stream is disposed here and the caller re-arms.
+            try { $Stream.Dispose() } catch { }
+            throw [System.TimeoutException]::new('The request line did not arrive within the control bound.')
+        }
+        $read = $task.GetAwaiter().GetResult()
         if ($read -le 0) { break }
         if ($one[0] -eq 10) {
             return [System.Text.Encoding]::UTF8.GetString($buffer.ToArray())
@@ -426,5 +492,5 @@ function Invoke-AtlasPipeRequest {
 Export-ModuleMember -Function @(
     'Get-AtlasPolicy', 'New-AtlasSupervisor', 'Read-AtlasSupervisorEvent', 'Send-AtlasSupervisorCommand',
     'Stop-AtlasSupervisor', 'Get-AtlasVmName', 'Invoke-AtlasAdapterVerb', 'New-AtlasPipeSecurity',
-    'Start-AtlasPipeServer', 'Read-AtlasPipeLine', 'Invoke-AtlasPipeRequest'
+    'Start-AtlasPipeServer', 'Read-AtlasPipeLine', 'Invoke-AtlasPipeRequest', 'Test-AtlasVmName'
 )

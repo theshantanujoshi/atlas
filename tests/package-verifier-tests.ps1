@@ -11,6 +11,18 @@ $verification = Join-Path $stage 'verification'
 $commit = '0123456789abcdef0123456789abcdef01234567'
 $junitPath = Join-Path $verification 'ctest-results.xml'
 $preflightPath = Join-Path $verification 'whp-preflight.json'
+$registryPath = Join-Path $verification 'ctest-registry.json'
+# The release-critical test set every candidate must carry. The verifier
+# refuses a package whose registry omits one of them.
+$requiredRegistryTests = @(
+    'policy', 'wire', 'wire_fuzz', 'worker_launch', 'workers', 'worker_faults',
+    'worker_terminal_replies', 'recovery_timeout', 'whp_setup', 'whp_smoke',
+    'whp_io', 'whp_lifecycle', 'whp_isolation', 'cli', 'diagnostics',
+    'supervisor_death', 'recovery_drill', 'recovery_tabletop',
+    'whp_probe_contract', 'benchmark_schema', 'benchmark_acceptance',
+    'benchmark_integrity', 'package_verifier', 'github_unit', 'github_pipeline',
+    'adversarial', 'soak_harness', 'soak_installer', 'guest_exit_fuzz', 'doc_links'
+)
 $requiredPayload = @(
     'bin/hybrid_vmm.exe', 'bin/hybrid_benchmark.exe',
     'readme.md', 'architecture.md', 'license',
@@ -27,7 +39,9 @@ $probeOperations = @(
 function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult = '',
                      [bool]$EmptyProbe = $false, [string]$ProbeOs = 'Microsoft Windows 10.0.26300',
                      [bool]$DuplicateProbe = $false, [bool]$Sparse = $false,
-                     [bool]$OmitLicense = $false) {
+                     [bool]$OmitLicense = $false, [string[]]$RegistryTests = $requiredRegistryTests,
+                     [bool]$DuplicateCase = $false, [bool]$OmitRegistry = $false,
+                     [string[]]$RegistryFileTests) {
     if (Test-Path -LiteralPath $stage) {
         $resolvedStage = [System.IO.Path]::GetFullPath($stage)
         if (-not $resolvedStage.StartsWith($fixtureRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -54,9 +68,30 @@ function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult =
     $secondXml = if ($SecondResult) {
         "<testcase name=`"$SecondCase`">$SecondResult</testcase>"
     } else { "<testcase name=`"$SecondCase`"/>" }
-    "<testsuite tests=`"2`" failures=`"0`" skipped=`"0`"><testcase name=`"policy`"/>$secondXml</testsuite>" |
+    # The bundled JUnit must cover exactly the bundled CTest registry, and the
+    # registry must carry every release-critical test.
+    $caseXml = [System.Text.StringBuilder]::new()
+    foreach ($name in @($RegistryTests)) {
+        $inner = if ($name -ceq $SecondCase) { $SecondResult } else { '' }
+        $null = $caseXml.Append("<testcase name=`"$name`">$inner</testcase>")
+    }
+    $caseCount = @($RegistryTests).Count
+    if ($DuplicateCase) {
+        # A repeated case name must be rejected as a duplicate.
+        $null = $caseXml.Append("<testcase name=`"$($RegistryTests[0])`"/>")
+        $caseCount++
+    }
+    "<testsuite tests=`"$caseCount`" failures=`"0`" skipped=`"0`">$($caseXml.ToString())</testsuite>" |
         Set-Content -LiteralPath $junitPath -Encoding utf8NoBOM
-    $manifestFiles = @('verification/ctest-results.xml', 'verification/whp-preflight.json')
+    $registryTests = if ($null -eq $RegistryFileTests) { @($RegistryTests) } else { @($RegistryFileTests) }
+    [ordered]@{ schema_version = 1; generated_from = 'ctest --show-only=json-v1'; tests = @($registryTests) } |
+        ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $registryPath -Encoding utf8NoBOM
+    $manifestFiles = @('verification/ctest-results.xml', 'verification/whp-preflight.json',
+        'verification/ctest-registry.json')
+    if ($OmitRegistry) {
+        $manifestFiles = @($manifestFiles | Where-Object { $_ -ne 'verification/ctest-registry.json' })
+        Remove-Item -LiteralPath $registryPath -Force -ErrorAction SilentlyContinue
+    }
     if (-not $Sparse) {
         $manifestFiles += @($requiredPayload | Where-Object { -not ($OmitLicense -and $_ -eq 'license') })
     }
@@ -72,7 +107,7 @@ function New-Archive([string]$Name, [string]$SecondCase, [string]$SecondResult =
         schema_version = 1
         commit = $commit
         host = [ordered]@{ os_version = '10.0.26300.0'; architecture = 'x64'; matrix_row = 'A' }
-        ctest = [ordered]@{ tests = 2; failures = 0; errors = 0; skipped = 0 }
+        ctest = [ordered]@{ tests = $caseCount; failures = 0; errors = 0; skipped = 0 }
         whp_preflight = [ordered]@{ success = $true; partition_probe = 'passed' }
         files = @($files)
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stage 'manifest.json') -Encoding utf8NoBOM
@@ -111,16 +146,42 @@ if ($sparse.exit -eq 0 -or $sparse.output -notmatch 'required payload') {
     throw "Package without executables and operator documents was accepted: $($sparse.output)"
 }
 $valid = Invoke-Verification (New-Archive 'valid' 'wire')
-if ($valid.exit -ne 0 -or $valid.output -notmatch 'verified_files=14') {
+if ($valid.exit -ne 0 -or $valid.output -notmatch 'verified_files=15') {
     throw "Valid package was rejected: $($valid.output)"
 }
 $withoutLicense = Invoke-Verification (New-Archive 'without-license' 'wire' '' $false 'Microsoft Windows 10.0.26300' $false $false $true)
 if ($withoutLicense.exit -eq 0 -or $withoutLicense.output -notmatch 'required payload') {
     throw "Package without the licence notice was accepted: $($withoutLicense.output)"
 }
-$duplicate = Invoke-Verification (New-Archive 'duplicate' 'policy')
+$duplicate = Invoke-Verification (New-Archive -Name 'duplicate' -SecondCase 'policy' -DuplicateCase $true)
 if ($duplicate.exit -eq 0 -or $duplicate.output -notmatch 'duplicate CTest case name') {
     throw "Duplicate CTest case name was accepted or misdiagnosed: $($duplicate.output)"
+}
+# A registry that omits a release-critical test must be refused: a candidate
+# must not be able to claim the release contract's gates with a shorter
+# test set.
+$thinRegistry = @($requiredRegistryTests | Where-Object { $_ -ne 'whp_smoke' })
+$thin = Invoke-Verification (New-Archive -Name 'thin-registry' -SecondCase 'wire' -RegistryTests $thinRegistry)
+if ($thin.exit -eq 0 -or $thin.output -notmatch 'release-critical') {
+    throw "A package whose registry omits a release-critical test was accepted: $($thin.output)"
+}
+foreach ($newGate in @('adversarial', 'soak_harness', 'soak_installer', 'guest_exit_fuzz', 'doc_links')) {
+    $omitted = @($requiredRegistryTests | Where-Object { $_ -ne $newGate })
+    $result = Invoke-Verification (New-Archive -Name "without-$newGate" -SecondCase 'wire' -RegistryTests $omitted)
+    if ($result.exit -eq 0 -or $result.output -notmatch 'release-critical') {
+        throw "A package without $newGate was accepted: $($result.output)"
+    }
+}
+# A registry that disagrees with the bundled JUnit must be refused.
+$mismatched = Invoke-Verification (New-Archive -Name 'mismatched-registry' -SecondCase 'wire' `
+    -RegistryFileTests ($requiredRegistryTests + 'unlisted_test'))
+if ($mismatched.exit -eq 0 -or $mismatched.output -notmatch 'registry') {
+    throw "A package whose registry disagrees with its JUnit was accepted: $($mismatched.output)"
+}
+# A package that carries no registry at all must be refused.
+$noRegistry = Invoke-Verification (New-Archive -Name 'no-registry' -SecondCase 'wire' -OmitRegistry $true)
+if ($noRegistry.exit -eq 0 -or $noRegistry.output -notmatch 'registry|required payload') {
+    throw "A package without a CTest registry was accepted: $($noRegistry.output)"
 }
 foreach ($resultElement in @('failure', 'error', 'skipped')) {
     $hiddenResult = Invoke-Verification (New-Archive "hidden-$resultElement" 'wire' "<$resultElement/>")

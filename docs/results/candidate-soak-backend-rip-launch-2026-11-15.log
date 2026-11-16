@@ -1,0 +1,3 @@
+2026-11-15T16:11:14.1476751Z Waiting for the exact 2026-11-15 old-candidate soak process.
+2026-11-15T16:41:35.6215210Z Old-candidate soak process exited.
+2026-11-15T16:41:35.6743582Z Starting 1440-minute run-soak.ps1 on SHA-256 926bfd7f1cfbaf8a665eef02097e98213b61d843f2d0ce29d3eadb77c7ed00b7.

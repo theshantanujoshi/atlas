@@ -1,0 +1,434 @@
+Start testing: Nov 15 21:55 India Standard Time
+----------------------------------------------------------
+1/31 Testing: policy
+1/31 Test: policy
+Command: "D:/hypervisor/build/audit1/Release/policy_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"policy" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+PASS accepts documented default VM
+PASS accepts permitted name punctuation
+PASS accepts 32-character name
+PASS rejects empty name
+PASS rejects 33-character name
+PASS rejects space in name
+PASS rejects path separator
+PASS rejects non-ASCII name
+PASS rejects punctuation at start
+PASS rejects unknown payload
+PASS rejects empty payload
+PASS accepts loop payload
+PASS benchmark payload has known 100000000-step checksums
+PASS accepts minimum RAM
+PASS accepts maximum RAM
+PASS rejects zero RAM
+PASS rejects RAM below guest layout
+PASS rejects unaligned RAM
+PASS rejects oversized RAM
+PASS accepts shortest deadline
+PASS accepts longest deadline
+PASS rejects zero deadline
+PASS rejects excessive deadline
+PASS admits first VM
+PASS admits eighth VM at total limit
+PASS rejects ninth VM
+PASS rejects byte beyond total limit
+PASS rejects overflow in budget sum
+PASS rejects empty requested allocation
+PASS accepts range ending at capacity
+PASS accepts full range
+PASS rejects empty range
+PASS rejects range starting at capacity
+PASS rejects range crossing capacity
+PASS rejects unsigned range overflow
+35 passed; 0 failed
+<end of output>
+Test time =   0.28 sec
+----------------------------------------------------------
+Test Passed.
+"policy" end time: Nov 15 21:55 India Standard Time
+"policy" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/31 Testing: wire
+2/31 Test: wire
+Command: "D:/hypervisor/build/audit1/Release/wire_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"wire" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+PASS literal wire fixtures, bounded lengths, enums, every truncated prefix, trailing data and nonfinite timings
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"wire" end time: Nov 15 21:55 India Standard Time
+"wire" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/31 Testing: wire_fuzz
+3/31 Test: wire_fuzz
+Command: "D:/hypervisor/build/audit1/Release/wire_fuzz.exe"
+Directory: D:/hypervisor/build/audit1
+"wire_fuzz" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+SEED name=inspect-header hex=48565031030000000500000000000000
+SEED name=configure-header hex=48565031030000000200000080000000
+SEED name=smoke-config hex=0400000066757a7a05000000736d6f6b650000100000000000d007000078563412
+SEED name=stopped-reply hex=010000000400000066757a7a05000000736d6f6b650000100000000000d007000078563412040000000000000000000000000000002a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f0bf00000000000000000000000000000000000000000000000000000000000000000000000000000000010000002a0000000000000000
+SEED name=failed-reply hex=000000000400000066757a7a05000000736d6f6b650000100000000000d007000078563412050000000200000006000000000000002a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f0bf00000000000000000000000000000000000000000000000000000000000000000000000000000000010000002a000000000d000000776f726b6572206661696c6564
+PASS wire-fuzz campaign_seed=183731704963113 cases_per_seed=10000 total=50000 accepted=6166 rejected=43834
+<end of output>
+Test time =   0.33 sec
+----------------------------------------------------------
+Test Passed.
+"wire_fuzz" end time: Nov 15 21:55 India Standard Time
+"wire_fuzz" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/31 Testing: worker_launch
+4/31 Test: worker_launch
+Command: "D:/hypervisor/build/audit1/Release/worker_launch_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"worker_launch" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+PASS creation-time worker job assignment and pre-resume verification
+<end of output>
+Test time =   0.07 sec
+----------------------------------------------------------
+Test Passed.
+"worker_launch" end time: Nov 15 21:55 India Standard Time
+"worker_launch" time elapsed: 00:00:00
+----------------------------------------------------------
+
+7/31 Testing: soak_installer
+7/31 Test: soak_installer
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/soak-supervisor-install-tests.ps1" "-Installer" "D:/hypervisor/tools/soak-supervisor-install.ps1"
+Directory: D:/hypervisor/build/audit1
+"soak_installer" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+PASS soak supervisor removal needs no executable; installation still requires one.
+<end of output>
+Test time =   4.30 sec
+----------------------------------------------------------
+Test Passed.
+"soak_installer" end time: Nov 15 21:55 India Standard Time
+"soak_installer" time elapsed: 00:00:04
+----------------------------------------------------------
+
+9/31 Testing: doc_links
+9/31 Test: doc_links
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tools/check-doc-links.ps1" "-Root" "D:/hypervisor"
+Directory: D:/hypervisor/build/audit1
+"doc_links" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+Scanned 110 Markdown documents, 911 relative links.
+All relative links and anchors resolve.
+<end of output>
+Test time =   3.13 sec
+----------------------------------------------------------
+Test Passed.
+"doc_links" end time: Nov 15 21:55 India Standard Time
+"doc_links" time elapsed: 00:00:03
+----------------------------------------------------------
+
+12/31 Testing: worker_terminal_replies
+12/31 Test: worker_terminal_replies
+Command: "D:/hypervisor/build/audit1/Release/worker_tests.exe" "terminal-replies"
+Directory: D:/hypervisor/build/audit1
+"worker_terminal_replies" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported terminal cancellation without a stop command"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported terminal cancellation without a stop command"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal failure lacks a stage or diagnostic"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal failure lacks a stage or diagnostic"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported transient stopping state in a control reply"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported transient stopping state in a control reply"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported nonterminal worker result fields"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported nonterminal worker result fields"}
+{"event":"vm_failure","vm":"terminal","stage":"run","outcome":"failed","message":"Guest failed before cleanup"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Guest failed before cleanup; later worker failure: Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"run","outcome":"failed","message":"Guest failed before cleanup"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Guest failed before cleanup; later worker failure: Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal result changed after completion"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+PASS false terminal start/inspect replies fail closed; valid terminal lifecycle survives
+<end of output>
+Test time =   1.26 sec
+----------------------------------------------------------
+Test Passed.
+"worker_terminal_replies" end time: Nov 15 21:55 India Standard Time
+"worker_terminal_replies" time elapsed: 00:00:01
+----------------------------------------------------------
+
+23/31 Testing: recovery_tabletop
+23/31 Test: recovery_tabletop
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/recovery-tabletop-tests.ps1" "-Recorder" "D:/hypervisor/tools/recovery-tabletop.ps1" "-Executable" "D:/hypervisor/build/audit1/Release/hybrid_vmm.exe" "-PowerShellExecutable" "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-FixtureDirectory" "D:/hypervisor/build/audit1/tabletop fixtures"
+Directory: D:/hypervisor/build/audit1
+"recovery_tabletop" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+PASS partial input preserved, existing record protected, and six cards aligned.
+<end of output>
+Test time =   6.98 sec
+----------------------------------------------------------
+Test Passed.
+"recovery_tabletop" end time: Nov 15 21:55 India Standard Time
+"recovery_tabletop" time elapsed: 00:00:06
+----------------------------------------------------------
+
+24/31 Testing: whp_probe_contract
+24/31 Test: whp_probe_contract
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/probe-whp-tests.ps1" "-Probe" "D:/hypervisor/tools/probe-whp.ps1" "-PowerShellExecutable" "C:/Program Files/PowerShell/7-preview/pwsh.exe"
+Directory: D:/hypervisor/build/audit1
+"whp_probe_contract" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+PASS positive non-S_OK WHP result rejected with exact HRESULT.
+PASS skipped WhatIf partition probe cannot claim success.
+<end of output>
+Test time =   5.81 sec
+----------------------------------------------------------
+Test Passed.
+"whp_probe_contract" end time: Nov 15 21:55 India Standard Time
+"whp_probe_contract" time elapsed: 00:00:05
+----------------------------------------------------------
+
+26/31 Testing: benchmark_acceptance
+26/31 Test: benchmark_acceptance
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-acceptance.ps1" "-Summary" "D:/hypervisor/docs/results/benchmark-summary.json" "-Samples" "D:/hypervisor/docs/results/benchmark-samples.csv"
+Directory: D:/hypervisor/build/audit1
+"benchmark_acceptance" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+PASS benchmark acceptance: 30 samples/configuration, saved hash, overlap, CPU/startup/memory/capacity/console thresholds
+<end of output>
+Test time =   2.12 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_acceptance" end time: Nov 15 21:55 India Standard Time
+"benchmark_acceptance" time elapsed: 00:00:02
+----------------------------------------------------------
+
+27/31 Testing: benchmark_integrity
+27/31 Test: benchmark_integrity
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-integrity-tests.ps1" "-Acceptance" "D:/hypervisor/tests/benchmark-acceptance.ps1" "-Summary" "D:/hypervisor/docs/results/benchmark-summary.json" "-Samples" "D:/hypervisor/docs/results/benchmark-samples.csv" "-FixtureDirectory" "D:/hypervisor/build/audit1/benchmark integrity fixtures" "-PowerShellExecutable" "C:/Program Files/PowerShell/7-preview/pwsh.exe"
+Directory: D:/hypervisor/build/audit1
+"benchmark_integrity" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+PASS inconsistent worker rows, forged summary, and missing first output rejected.
+<end of output>
+Test time =   8.27 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_integrity" end time: Nov 15 21:55 India Standard Time
+"benchmark_integrity" time elapsed: 00:00:08
+----------------------------------------------------------
+
+28/31 Testing: benchmark_summary
+28/31 Test: benchmark_summary
+Command: "D:/python.exe" "-I" "D:/hypervisor/tests/test_summarize_benchmark.py"
+Directory: D:/hypervisor/build/audit1
+"benchmark_summary" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.149s
+
+OK
+<end of output>
+Test time =   0.67 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_summary" end time: Nov 15 21:55 India Standard Time
+"benchmark_summary" time elapsed: 00:00:00
+----------------------------------------------------------
+
+29/31 Testing: package_verifier
+29/31 Test: package_verifier
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/package-verifier-tests.ps1" "-Verifier" "D:/hypervisor/tools/verify-release-package.ps1" "-PowerShellExecutable" "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-FixtureDirectory" "D:/hypervisor/build/audit1/package verifier fixtures"
+Directory: D:/hypervisor/build/audit1
+"package_verifier" start time: Nov 15 21:55 India Standard Time
+Output:
+----------------------------------------------------------
+PASS valid package accepted; duplicate and hidden failed/error/skipped cases rejected.
+<end of output>
+Test time =  37.86 sec
+----------------------------------------------------------
+Test Passed.
+"package_verifier" end time: Nov 15 21:56 India Standard Time
+"package_verifier" time elapsed: 00:00:37
+----------------------------------------------------------
+
+30/31 Testing: github_unit
+30/31 Test: github_unit
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/integration/atlasgithub.unit.ps1"
+Directory: D:/hypervisor/build/audit1
+"github_unit" start time: Nov 15 21:56 India Standard Time
+Output:
+----------------------------------------------------------
+PASS cleartext webhook listener refuses a public bind address
+PASS configured service identity refuses a well-known broad SID
+PASS adapter pipe ACL grants only named identities
+PASS a silent pipe client cannot wedge the bounded pipe read
+atlas-diagnostic
+PASS the adapter does not buffer the supervisor standard error without bound
+PASS the adapter refuses a VM name that could become extra command arguments
+PASS a job cannot be created with a malformed delivery identifier
+PASS integration configuration bounds workers and queued jobs
+PASS restart refuses a recovered backlog above its admission bound
+{"ts":"2026-11-15T16:26:37.4278243+00:00","level":"error","event":"job_execution_failed","error_type":"RuntimeException","job_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+PASS worker records a terminal failure when its policy cannot be loaded
+{"ts":"2026-11-15T16:26:37.6489210+00:00","level":"info","event":"job_pool_started","workers":"1"}
+{"ts":"2026-11-15T16:26:39.7163303+00:00","level":"error","event":"job_worker_stopped","state":"Completed","worker":"0"}
+PASS job manager stops when a worker runspace exits
+PASS webhook signature accepts a correct signature
+PASS webhook signature rejects a tampered body
+PASS webhook signature rejects the wrong secret
+PASS webhook signature rejects a missing or malformed header
+PASS webhook signature accepts the previous secret during a rotation
+PASS constant-time comparison agrees with equality
+PASS redaction removes credential-shaped fields
+PASS redaction bounds long values
+PASS structured logs carry the correlation fields and no secret
+PASS policy resolves a known workload
+PASS policy fingerprint changes when content changes without a version bump
+PASS policy rejects an unknown workload
+PASS policy rejects a table that names an unapproved payload
+PASS policy rejects a table outside the Atlas limits
+PASS policy request validation rejects steering fields
+PASS the job state machine accepts the legal path
+PASS the job state machine refuses an illegal transition
+PASS the job state machine refuses to leave a terminal state
+PASS one service owns a journal until its lease is released
+PASS offline journal preflight preserves job and legacy delivery counts
+PASS offline journal preflight accepts an empty journal
+PASS the journal replays into the same job state
+PASS concurrent workers append complete distinct journal records
+PASS concurrent deliveries to one job remain durable and replayable
+PASS a failed journal write leaves in-memory job state unchanged
+PASS an interrupted final journal line cannot corrupt the next record
+PASS a complete final record that lost only its newline is still durable
+PASS a complete final delivery record that lost only its newline is still durable
+PASS journal replay refuses corruption before the final line
+PASS journal replay refuses inconsistent state transitions
+PASS journal replay refuses a revived terminal job
+PASS journal replay refuses a changed or removed Check Run ID
+PASS journal replay refuses a record with conflicting job identities
+PASS journal replay refuses a changed commit for the same job
+PASS journal replay refuses a changed policy fingerprint
+PASS journal replay refuses removal of an accepted delivery
+PASS a crash before dispatch recovers validated and queued jobs
+PASS a crash during Check Run creation preserves the no-repost marker
+PASS a duplicate delivery is detected
+PASS a transition does not clear the check run identifier or the diagnostic reference
+PASS a durable result whose report failed can be recorded and reported later
+PASS report retries back off and cap journal pressure during an outage
+PASS a reporting failure can end as a cancellation
+PASS a job refuses a malformed commit SHA
+PASS a halted guest with the expected result completes the job
+PASS a halted guest with the wrong result fails the job
+PASS a failed guest keeps the Atlas failure stage
+PASS a cancelled guest is only cancelled when cancellation was requested
+PASS a missing snapshot is a supervisor loss
+PASS a job timeout cannot be reported as guest success
+PASS check conclusions never map an infrastructure failure to success
+PASS check output is bounded and carries no credential
+PASS a reporting retry publishes the durable result, not the transient state
+PASS the job key is stable for the same work and differs for a new commit
+PASS the REST client retries a server error and then succeeds
+PASS the REST client does not retry an authentication failure
+PASS the REST client retries a rate limit and then succeeds
+PASS the REST client gives up after the attempt limit
+PASS background reporting API calls can use a single bounded attempt
+PASS the REST client reports a network interruption after bounded attempts
+PASS a conflicting check update is not treated as a successful report
+PASS a queued Check Run can be recovered by immutable job identity
+PASS an uncertain Check Run create survives delayed lookup visibility
+PASS a failed Check Run creation is never retried blindly
+PASS an ambiguous or unavailable Check Run lookup fails closed
+PASS Check Run recovery searches beyond the first API page
+PASS the secret pair carries the previous secret only during a rotation
+PASS accepted delivery replays from the job journal without a ledger
+PASS recovery refuses one delivery assigned to two jobs
+PASS the delivery ledger records a delivery once
+PASS delivery replay refuses a corrupt complete record
+PASS the webhook reader refuses a body larger than the limit
+PASS the webhook reader refuses chunked transfer encoding
+PASS the webhook reader refuses a request without a content length
+PASS the webhook reader refuses a malformed content length
+PASS the webhook reader refuses a repeated header
+PASS the webhook reader accepts a case-insensitive content length
+PASS a signed payload becomes a job request
+PASS a delivery with GitHub header casing becomes a job request
+PASS a completed check suite does not create a job
+PASS pull request webhooks are outside the least privilege event scope
+PASS a payload whose commit is not a full SHA is refused
+PASS a signed malformed JSON payload is refused
+PASS a signed payload with a malformed installation identifier is refused
+PASS a payload whose repository name is malformed is refused
+PASS repository path segments cannot be dot or dot-dot
+PASS an installation event is acknowledged without creating work
+PASS a signed ping is acknowledged without creating work
+PASS an unsigned ping is refused
+PASS an event outside the allowlist is refused
+PASS concurrent first access creates one shared state
+PASS the shared state is visible in another runspace
+{"ts":"2026-11-15T16:26:52.6877827+00:00","level":"info","event":"job_cancellation_requested","job_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+PASS a cancellation request is recorded and read back
+PASS the App JWT is a well formed RS256 token
+PASS the App JWT refuses a missing key file
+PASS a timed out supervisor lock is not released by its waiter
+{"ts":"2026-11-15T16:26:52.9148704+00:00","level":"error","event":"job_execution_failed","error_type":"RuntimeException","job_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+PASS worker exception with an existing Check Run records an infrastructure result
+PASS terminal guest recovery refuses success when VM deletion fails
+PASS a recovered running guest reuses its Check Run and original deadline
+PASS the pipe client returns the adapter reply, not the transport envelope
+PASS the pipe client throws when the adapter refuses the request
+PASS unit suite: 112 cases
+<end of output>
+Test time =  22.24 sec
+----------------------------------------------------------
+Test Passed.
+"github_unit" end time: Nov 15 21:56 India Standard Time
+"github_unit" time elapsed: 00:00:22
+----------------------------------------------------------
+
+End testing: Nov 15 21:56 India Standard Time
+
+benchmark =  11.07 sec*proc
+
+documentation =   3.13 sec*proc
+
+fuzz =   0.33 sec*proc
+
+integration =  22.24 sec*proc
+
+package =  37.86 sec*proc
+
+policy =  93.35 sec*proc
+
+process =   1.33 sec*proc
+
+recovery =   6.98 sec*proc
+
+soak =   4.30 sec*proc
+

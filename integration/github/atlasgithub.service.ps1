@@ -132,13 +132,14 @@ $managerHandle = $manager.BeginInvoke()
 $controlShutdown = [System.Threading.CancellationTokenSource]::new()
 $control = [PowerShell]::Create()
 $null = $control.AddScript({
-    param($PipeName, $Secret, $Jobs, $Shutdown, $IntegrationRoot)
+    param($PipeName, $Secret, $Jobs, $Shutdown, $JournalPath, $IntegrationRoot)
     Import-Module (Join-Path $IntegrationRoot 'atlasgithub.common.psm1') -Force
     Import-Module (Join-Path $IntegrationRoot 'atlasgithub.atlas.psm1') -Force
     Import-Module (Join-Path $IntegrationRoot 'atlasgithub.service.psm1') -Force
-    Start-AtlasControlPipe -PipeName $PipeName -Secret $Secret -Jobs $Jobs -Shutdown $Shutdown
+    Start-AtlasControlPipe -PipeName $PipeName -Secret $Secret -Jobs $Jobs -Shutdown $Shutdown `
+        -JournalPath $JournalPath
 })
-foreach ($argument in @($controlPipeName, $pipeSecret, $jobs, $controlShutdown, $IntegrationRoot)) {
+foreach ($argument in @($controlPipeName, $pipeSecret, $jobs, $controlShutdown, $journalPath, $IntegrationRoot)) {
     $null = $control.AddArgument($argument)
 }
 $controlHandle = $control.BeginInvoke()
@@ -166,18 +167,30 @@ try {
         $client = $listener.AcceptTcpClient()
         $client.NoDelay = $true
         $stream = $client.GetStream()
-        $durablyAccepted = $false
+        # A delivery that the client got wrong is permanent: GitHub does not
+        # redeliver a 4xx. A failure on the service side is not permanent, so
+        # it must be answered with a 5xx and must stop the service. Otherwise
+        # a storage error would silently lose the delivery.
+        $clientRejection = $false
         try {
-            $head = Read-AtlasHttpHead -Stream $stream -MaxBytes ([int]$configuration.webhook.max_head_bytes)
-            $request = ConvertTo-AtlasHttpRequest -Head $head
-            if ($request.Method -ne 'POST') { throw 'Only POST is accepted.' }
-            if ($request.Target -ne '/webhook') { throw 'Only the /webhook endpoint is accepted.' }
-            $body = Read-AtlasHttpBody -Stream $stream -Headers $request.Headers -MaxBytes ([int]$configuration.webhook.max_body_bytes)
+            # Everything in this block inspects client-supplied input. Any
+            # failure here is the client's fault and is answered with 400.
+            try {
+                $head = Read-AtlasHttpHead -Stream $stream -MaxBytes ([int]$configuration.webhook.max_head_bytes)
+                $request = ConvertTo-AtlasHttpRequest -Head $head
+                if ($request.Method -ne 'POST') { throw 'Only POST is accepted.' }
+                if ($request.Target -ne '/webhook') { throw 'Only the /webhook endpoint is accepted.' }
+                $body = Read-AtlasHttpBody -Stream $stream -Headers $request.Headers -MaxBytes ([int]$configuration.webhook.max_body_bytes)
 
-            $event = [string]$request.Headers['X-GitHub-Event']
-            $workloadId = if ($workloadByEvent.ContainsKey($event)) { $workloadByEvent[$event] } else { '' }
-            $jobRequest = Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $body `
-                -Secrets $webhookSecrets -WorkloadId $workloadId
+                $event = [string]$request.Headers['X-GitHub-Event']
+                $workloadId = if ($workloadByEvent.ContainsKey($event)) { $workloadByEvent[$event] } else { '' }
+                $jobRequest = Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $body `
+                    -Secrets $webhookSecrets -WorkloadId $workloadId
+            }
+            catch {
+                $clientRejection = $true
+                throw
+            }
 
             if ($jobRequest.kind -ne 'workload') {
                 # Non-requested suite and installation events create no work.
@@ -228,7 +241,6 @@ try {
                 -EventType $jobRequest.event `
                 -PullRequestNumber $jobRequest.pull_request_number -DeliveryId $jobRequest.delivery_id
             $job = Update-AtlasJobState -JournalPath $journalPath -Job $job -To 'VALIDATED'
-            $durablyAccepted = $true
             # The first record already owns this job key and delivery ID. Keep
             # the live indexes in sync before any later journal transition can
             # fail; otherwise a redelivery could append another first record.
@@ -241,7 +253,6 @@ try {
                 $job = Update-AtlasJobState -JournalPath $journalPath -Job $job -To 'REJECTED' `
                     -FailureStage 'queue' -Diagnostic 'The integration queue is full.'
                 Write-AtlasLog -Level 'warn' -Event 'job_rejected_queue_full' -Fields @{ job_id = $jobKey }
-                $durablyAccepted = $false
                 Write-AtlasHttpResponse -Stream $stream -StatusCode 202 -Reason 'Accepted'
                 continue
             }
@@ -253,19 +264,24 @@ try {
                 repository_id = $jobRequest.repository_id; commit_sha = $jobRequest.commit_sha
                 workload_id = $jobRequest.workload_id
             }
-            $durablyAccepted = $false
             Write-AtlasHttpResponse -Stream $stream -StatusCode 202 -Reason 'Accepted'
         }
         catch {
-            Write-AtlasLog -Level 'warn' -Event 'webhook_rejected' -Fields @{ error_type = $_.Exception.GetType().Name }
-            if ($durablyAccepted) {
-                # Restart reconciliation can requeue a VALIDATED job. Staying
-                # live would leave it stranded and allow a new delivery to
-                # observe an incomplete acceptance as a duplicate.
+            if ($clientRejection) {
+                Write-AtlasLog -Level 'warn' -Event 'webhook_rejected' -Fields @{ error_type = $_.Exception.GetType().Name }
+                try { Write-AtlasHttpResponse -Stream $stream -StatusCode 400 -Reason 'Bad Request' } catch { }
+            } else {
+                # An internal failure: the journal could not be written, or a
+                # dependency was lost. GitHub treats 4xx as permanent and does
+                # not redeliver it, so the delivery is answered with 503 and
+                # the service stops. Staying live on a broken journal would
+                # lose every later delivery the same way.
+                Write-AtlasLog -Level 'error' -Event 'webhook_ingress_failed' -Fields @{
+                    error_type = $_.Exception.GetType().Name
+                }
                 try { Write-AtlasHttpResponse -Stream $stream -StatusCode 503 -Reason 'Service Unavailable' } catch { }
-                throw 'The service stopped after a durable job acceptance failed to complete.'
+                throw 'The service stopped after an internal failure while accepting a delivery.'
             }
-            try { Write-AtlasHttpResponse -Stream $stream -StatusCode 400 -Reason 'Bad Request' } catch { }
         }
         finally {
             try { $stream.Dispose() } catch { }

@@ -159,7 +159,7 @@ ctest --test-dir build -C Release --output-on-failure            # full suite; n
 ctest --test-dir build -C Release -L policy --output-on-failure  # host-only checks
 ```
 
-The suite registers **26 tests** (25 without Python), of which **14 require WHP**
+The suite registers **31 tests** (30 without Python), of which **17 require WHP**
 and run real guest code. A build or a policy-only run is *not* evidence that
 guests executed. CI runs the policy tests on a GitHub-hosted runner and the full
 suite on a self-hosted WHP runner, because hosted runners have no nested

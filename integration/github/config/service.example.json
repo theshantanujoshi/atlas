@@ -6,8 +6,7 @@
     "max_head_bytes": 65536,
     "max_body_bytes": 1048576,
     "secret_env": "ATLAS_GITHUB_WEBHOOK_SECRET",
-    "previous_secret_env": "",
-    "allowed_events": ["check_suite", "installation", "installation_repositories"]
+    "previous_secret_env": ""
   },
   "github": {
     "api_base_url": "https://api.github.com",
@@ -33,9 +32,7 @@
     "journal_path": "build/atlas-github-jobs.jsonl",
     "max_concurrent": 4,
     "max_queue": 16,
-    "installation_cache_seconds": 60,
-    "job_timeout_margin_seconds": 30,
-    "poll_interval_ms": 50
+    "installation_cache_seconds": 60
   },
   "logging": {
     "level": "info"

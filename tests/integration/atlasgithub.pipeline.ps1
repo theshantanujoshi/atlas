@@ -96,6 +96,7 @@ $testWorkload = @($testPolicy.workloads | Where-Object { $_.id -eq 'atlas-ci-v1'
 $testWorkload.description = 'The bounded virtualization check using the benchmark payload for the pipeline cancellation test.'
 $testWorkload.payload = 'benchmark'
 $testWorkload.deadline_ms = 60000
+$testWorkload.job_timeout_ms = 90000
 $testWorkload.expect.rax = [int][AtlasPipelineBenchmark]::Expected(0)
 $testPolicyPath = Join-Path $WorkRoot 'workloads.json'
 $testPolicy | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $testPolicyPath -Encoding utf8NoBOM
@@ -117,7 +118,7 @@ function Send-Webhook([int]$Port, [string]$Body, [string]$Secret, [string]$Event
     # Every delivery gets its own identifier unless the caller names one.
     # The service accepts a delivery at most once, so a test that reuses an
     # identifier is testing the deduplication rather than a new job.
-    if ([string]::IsNullOrWhiteSpace($Delivery)) { $Delivery = ([guid]::NewGuid().ToString('N')) }
+    if ([string]::IsNullOrWhiteSpace($Delivery)) { $Delivery = ([guid]::NewGuid().ToString()) }
     $signature = Get-AtlasHmacSignature -Body ([System.Text.Encoding]::UTF8.GetBytes($Body)) -Secret $Secret
     $head = "POST /webhook HTTP/1.1`r`n" +
         "Host: 127.0.0.1:$Port`r`n" +
@@ -147,7 +148,7 @@ function Send-OversizedWebhookHead([int]$Port) {
         "Content-Type: application/json`r`n" +
         "Content-Length: 1048577`r`n" +
         "X-GitHub-Event: check_suite`r`n" +
-        "X-GitHub-Delivery: $([guid]::NewGuid().ToString('N'))`r`n" +
+        "X-GitHub-Delivery: $([guid]::NewGuid().ToString())`r`n" +
         "X-Hub-Signature-256: sha256=$('0' * 64)`r`n`r`n"
     $client = [System.Net.Sockets.TcpClient]::new()
     try {
@@ -172,6 +173,14 @@ function Wait-For([scriptblock]$Condition, [int]$TimeoutSeconds = 60, [string]$M
         Start-Sleep -Milliseconds 100
     }
     throw "Timed out waiting for $Message."
+}
+
+function Get-MockRequestList([object]$State, [string]$Method = '', [string]$PathLike = '') {
+    # Get-AtlasMockRequest deliberately returns its matches as one array object
+    # so an empty result is still an array. Enumerating it here lets the
+    # pipeline tests filter the matches without nesting the array.
+    $matched = Get-AtlasMockRequest -State $State -Method $Method -PathLike $PathLike
+    foreach ($request in $matched) { $request }
 }
 
 function Test-PipePresent([string]$PipeName) {
@@ -228,7 +237,6 @@ try {
             listen_address = '127.0.0.1'; listen_port = $servicePort
             max_head_bytes = 65536; max_body_bytes = 1048576
             secret_env = 'ATLAS_PIPELINE_WEBHOOK_SECRET'
-            allowed_events = @('check_suite', 'installation', 'installation_repositories')
         }
         github = [ordered]@{
             api_base_url = $mock.base_url; api_version = '2022-11-28'
@@ -244,9 +252,9 @@ try {
         policy = [ordered]@{ path = $testPolicyPath }
         jobs = [ordered]@{
             journal_path = (Join-Path $WorkRoot 'jobs.jsonl')
-            max_concurrent = 2; max_queue = 8; job_timeout_margin_seconds = 30
+            max_concurrent = 2; max_queue = 8
             installation_cache_seconds = 0
-            poll_interval_ms = 50
+            max_report_attempts = 3
         }
         logging = [ordered]@{ level = 'info' }
     }
@@ -283,7 +291,7 @@ try {
         state = 'RUNNING'
         result = $null
         failure_stage = $null
-        github_check_run_id = '4242'
+        github_check_run_id = '9002'
         retry_count = 0
         diagnostic_reference = $null
         delivery_ids = @('cccccccc-dddd-eeee-ffff-000000000000')
@@ -314,6 +322,14 @@ try {
         job = $uncertainJob
     }
     ($uncertainEntry | ConvertTo-Json -Compress -Depth 8) | Add-Content -LiteralPath $orphanJournal -Encoding utf8NoBOM
+    # The orphaned job already owns a Check Run in the mock, as a previous
+    # service would have created before it stopped. Reconciliation must report
+    # the recovered infrastructure failure to that same run rather than create
+    # a second one.
+    $mock.check_runs.Add([pscustomobject]@{
+        id = 9002; head_sha = ('b' * 40); name = 'Atlas Virtualization Check'
+        external_id = ('a' * 32); status = 'queued'; app = @{ id = 123456 }
+    })
 
     $serviceOut = Join-Path $WorkRoot 'service.out.txt'
     $serviceErr = Join-Path $WorkRoot 'service.err.txt'
@@ -357,34 +373,45 @@ try {
         }
     }
 
-    Test-Case 'adapter pipe startup failure stops its supervisor' {
+    Test-Case 'a pipe startup failure stops the adapter supervisor' {
         $baseline = @(Get-CimInstance Win32_Process -Filter "Name='hybrid_vmm.exe'" |
             Where-Object { $_.CommandLine -notmatch '--worker' } |
             ForEach-Object { [int]$_.ProcessId })
         $badConfig = $config | ConvertTo-Json -Depth 8 | ConvertFrom-Json
-        $badConfig.atlas.pipe_name = ''
+        $blockedPipe = "atlas-pipeline-blocked-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $badConfig.atlas.pipe_name = $blockedPipe
         $badConfigPath = Join-Path $WorkRoot 'adapter-bad-pipe.json'
         $badConfig | ConvertTo-Json -Depth 8 |
             Set-Content -LiteralPath $badConfigPath -Encoding utf8NoBOM
         $badOut = Join-Path $WorkRoot 'adapter-bad-pipe.out.txt'
         $badErr = Join-Path $WorkRoot 'adapter-bad-pipe.err.txt'
-        $badAdapter = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden `
-            -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f (Join-Path $IntegrationRoot 'atlasgithub.atlasadapter.ps1')),
-                '-Config', ('"{0}"' -f $badConfigPath), '-IntegrationRoot', ('"{0}"' -f $IntegrationRoot)) `
-            -RedirectStandardOutput $badOut -RedirectStandardError $badErr
+        # Hold every instance of the name so that the adapter's pipe creation
+        # fails after it has already started its supervisor. This exercises the
+        # cleanup path, not merely configuration validation.
+        $blockers = @()
+        $badAdapter = $null
         try {
-            Assert-True ($badAdapter.WaitForExit(15000)) 'the adapter with a bad pipe name did not exit'
-            Assert-True ($badAdapter.ExitCode -ne 0) 'the adapter accepted an empty pipe name'
-            Assert-True ((Get-Content -LiteralPath $badErr -Raw) -match 'PipeName') `
-                'the adapter failed before the pipe startup path'
+            for ($i = 0; $i -lt 4; $i++) {
+                $blockers += Start-AtlasPipeServer -PipeName $blockedPipe
+            }
+            $badAdapter = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden `
+                -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f (Join-Path $IntegrationRoot 'atlasgithub.atlasadapter.ps1')),
+                    '-Config', ('"{0}"' -f $badConfigPath), '-IntegrationRoot', ('"{0}"' -f $IntegrationRoot)) `
+                -RedirectStandardOutput $badOut -RedirectStandardError $badErr
+            Assert-True ($badAdapter.WaitForExit(15000)) 'the adapter with an unavailable pipe did not exit'
+            Assert-True ($badAdapter.ExitCode -ne 0) 'the adapter accepted an unavailable pipe'
+            $stderr = Get-Content -LiteralPath $badErr -Raw
+            Assert-True ($stderr -match 'pipe instances are busy|Start-AtlasPipeServer') `
+                "the adapter failed before the pipe startup path: $stderr"
             $after = @(Get-CimInstance Win32_Process -Filter "Name='hybrid_vmm.exe'" |
                 Where-Object { $_.CommandLine -notmatch '--worker' } |
                 ForEach-Object { [int]$_.ProcessId })
             $extra = @($after | Where-Object { $baseline -notcontains $_ })
             Assert-True ($extra.Count -eq 0) 'the failed adapter left an extra Atlas supervisor running'
         } finally {
-            if (-not $badAdapter.HasExited) { $badAdapter.Kill() }
-            $badAdapter.Dispose()
+            if ($null -ne $badAdapter -and -not $badAdapter.HasExited) { $badAdapter.Kill() }
+            if ($null -ne $badAdapter) { $badAdapter.Dispose() }
+            foreach ($blocker in $blockers) { $blocker.Dispose() }
         }
     }
 
@@ -396,14 +423,14 @@ try {
         Assert-True ($response -like 'HTTP/1.1 202*') "the webhook was answered with '$response'"
 
         Assert-True (Wait-For {
-            (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count -ge 1
+            @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count -ge 1
         } 60 'the check run to be created') 'no check run was created'
 
         $completed = Wait-For {
             # The variable is not called $matches: that name is the automatic
             # variable that -match writes to, and using it here would replace
             # the request list with the last match.
-            $allReports = Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*'
+            $allReports = Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*'
             $recorded = @($allReports | Where-Object {
                 $_.body -match $sha -and $_.body -match '"status":"completed"'
             })
@@ -413,7 +440,7 @@ try {
         Assert-True ($completed.body -match 'Atlas Virtualization Check') 'the check title was not set'
         Assert-True ($completed.body -match 'Guest:      matched') "the guest result was not reported: $($completed.body)"
 
-        $created = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs')[0]
+        $created = (Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs')[0]
         Assert-True ($created.body -match '"head_sha":"' + $sha + '"') "the check run was not created for the job's commit: $($created.body)"
         Assert-True ($created.headers['Authorization'] -match 'Bearer ') 'the request carried no bearer token'
     }
@@ -425,7 +452,7 @@ try {
         $jobId = Get-AtlasJobKey -RepositoryId '555111' -CommitSha $sha `
             -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1'
         $mock.check_runs.Add([pscustomobject]@{
-            id = 4242; head_sha = $sha; name = 'Atlas Virtualization Check'
+            id = 9001; head_sha = $sha; name = 'Atlas Virtualization Check'
             external_id = $jobId; status = 'queued'; app = @{ id = 123456 }
         })
         $response = Send-Webhook -Port $servicePort -Body (New-WebhookPayload $sha) -Secret $WebhookSecret
@@ -433,8 +460,8 @@ try {
         $entry = Wait-For {
             Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'COMPLETED'
         } 90 'the recovered run to complete'
-        Assert-True ($entry.job.github_check_run_id -eq '4242') 'the recovered run ID was not journalled'
-        $posts = @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+        Assert-True ($entry.job.github_check_run_id -eq '9001') 'the recovered run ID was not journalled'
+        $posts = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs' |
             Where-Object { $_.body -match $sha })
         Assert-True ($posts.Count -eq 0) 'recovery created a second Check Run'
     }
@@ -444,7 +471,7 @@ try {
             Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'FAILED'
         } 60 'the uncertain create to fail closed'
         Assert-True ($entry.job.failure_stage -eq 'github_api') 'the uncertain create lost its failure stage'
-        $posts = @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+        $posts = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs' |
             Where-Object { $_.body -match $sha })
         Assert-True ($posts.Count -eq 0) 'an uncertain create was posted twice'
     }
@@ -459,47 +486,47 @@ try {
         Assert-True ($second -like 'HTTP/1.1 202*') 'the duplicate delivery was not accepted'
 
         Assert-True (Wait-For {
-            @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+            @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs' |
                 Where-Object { $_.body -match '2222222222222222222222222222222222222222' }).Count -ge 1
         } 60 'the check run for the duplicate SHA') 'no check run was created for the SHA'
 
         # Give the duplicate time to be processed, then confirm no second run.
         Start-Sleep -Seconds 5
-        $created = @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+        $created = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs' |
             Where-Object { $_.body -match '2222222222222222222222222222222222222222' })
         Assert-True ($created.Count -eq 1) "the duplicate delivery produced $($created.Count) check runs"
     }
 
     # -------------------------------------------------------- invalid signature
     Test-Case 'a webhook with an invalid signature is rejected' {
-        $before = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $before = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         $body = New-WebhookPayload '3333333333333333333333333333333333333333'
         $response = Send-Webhook -Port $servicePort -Body $body -Secret 'the-wrong-secret'
         Assert-True ($response -like 'HTTP/1.1 400*') "the unsigned delivery was answered with '$response'"
         Start-Sleep -Seconds 2
-        $after = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $after = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         Assert-True ($after -eq $before) 'a rejected delivery still created a check run'
     }
 
     Test-Case 'a signed malformed JSON webhook is rejected before a job is created' {
-        $before = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $before = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         $response = Send-Webhook -Port $servicePort -Body '{' -Secret $WebhookSecret
         Assert-True ($response -like 'HTTP/1.1 400*') "malformed signed JSON was answered with '$response'"
-        $after = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $after = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         Assert-True ($after -eq $before) 'malformed signed JSON created a Check Run'
     }
 
     Test-Case 'an oversized declared webhook body is rejected before it is read' {
-        $before = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $before = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         $response = Send-OversizedWebhookHead -Port $servicePort
         Assert-True ($response -like 'HTTP/1.1 400*') "oversized declared body was answered with '$response'"
-        $after = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $after = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         Assert-True ($after -eq $before) 'oversized declared body created a Check Run'
     }
 
     Test-Case 'a signed repository dot segment is rejected at live ingress' {
         $sha = 'e5' * 20
-        $before = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $before = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         $payload = New-WebhookPayload $sha | ConvertFrom-Json
         $payload.repository.full_name = '../atlas'
         $body = $payload | ConvertTo-Json -Compress -Depth 8
@@ -509,13 +536,13 @@ try {
         $hasJob = (Test-Path -LiteralPath $journal) -and
             (Select-String -LiteralPath $journal -Pattern $sha -Quiet)
         Assert-True (-not $hasJob) 'the dot-segment repository created a job'
-        $after = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $after = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         Assert-True ($after -eq $before) 'the dot-segment repository created a Check Run'
     }
 
     Test-Case 'a signed malformed installation ID is rejected at live ingress' {
         $sha = 'e6' * 20
-        $before = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $before = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         $payload = New-WebhookPayload $sha | ConvertFrom-Json
         $payload.installation.id = '../987654'
         $body = $payload | ConvertTo-Json -Compress -Depth 8
@@ -525,7 +552,7 @@ try {
         $hasJob = (Test-Path -LiteralPath $journal) -and
             (Select-String -LiteralPath $journal -Pattern $sha -Quiet)
         Assert-True (-not $hasJob) 'the malformed installation ID created a job'
-        $after = (Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count
+        $after = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
         Assert-True ($after -eq $before) 'the malformed installation ID created a Check Run'
     }
 
@@ -551,9 +578,7 @@ try {
         $response = Send-Webhook -Port $servicePort -Body $body -Secret $WebhookSecret
         Assert-True ($response -like 'HTTP/1.1 202*') 'the delivery was not accepted'
         $null = Wait-For {
-            $journal = Join-Path $WorkRoot 'jobs.jsonl'
-            (Test-Path -LiteralPath $journal) -and
-                (Select-String -LiteralPath $journal -Pattern '"to":"REPORTING_FAILED"' -Quiet -ErrorAction SilentlyContinue)
+            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'REPORTING_FAILED'
         } 120 'the job to reach REPORTING_FAILED' 'the job did not reach REPORTING_FAILED'
         $mock.failure_mode = $null
         $mock.failure_count = 0
@@ -579,7 +604,7 @@ try {
                 Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'REPORTING_FAILED'
             } 120 'the Check Run report to become pending'
             $retryBefore = [int]$pending.job.retry_count
-            $patchesBefore = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*').Count
+            $patchesBefore = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*').Count
             $mock.repository_id = 999999
             $mock.failure_mode = $null
             $mock.failure_count = 0
@@ -591,7 +616,7 @@ try {
                 if ($null -ne $entry -and [int]$entry.job.retry_count -gt $retryBefore) { $entry }
             } 60 'the report retry against a changed repository'
             Assert-True ($retry.job.result.job_state -eq 'COMPLETED') 'the durable guest result was lost'
-            $patchesAfter = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*').Count
+            $patchesAfter = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*').Count
             Assert-True ($patchesAfter -eq $patchesBefore) 'the report PATCH reached a different repository ID'
         } finally {
             $mock.repository_id = 555111
@@ -646,7 +671,7 @@ try {
                 'the repository mismatch lost its authorization stage'
             Assert-True ([string]::IsNullOrWhiteSpace([string]$entry.job.github_check_run_id)) `
                 'a Check Run was created for a different repository ID'
-            $lookup = @(Get-AtlasMockRequest -State $mock -Method 'GET' `
+            $lookup = @(Get-MockRequestList -State $mock -Method 'GET' `
                 -PathLike '/repos/atlas-example/atlas-example')
             Assert-True ($lookup.Count -ge 1) 'the repository ID was not checked with GitHub'
         } finally { $mock.repository_id = 555111 }
@@ -690,7 +715,7 @@ try {
         } 60 'the orphaned job to be reconciled' 'the orphaned job was not reconciled'
         Assert-True ($entry.job.failure_stage -eq 'atlas_adapter') "the failure stage was $($entry.job.failure_stage)"
         Assert-True ($null -ne $entry.job.finished_at) 'the reconciled job was not stamped as finished'
-        $allReports = Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*'
+        $allReports = Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*'
         $reports = @($allReports | Where-Object {
             $_.body -match ('b' * 40) -and $_.body -match '"conclusion":"failure"'
         })
@@ -719,7 +744,7 @@ try {
         Assert-True ([string]::IsNullOrEmpty([string]$entry.job.failure_stage)) `
             "the cancelled job kept failure stage '$($entry.job.failure_stage)'"
 
-        $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+        $reports = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
             Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"cancelled"' })
         Assert-True ($reports.Count -ge 1) 'the cancelled job did not conclude its Check Run as cancelled'
         $lateReply = Send-ControlRequest -PipeName $controlPipeName -Secret $PipeSecret -Request @{
@@ -820,10 +845,10 @@ try {
         } 90 'the recovered guest job to complete'
         Assert-True ($completed.job.github_check_run_id -eq $runningEntry.job.github_check_run_id) `
             'restart replaced the original Check Run ID'
-        $created = @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+        $created = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs' |
             Where-Object { $_.body -match $sha })
         Assert-True ($created.Count -eq 1) 'restart created a second Check Run'
-        $reported = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+        $reported = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
             Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"success"' })
         Assert-True ($reported.Count -ge 1) 'recovery did not report the successful guest result'
         $after = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{ verb = 'health' }
@@ -868,7 +893,7 @@ try {
             Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'COMPLETED'
         } 60 'the pending Check Run to complete after restart'
         Assert-True ($reported.job.github_check_run_id -eq $pending.job.github_check_run_id) 'the Check Run ID changed'
-        $created = @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+        $created = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs' |
             Where-Object { $_.body -match $sha })
         Assert-True ($created.Count -eq 1) 'restart created a duplicate Check Run'
         Assert-True (-not (Test-Path -LiteralPath ((Join-Path $WorkRoot 'jobs.jsonl') + '.deliveries'))) `
@@ -877,7 +902,7 @@ try {
             -Secret $WebhookSecret -Delivery $delivery
         Assert-True ($redelivery -like 'HTTP/1.1 202*') 'the journal-backed redelivery was not acknowledged'
         Start-Sleep -Milliseconds 200
-        $created = @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+        $created = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs' |
             Where-Object { $_.body -match $sha })
         Assert-True ($created.Count -eq 1) 'a redelivery after restart created another Check Run'
     }
@@ -898,7 +923,7 @@ try {
             } 90 'the policy drift job to fail closed'
             Assert-True ($entry.job.failure_stage -eq 'policy') `
                 "the drift was not attributed to policy: $($entry.job.failure_stage)"
-            $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+            $reports = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
                 Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"failure"' -and
                     $_.body -match 'Failure stage: policy' })
             Assert-True ($reports.Count -ge 1) 'policy drift did not produce a failure Check Run'
@@ -956,7 +981,7 @@ try {
         } 90 'the killed-worker job to fail'
         Assert-True ($entry.job.failure_stage -eq 'worker') `
             "worker loss was attributed to '$($entry.job.failure_stage)'"
-        $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+        $reports = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
             Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"failure"' -and
                 $_.body -match 'Failure stage: worker' })
         Assert-True ($reports.Count -ge 1) 'worker loss did not conclude the Check Run as failure'
@@ -987,7 +1012,7 @@ try {
             Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'SUPERVISOR_LOST'
         } 90 'the supervisor-loss job to be reported'
         Assert-True ($entry.job.failure_stage -eq 'atlas_adapter') 'supervisor loss lost its infrastructure stage'
-        $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+        $reports = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
             Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"failure"' })
         Assert-True ($reports.Count -ge 1) 'supervisor loss left the Check Run open'
 
@@ -1056,7 +1081,7 @@ try {
         } 90 'the mid-guest supervisor-loss job to be reported'
         Assert-True ($entry.job.failure_stage -eq 'atlas_adapter') `
             "supervisor loss was attributed to '$($entry.job.failure_stage)'"
-        $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+        $reports = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
             Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"failure"' })
         Assert-True ($reports.Count -ge 1) 'mid-guest supervisor loss left the Check Run open'
 
@@ -1089,9 +1114,14 @@ try {
         Assert-True ($response -like 'HTTP/1.1 202*') 'the webhook was not accepted'
         $entry = Wait-For {
             Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'SUPERVISOR_LOST'
-        } 90 'the failed job to be reported'
-        Assert-True ($entry.job.github_check_run_id -eq '4242') 'the failed job lost its check run ID'
-        $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+        } 150 'the failed job to be reported'
+        Assert-True (-not [string]::IsNullOrWhiteSpace([string]$entry.job.github_check_run_id)) `
+            'the failed job lost its check run ID'
+        $remoteRuns = @($mock.check_runs | Where-Object { $_.head_sha -ceq $sha })
+        Assert-True ($remoteRuns.Count -eq 1 -and
+            [string]$entry.job.github_check_run_id -eq [string]$remoteRuns[0].id) `
+            'the failed job did not name the Check Run created for its commit'
+        $reports = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
             Where-Object { $_.body -match '"conclusion":"failure"' })
         Assert-True ($reports.Count -ge 1) 'adapter loss left the check run open'
     }
@@ -1131,7 +1161,7 @@ try {
             Assert-True ($entry.job.result.diagnostic -eq
                 'The Atlas adapter workload policy does not match the accepted policy.') `
                 'the adapter mismatch branch did not run'
-            $reports = @(Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+            $reports = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
                 Where-Object { $_.body -match $sha -and $_.body -match '"conclusion":"failure"' -and
                     $_.body -match 'Failure stage: policy' })
             Assert-True ($reports.Count -ge 1) 'adapter policy drift did not fail the Check Run'
@@ -1227,6 +1257,58 @@ try {
         }
     }
 
+    Test-Case 'an internal journal failure is answered with 5xx so the delivery is redelivered' {
+        # GitHub treats 4xx as permanent and does not redeliver it. A journal
+        # write failure is a service-side failure, so the delivery must be
+        # answered with 5xx and the service must stop rather than run on a
+        # broken journal and lose every later delivery the same way.
+        $faultRoot = Join-Path $WorkRoot 'journal-fault-integration'
+        Copy-Item -LiteralPath $IntegrationRoot -Destination $faultRoot -Recurse
+        $faultModule = Join-Path $faultRoot 'atlasgithub.jobs.psm1'
+        [System.IO.File]::AppendAllText($faultModule,
+            "`nfunction Add-AtlasJournalEntry { throw 'test-owned journal write failure' }`n")
+        $faultConfig = $config | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+        $faultConfig.instance_id = 'pipeline-journal-fault'
+        $faultConfig.webhook.listen_port = Get-FreePort
+        $faultConfig.atlas.pipe_name = "atlas-gh-journal-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $faultConfig.atlas.control_pipe_name = "$($faultConfig.atlas.pipe_name)-control"
+        $faultConfig.jobs.journal_path = Join-Path $WorkRoot 'journal-fault-jobs.jsonl'
+        $faultConfig.jobs.max_concurrent = 1
+        $faultConfigPath = Join-Path $WorkRoot 'journal-fault-service.json'
+        $faultConfig | ConvertTo-Json -Depth 8 |
+            Set-Content -LiteralPath $faultConfigPath -Encoding utf8NoBOM
+        $faultErr = Join-Path $WorkRoot 'journal-fault.err.txt'
+        $faultService = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden `
+            -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f (Join-Path $faultRoot 'atlasgithub.service.ps1')),
+                '-Config', ('"{0}"' -f $faultConfigPath), '-IntegrationRoot', ('"{0}"' -f $faultRoot)) `
+            -RedirectStandardOutput (Join-Path $WorkRoot 'journal-fault.out.txt') `
+            -RedirectStandardError $faultErr
+        try {
+            $sha = 'e9' * 20
+            $response = Send-Webhook -Port $faultConfig.webhook.listen_port -Body (New-WebhookPayload $sha) `
+                -Secret $WebhookSecret
+            Assert-True ($response -notlike 'HTTP/1.1 400*') `
+                "an internal journal failure was answered as a client error: '$response'"
+            Assert-True ($response -like 'HTTP/1.1 5*') `
+                "an internal journal failure was not answered with a 5xx: '$response'"
+            Assert-True (Wait-For { $faultService.Refresh(); $faultService.HasExited } 20 `
+                'the ingress to exit after an internal journal failure') `
+                'the ingress stayed live on a broken journal'
+            Assert-True ($faultService.ExitCode -ne 0) `
+                'the ingress exited successfully after an internal journal failure'
+            $logs = Get-Content -LiteralPath $faultErr -Raw
+            Assert-True ($logs -match 'webhook_ingress_failed') `
+                'the internal failure was not recorded as an ingress failure'
+        } finally {
+            $faultService.Refresh()
+            if (-not $faultService.HasExited) {
+                $faultService.Kill()
+                $null = $faultService.WaitForExit(5000)
+            }
+            $faultService.Dispose()
+        }
+    }
+
     Test-Case 'a failed post-acceptance transition stops ingress and recovers once' {
         $faultRoot = Join-Path $WorkRoot 'acceptance-fault-integration'
         Copy-Item -LiteralPath $IntegrationRoot -Destination $faultRoot -Recurse
@@ -1300,7 +1382,7 @@ try {
             $redelivery = Send-Webhook -Port ([int]$faultConfig.webhook.listen_port) `
                 -Body (New-WebhookPayload $sha) -Secret $WebhookSecret -Delivery $deliveryId
             Assert-True ($redelivery -like 'HTTP/1.1 202*') 'the recovered delivery was not acknowledged'
-            $posts = @(Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs' |
+            $posts = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs' |
                 Where-Object { $_.body -match $sha })
             Assert-True ($posts.Count -eq 1) 'recovery created duplicate Check Runs'
         } finally {

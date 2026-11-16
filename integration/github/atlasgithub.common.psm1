@@ -10,6 +10,62 @@
 Set-StrictMode -Version Latest
 
 $script:Config = $null
+$script:MaxConfigBytes = 262144
+$script:MaxApiResponseBytes = 1048576
+$script:EnvironmentVariableNamePattern = '^[A-Za-z_][A-Za-z0-9_]{0,127}$'
+
+function Test-AtlasLoopbackHost {
+    <#
+    .SYNOPSIS
+    Reports whether a host name is the local host or a loopback address.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$HostName)
+
+    if ([string]::IsNullOrWhiteSpace($HostName)) { return $false }
+    if ($HostName -ieq 'localhost') { return $true }
+    $address = $null
+    if ([System.Net.IPAddress]::TryParse($HostName, [ref]$address)) {
+        return [System.Net.IPAddress]::IsLoopback($address)
+    }
+    return $false
+}
+
+function Assert-AtlasApiBaseUrl {
+    <#
+    .SYNOPSIS
+    Validates and normalises the GitHub API base URL.
+    .DESCRIPTION
+    Every credential in this integration is sent to this URL, so a cleartext
+    or malformed base URL would leak an App JWT or installation token. HTTPS is
+    required for any non-loopback host. Cleartext HTTP is accepted only for a
+    loopback test endpoint, where the bytes cannot leave the machine.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Url)
+
+    if ($Url.Length -gt 2048) { throw "The 'github.api_base_url' value is too long." }
+    $uri = $null
+    if (-not [System.Uri]::TryCreate($Url, [System.UriKind]::Absolute, [ref]$uri)) {
+        throw "The 'github.api_base_url' value must be an absolute URL."
+    }
+    if ($uri.Scheme -cne 'https' -and
+        -not ($uri.Scheme -ceq 'http' -and (Test-AtlasLoopbackHost -HostName $uri.Host))) {
+        throw "The 'github.api_base_url' value must use HTTPS; cleartext HTTP is accepted only for a loopback test endpoint."
+    }
+    if (-not [string]::IsNullOrEmpty($uri.UserInfo) -or
+        -not [string]::IsNullOrEmpty($uri.Query) -or
+        -not [string]::IsNullOrEmpty($uri.Fragment)) {
+        throw "The 'github.api_base_url' value must not carry credentials, a query or a fragment."
+    }
+    return $uri.GetLeftPart([System.UriPartial]::Path).TrimEnd('/')
+}
+
+function Test-AtlasEnvironmentVariableName {
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Name)
+    return -not [string]::IsNullOrWhiteSpace($Name) -and $Name -cmatch $script:EnvironmentVariableNamePattern
+}
 
 function Get-AtlasSharedState {
     <#
@@ -62,6 +118,10 @@ function Get-AtlasGitHubConfig {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "Integration configuration not found: $Path"
     }
+    $configFile = Get-Item -LiteralPath $Path -Force
+    if ($configFile.Length -gt $script:MaxConfigBytes) {
+        throw "The integration configuration exceeds the $($script:MaxConfigBytes)-byte limit."
+    }
     $config = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
     foreach ($required in @('instance_id', 'webhook', 'github', 'atlas', 'policy', 'jobs')) {
         if ($null -eq $config.PSObject.Properties[$required]) {
@@ -79,6 +139,26 @@ function Get-AtlasGitHubConfig {
         -not [System.Net.IPAddress]::IsLoopback($listenAddress)) {
         throw 'The cleartext webhook receiver must listen on a loopback address behind a TLS reverse proxy.'
     }
+    foreach ($name in @('listen_port', 'max_head_bytes', 'max_body_bytes')) {
+        if ($null -eq $config.webhook.PSObject.Properties[$name]) {
+            throw "The 'webhook' section must declare '$name'."
+        }
+    }
+    if ([int]$config.webhook.listen_port -lt 1 -or [int]$config.webhook.listen_port -gt 65535) {
+        throw "The 'webhook.listen_port' value must be a valid TCP port."
+    }
+    if ([int]$config.webhook.max_head_bytes -lt 4096 -or [int]$config.webhook.max_head_bytes -gt 1048576) {
+        throw "The 'webhook.max_head_bytes' value must be between 4096 and 1048576."
+    }
+    if ([int]$config.webhook.max_body_bytes -lt 1024 -or [int]$config.webhook.max_body_bytes -gt 16777216) {
+        throw "The 'webhook.max_body_bytes' value must be between 1024 and 16777216."
+    }
+    # The accepted event list is a fixed part of the receiver. An
+    # allowed_events setting cannot widen it, so a configuration that names one
+    # is rejected rather than left as dead configuration.
+    if ($null -ne $config.webhook.PSObject.Properties['allowed_events']) {
+        throw "The 'webhook.allowed_events' setting is not supported; the receiver has a fixed event allowlist."
+    }
     # The webhook and the Atlas adapter each authenticate with a shared secret
     # named by an environment variable. The GitHub App section names the
     # environment variables that hold the app id and the private key path; the
@@ -91,6 +171,14 @@ function Get-AtlasGitHubConfig {
         # rotated, so that the two ends accept either value for that window.
         if ($null -eq $config.$section.PSObject.Properties['previous_secret_env']) {
             $config.$section | Add-Member -NotePropertyName 'previous_secret_env' -NotePropertyValue ''
+        }
+        if (-not (Test-AtlasEnvironmentVariableName -Name ([string]$config.$section.secret_env))) {
+            throw "The '$section.secret_env' value must be a valid environment variable name."
+        }
+        $previousName = [string]$config.$section.previous_secret_env
+        if (-not [string]::IsNullOrWhiteSpace($previousName) -and
+            -not (Test-AtlasEnvironmentVariableName -Name $previousName)) {
+            throw "The '$section.previous_secret_env' value must be empty or a valid environment variable name."
         }
     }
     if ($null -eq $config.atlas.PSObject.Properties['control_pipe_name']) {
@@ -115,20 +203,77 @@ function Get-AtlasGitHubConfig {
             throw "The 'github' section must declare '$name'."
         }
     }
+    foreach ($name in @('app_id_env', 'private_key_path_env')) {
+        if (-not (Test-AtlasEnvironmentVariableName -Name ([string]$config.github.$name))) {
+            throw "The 'github.$name' value must be a valid environment variable name."
+        }
+    }
+    # Normalise the base URL. Every token in this integration is sent to this
+    # URL, so a cleartext or credential-bearing value must never be accepted.
+    $config.github.api_base_url = Assert-AtlasApiBaseUrl -Url ([string]$config.github.api_base_url)
+    if ([string]$config.github.api_version -cnotmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') {
+        throw "The 'github.api_version' value must be a GitHub API date such as 2022-11-28."
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$config.github.check_name) -or
+        ([string]$config.github.check_name).Length -gt 100 -or
+        [string]$config.github.check_name -match '[\x00-\x1f\x7f]') {
+        throw "The 'github.check_name' value must be one to 100 printable characters."
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$config.github.user_agent) -or
+        ([string]$config.github.user_agent).Length -gt 128 -or
+        [string]$config.github.user_agent -match '[\x00-\x1f\x7f]') {
+        throw "The 'github.user_agent' value must be one to 128 printable characters."
+    }
     if ($null -eq $config.atlas.PSObject.Properties['pipe_name'] -or
-        $null -eq $config.atlas.PSObject.Properties['supervisor_path']) {
-        throw "The 'atlas' section must declare 'pipe_name' and 'supervisor_path'."
+        $null -eq $config.atlas.PSObject.Properties['supervisor_path'] -or
+        $null -eq $config.atlas.PSObject.Properties['vm_name_prefix']) {
+        throw "The 'atlas' section must declare 'pipe_name', 'supervisor_path' and 'vm_name_prefix'."
+    }
+    foreach ($name in @('pipe_name', 'control_pipe_name')) {
+        $pipeName = [string]$config.atlas.$name
+        if (-not [string]::IsNullOrWhiteSpace($pipeName) -and
+            ($pipeName.Length -gt 128 -or $pipeName -cnotmatch '^[A-Za-z0-9_.-]+$')) {
+            throw "The 'atlas.$name' value must be one to 128 pipe-name characters."
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$config.atlas.pipe_name)) {
+        throw "The 'atlas.pipe_name' value must not be empty."
+    }
+    foreach ($name in @('supervisor_path')) {
+        $pathValue = [string]$config.atlas.$name
+        if ([string]::IsNullOrWhiteSpace($pathValue) -or $pathValue.Length -gt 1024 -or
+            $pathValue -match '[\x00-\x1f\x7f]') {
+            throw "The 'atlas.$name' value must be a non-empty path."
+        }
+    }
+    if ($null -eq $config.policy.PSObject.Properties['path'] -or
+        [string]::IsNullOrWhiteSpace([string]$config.policy.path) -or
+        ([string]$config.policy.path).Length -gt 1024) {
+        throw "The 'policy' section must declare a 'path'."
+    }
+    if ([string]$config.atlas.vm_name_prefix -cnotmatch '^[a-z0-9][a-z0-9_.-]{0,6}$') {
+        throw "The 'atlas.vm_name_prefix' value must be one to seven valid VM-name characters."
     }
     foreach ($name in @('journal_path', 'max_concurrent', 'max_queue')) {
         if ($null -eq $config.jobs.PSObject.Properties[$name]) {
             throw "The 'jobs' section must declare '$name'."
         }
     }
+    if ([string]::IsNullOrWhiteSpace([string]$config.jobs.journal_path) -or
+        ([string]$config.jobs.journal_path).Length -gt 1024) {
+        throw "The 'jobs.journal_path' value must be a non-empty path."
+    }
     if ($null -eq $config.jobs.PSObject.Properties['installation_cache_seconds']) {
         $config.jobs | Add-Member -NotePropertyName 'installation_cache_seconds' -NotePropertyValue 60
     }
-    if ([int]$config.jobs.installation_cache_seconds -lt 0) {
-        throw "The 'jobs.installation_cache_seconds' value must not be negative."
+    if ($null -eq $config.jobs.PSObject.Properties['max_report_attempts']) {
+        $config.jobs | Add-Member -NotePropertyName 'max_report_attempts' -NotePropertyValue 60
+    }
+    if ([int]$config.jobs.installation_cache_seconds -lt 0 -or [int]$config.jobs.installation_cache_seconds -gt 3600) {
+        throw "The 'jobs.installation_cache_seconds' value must be between zero and 3600."
+    }
+    if ([int]$config.jobs.max_report_attempts -lt 1 -or [int]$config.jobs.max_report_attempts -gt 100000) {
+        throw "The 'jobs.max_report_attempts' value must be between one and 100000."
     }
     if ([int]$config.jobs.max_concurrent -lt 1) {
         throw "The 'jobs.max_concurrent' value must be at least one."
@@ -460,6 +605,21 @@ function Invoke-AtlasRestMethod {
         [double]$InitialBackoffSeconds = 1.0
     )
 
+    # The REST client sends an installation token or App JWT. Refuse to send
+    # either to a cleartext non-loopback endpoint, and refuse a redirect that
+    # could forward the Authorization header to another origin.
+    $uriValue = $null
+    if ($Uri.Length -gt 4096 -or
+        -not [System.Uri]::TryCreate($Uri, [System.UriKind]::Absolute, [ref]$uriValue) -or
+        ($uriValue.Scheme -cne 'https' -and
+            -not ($uriValue.Scheme -ceq 'http' -and (Test-AtlasLoopbackHost -HostName $uriValue.Host)))) {
+        throw 'The GitHub API request URI must be an absolute HTTPS URL.'
+    }
+    if (-not [string]::IsNullOrEmpty($uriValue.UserInfo) -or
+        -not [string]::IsNullOrEmpty($uriValue.Fragment)) {
+        throw 'The GitHub API request URI must not carry credentials or a fragment.'
+    }
+
     $attempt = 0
     $delay = $InitialBackoffSeconds
     while ($true) {
@@ -475,6 +635,7 @@ function Invoke-AtlasRestMethod {
                 TimeoutSec = $TimeoutSeconds
                 SkipHttpErrorCheck = $true
                 ErrorAction = 'Stop'
+                MaximumRedirection = 0
             }
             if ($null -ne $Body) {
                 $parameters['Body'] = ($Body | ConvertTo-Json -Compress -Depth 8)
@@ -511,7 +672,22 @@ function Invoke-AtlasRestMethod {
             }
         }
 
-        $retryable = $status -eq 429 -or $status -ge 500
+        # A response that is larger than any GitHub payload this integration
+        # consumes is not parsed: an unbounded response would be an
+        # out-of-memory lever for a compromised or misconfigured endpoint.
+        if ($content.Length -gt $script:MaxApiResponseBytes) {
+            return [pscustomobject]@{
+                StatusCode = $status
+                Body = ''
+                Headers = $responseHeaders
+                TransportError = 'The GitHub API response exceeded the size limit.'
+            }
+        }
+
+        $remaining = $responseHeaders['X-RateLimit-Remaining']
+        $retryAfter = $responseHeaders['Retry-After']
+        $retryable = $status -eq 429 -or $status -ge 500 -or
+            ($status -eq 403 -and ($remaining -eq '0' -or -not [string]::IsNullOrWhiteSpace($retryAfter)))
         if (-not $retryable -or $attempt -ge $MaxAttempts) {
             return [pscustomobject]@{
                 StatusCode = $status
@@ -522,12 +698,10 @@ function Invoke-AtlasRestMethod {
         }
 
         $wait = $delay
-        $retryAfter = $responseHeaders['Retry-After']
         if (-not [string]::IsNullOrWhiteSpace($retryAfter)) {
             $seconds = 0.0
             if ([double]::TryParse($retryAfter, [ref]$seconds)) { $wait = [Math]::Max($wait, $seconds) }
         }
-        $remaining = $responseHeaders['X-RateLimit-Remaining']
         $reset = $responseHeaders['X-RateLimit-Reset']
         if ($remaining -eq '0' -and -not [string]::IsNullOrWhiteSpace($reset)) {
             $resetEpoch = 0.0

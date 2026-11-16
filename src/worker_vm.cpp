@@ -40,6 +40,7 @@ struct HaltExpectation {
     std::uint64_t rax = 0;
     std::uint32_t data_word = 0;
     std::string output;
+    std::uint64_t rip = 0;
 };
 HaltExpectation halt_expectation(const VmConfig& config) {
     const auto payload = make_payload(config.payload, config.seed);
@@ -47,7 +48,8 @@ HaltExpectation halt_expectation(const VmConfig& config) {
                          config.payload == "benchmark" || config.payload == "console-burst";
     const bool writes_result = config.payload == "memory" || config.payload == "benchmark";
     return {allowed, payload.expected_rax, writes_result ? static_cast<std::uint32_t>(payload.expected_rax)
-                                                          : payload.initial_data, payload.expected_output};
+                                                          : payload.initial_data, payload.expected_output,
+            guest_code_gpa + payload.code.size()};
 }
 FailureStage command_stage(wire::Command command) {
     switch (command) {
@@ -59,6 +61,13 @@ FailureStage command_stage(wire::Command command) {
     case wire::Command::shutdown: return FailureStage::shutdown;
     }
     return FailureStage::protocol;
+}
+// Every approved built-in payload has HLT as its final code byte, so a real
+// halt reports the exact address after that byte. A halt also cannot carry a
+// memory fault: the backend ends the run at the first memory-access exit.
+bool valid_halt_result(const RunResult& result, std::uint64_t expected_rip) {
+    return result.memory_gpa == 0 && result.memory_access == 0 &&
+           result.rip == expected_rip;
 }
 bool valid_continuation(VmState before, VmState after, wire::Command command) {
     if (command == wire::Command::initialize) { return before == VmState::created && after == VmState::created; }
@@ -185,7 +194,8 @@ struct WorkerVm::Impl {
                     result.failure_stage != FailureStage::none || !result.diagnostic.empty() ||
                     result.exit_reason != WHvRunVpExitReasonX64Halt || result.rax != expected_halt->rax ||
                     result.output != expected_halt->output || result.data_word != expected_halt->data_word ||
-                    result.exits != expected_halt->output.size() + 1) {
+                    result.exits != expected_halt->output.size() + 1 ||
+                    !valid_halt_result(result, expected_halt->rip)) {
                     throw std::runtime_error("Worker terminal guest result mismatch");
                 }
             }

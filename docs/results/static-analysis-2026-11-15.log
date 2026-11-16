@@ -1,0 +1,27 @@
+MSBuild version 17.14.60+43b635718 for .NET Framework
+
+  1>Checking Build System
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  config.cpp
+  payload.cpp
+  Running Code Analysis for C/C++...
+  Generating Code...
+  hybrid_policy.vcxproj -> D:\hypervisor\build\static-analysis\Release\hybrid_policy.lib
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  backend.cpp
+  vm.cpp
+  diagnostics.cpp
+  Running Code Analysis for C/C++...
+  Generating Code...
+  hybrid_backend.vcxproj -> D:\hypervisor\build\static-analysis\Release\hybrid_backend.lib
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  wire.cpp
+  worker_vm.cpp
+  worker_server.cpp
+  worker_transport.cpp
+  Running Code Analysis for C/C++...
+  Generating Code...
+  hybrid_control.vcxproj -> D:\hypervisor\build\static-analysis\Release\hybrid_control.lib
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  main.cpp
+  hybrid_vmm.vcxproj -> D:\hypervisor\build\static-analysis\Release\hybrid_vmm.exe

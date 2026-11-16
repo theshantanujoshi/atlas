@@ -15,12 +15,12 @@ if ($null -eq (Get-Module AtlasGitHub.Common)) {
 $script:States = @(
     'RECEIVED', 'VALIDATED', 'QUEUED', 'CHECK_CREATING', 'STARTING', 'RUNNING', 'COLLECTING_RESULT',
     'COMPLETED', 'REJECTED', 'FAILED', 'TIMED_OUT', 'CANCELLED', 'WORKER_LOST',
-    'SUPERVISOR_LOST', 'REPORTING_FAILED'
+    'SUPERVISOR_LOST', 'REPORTING_FAILED', 'REPORT_ABANDONED'
 )
 
 $script:TerminalStates = @(
     'COMPLETED', 'REJECTED', 'FAILED', 'TIMED_OUT', 'CANCELLED', 'WORKER_LOST',
-    'SUPERVISOR_LOST', 'REPORTING_FAILED'
+    'SUPERVISOR_LOST', 'REPORTING_FAILED', 'REPORT_ABANDONED'
 )
 
 # The only legal transitions. Anything else is a defect and is refused.
@@ -33,13 +33,14 @@ $script:Transitions = @{
     'RUNNING'          = @('COLLECTING_RESULT', 'QUEUED', 'FAILED', 'TIMED_OUT', 'CANCELLED', 'WORKER_LOST', 'SUPERVISOR_LOST')
     'COLLECTING_RESULT' = @('COMPLETED', 'FAILED', 'TIMED_OUT', 'REPORTING_FAILED', 'WORKER_LOST', 'SUPERVISOR_LOST')
     'COMPLETED'        = @('REPORTING_FAILED')
-    'REPORTING_FAILED' = @('COMPLETED', 'FAILED', 'TIMED_OUT', 'CANCELLED')
+    'REPORTING_FAILED' = @('COMPLETED', 'FAILED', 'TIMED_OUT', 'CANCELLED', 'WORKER_LOST', 'SUPERVISOR_LOST', 'REPORT_ABANDONED')
     'REJECTED'         = @()
     'FAILED'           = @()
     'TIMED_OUT'        = @()
     'CANCELLED'        = @()
     'WORKER_LOST'      = @()
     'SUPERVISOR_LOST'  = @()
+    'REPORT_ABANDONED' = @()
 }
 
 function Get-AtlasJobStates {
@@ -98,6 +99,41 @@ function New-AtlasJob {
     if ($CommitSha -notmatch '^[0-9a-f]{40}$') {
         throw "The commit SHA '$CommitSha' is not a full 40-character SHA."
     }
+    # The job record is the durable identity of the work. Validate every
+    # identity field here as well as at the webhook boundary, so a future
+    # caller cannot create a job that the journal reader would reject.
+    if ($InstallationId -notmatch '^[0-9]{1,20}$') {
+        throw "The installation identifier '$InstallationId' is malformed."
+    }
+    if ($RepositoryId -notmatch '^[0-9]{1,20}$') {
+        throw "The repository identifier '$RepositoryId' is malformed."
+    }
+    if ($RepositoryFullName -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or
+        @($RepositoryFullName.Split('/') | Where-Object { $_ -eq '.' -or $_ -eq '..' }).Count -gt 0) {
+        throw "The repository name '$RepositoryFullName' is malformed."
+    }
+    if ($WorkloadId -notmatch '^[a-z0-9][a-z0-9-]{0,63}$') {
+        throw "The workload identifier '$WorkloadId' is malformed."
+    }
+    if ($PolicyVersion -notmatch '^v[0-9]{1,3}$') {
+        throw "The policy version '$PolicyVersion' is malformed."
+    }
+    if (-not [string]::IsNullOrWhiteSpace($PolicyFingerprint) -and $PolicyFingerprint -notmatch '^[0-9a-f]{64}$') {
+        throw 'The policy fingerprint is malformed.'
+    }
+    if ($EventType -notmatch '^[a-z_]{1,32}$') {
+        throw "The event type '$EventType' is malformed."
+    }
+    if ($null -ne $PullRequestNumber -and
+        ([string]$PullRequestNumber -notmatch '^[0-9]{1,10}$' -or [long]$PullRequestNumber -lt 1)) {
+        throw 'The pull request number is malformed.'
+    }
+    # The delivery identifier is written into the first durable record for the
+    # job. A malformed one is rejected here, not only by the recovery reader:
+    # a journal that cannot be replayed is a permanent outage.
+    if ($DeliveryId -notmatch '^[0-9a-fA-F-]{8,64}$') {
+        throw "The delivery identifier '$DeliveryId' is malformed."
+    }
     return [pscustomobject]@{
         job_id = $JobKey
         installation_id = $InstallationId
@@ -118,9 +154,54 @@ function New-AtlasJob {
         failure_stage = $null
         github_check_run_id = $null
         retry_count = 0
+        cancel_requested = $false
         diagnostic_reference = $null
         delivery_ids = @($DeliveryId)
     }
+}
+
+function Test-AtlasJournalRecordText {
+    <#
+    .SYNOPSIS
+    Reports whether one journal line is a complete job record.
+    .DESCRIPTION
+    A journal line without its terminating newline is ambiguous: it is either
+    a torn write or a complete record that lost only its terminator. This
+    helper distinguishes the two by parsing the line. A line that parses as a
+    complete record is durable evidence and must not be discarded or
+    truncated away.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Line)
+
+    if ([string]::IsNullOrWhiteSpace($Line)) { return $false }
+    $entry = $null
+    try { $entry = $Line | ConvertFrom-Json -ErrorAction Stop } catch { return $false }
+    return $null -ne $entry -and
+        $null -ne $entry.PSObject.Properties['job_id'] -and
+        $null -ne $entry.PSObject.Properties['job'] -and
+        $null -ne $entry.job -and
+        $null -ne $entry.job.PSObject.Properties['job_id']
+}
+
+function Test-AtlasDeliveryRecordText {
+    <#
+    .SYNOPSIS
+    Reports whether one delivery-ledger line is a complete delivery record.
+    .DESCRIPTION
+    A ledger line without its terminating newline is either a torn write or a
+    complete record that lost only its terminator. This helper distinguishes
+    the two by parsing the line.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Line)
+
+    if ([string]::IsNullOrWhiteSpace($Line)) { return $false }
+    $entry = $null
+    try { $entry = $Line | ConvertFrom-Json -ErrorAction Stop } catch { return $false }
+    return $null -ne $entry -and
+        $null -ne $entry.PSObject.Properties['delivery_id'] -and
+        -not [string]::IsNullOrWhiteSpace([string]$entry.delivery_id)
 }
 
 function Write-AtlasDurableLine {
@@ -130,9 +211,10 @@ function Write-AtlasDurableLine {
     .DESCRIPTION
     FileMode.Append alone is not an atomic multi-writer record operation.
     FileShare.Read admits readers but serializes writers, including writers
-    from another process. Before appending, discard a final line lacking a
-    newline, which a crash could otherwise join to the next record. Sharing
-    violations are retried for a bounded time.
+    from another process. Sharing violations are retried for a bounded time.
+    Before appending, a complete JSON record lacking only its final newline
+    is re-terminated; an incomplete trailing fragment is discarded so it
+    cannot join to the next record.
     #>
     [CmdletBinding()]
     param(
@@ -180,7 +262,28 @@ function Write-AtlasDurableLine {
                             $stream.Seek($position, [System.IO.SeekOrigin]::Begin) | Out-Null
                             if ($stream.ReadByte() -eq 10) { $lastNewline = $position; break }
                         }
-                        $stream.SetLength($lastNewline + 1)
+                        # The trailing fragment is either a complete record
+                        # that lost only its terminator, or a torn write. A
+                        # complete record is re-terminated so the last durable
+                        # state transition survives; only a torn fragment is
+                        # discarded.
+                        $fragmentLength = $stream.Length - ($lastNewline + 1)
+                        $fragment = ''
+                        if ($fragmentLength -gt 0) {
+                            $stream.Seek($lastNewline + 1, [System.IO.SeekOrigin]::Begin) | Out-Null
+                            $fragmentBytes = [byte[]]::new($fragmentLength)
+                            $read = $stream.Read($fragmentBytes, 0, $fragmentLength)
+                            if ($read -eq $fragmentLength) {
+                                $fragment = [System.Text.Encoding]::UTF8.GetString($fragmentBytes)
+                            }
+                        }
+                        if ((Test-AtlasJournalRecordText -Line $fragment) -or
+                            (Test-AtlasDeliveryRecordText -Line $fragment)) {
+                            $stream.Seek(0, [System.IO.SeekOrigin]::End) | Out-Null
+                            $stream.WriteByte(10)
+                        } else {
+                            $stream.SetLength($lastNewline + 1)
+                        }
                     }
                 }
                 $stream.Seek(0, [System.IO.SeekOrigin]::End) | Out-Null
@@ -271,8 +374,9 @@ function Read-AtlasJournal {
     Reads the job journal and returns the current state of every job.
     .DESCRIPTION
     The journal is append-only. Replaying it reconstructs the job table; the
-    last entry for a job wins. A truncated final line, which a crash during a
-    write can leave, is ignored rather than failing the replay.
+    last entry for a job wins. An incomplete final line, which a crash during
+    a write can leave, is ignored. A complete JSON record without a final
+    newline is replayed and validated like any other record.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$JournalPath)
@@ -296,7 +400,12 @@ function Read-AtlasJournal {
         while ($true) {
             $line = [string]$lines.Current
             $hasNext = $lines.MoveNext()
-            if (-not $hasNext -and -not $tailHasNewline) { break }
+            if (-not $hasNext -and -not $tailHasNewline) {
+                # The last line has no terminator. It is a torn write unless
+                # it parses as a complete record, in which case it is durable
+                # evidence that lost only its newline and must be replayed.
+                if (-not (Test-AtlasJournalRecordText -Line $line)) { break }
+            }
             if ([string]::IsNullOrWhiteSpace($line)) {
                 throw 'The job journal contains an empty complete record.'
             }
@@ -318,6 +427,7 @@ function Read-AtlasJournal {
                 }
                 $hasFrom = $null -ne $entry.PSObject.Properties['from']
                 $hasTo = $null -ne $entry.PSObject.Properties['to']
+                $from = $null
                 if ($hasFrom -xor $hasTo) {
                     throw 'The job journal contains an incomplete transition.'
                 }
@@ -338,6 +448,26 @@ function Read-AtlasJournal {
                 }
                 if (-not $job.PSObject.Properties['policy_fingerprint']) {
                     $job | Add-Member -NotePropertyName policy_fingerprint -NotePropertyValue $null
+                }
+                # A journal written before durable cancellation existed has no
+                # cancellation flag. A missing flag means "not cancelled".
+                if (-not $job.PSObject.Properties['cancel_requested']) {
+                    $job | Add-Member -NotePropertyName cancel_requested -NotePropertyValue $false
+                }
+                if (-not $job.PSObject.Properties['retry_count']) {
+                    $job | Add-Member -NotePropertyName retry_count -NotePropertyValue 0
+                }
+                # ConvertFrom-Json turns ISO timestamps into DateTime. The live
+                # job always carries invariant round-trip strings, so a replay
+                # on a non-English locale reads the same instant.
+                foreach ($field in @('created_at', 'queued_at', 'started_at', 'finished_at')) {
+                    if ($null -eq $job.PSObject.Properties[$field]) { continue }
+                    $value = $job.$field
+                    if ($value -is [DateTimeOffset]) {
+                        $job.$field = $value.ToString('o')
+                    } elseif ($value -is [DateTime]) {
+                        $job.$field = ([DateTimeOffset]$value).ToString('o')
+                    }
                 }
                 if ($jobs.Contains([string]$job.job_id)) {
                     $previous = $jobs[[string]$job.job_id]
@@ -419,7 +549,13 @@ function Update-AtlasJobState {
         if ($null -ne $DiagnosticReference) { $next.diagnostic_reference = $DiagnosticReference }
         switch ($To) {
             'QUEUED' { $next.queued_at = [DateTimeOffset]::UtcNow.ToString('o') }
-            'STARTING' { $next.started_at = [DateTimeOffset]::UtcNow.ToString('o') }
+            # A requeued job keeps the deadline of its first attempt. Only a
+            # job that has never started gets a new start time.
+            'STARTING' {
+                if ([string]::IsNullOrWhiteSpace([string]$next.started_at)) {
+                    $next.started_at = [DateTimeOffset]::UtcNow.ToString('o')
+                }
+            }
         }
         if (Test-AtlasTerminalState -State $To) { $next.finished_at = [DateTimeOffset]::UtcNow.ToString('o') }
 
@@ -514,6 +650,57 @@ function Test-AtlasJobDelivered {
     return @($Job.delivery_ids) -contains $DeliveryId
 }
 
+function Add-AtlasCancelRequest {
+    <#
+    .SYNOPSIS
+    Records a cancellation durably against a non-terminal job.
+    .DESCRIPTION
+    The in-process cancellation registry is lost when the service restarts.
+    A cancellation that was requested but not yet observed is therefore also
+    written to the journal. Recovery and the job worker read the flag from the
+    durable job record, so a restart cannot silently resume cancelled work.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$JournalPath,
+        [Parameter(Mandatory)][object]$Job
+    )
+
+    [System.Threading.Monitor]::Enter($Job)
+    try {
+        if (Test-AtlasTerminalState -State ([string]$Job.state)) {
+            throw 'The job is already terminal.'
+        }
+        if ([bool]$Job.cancel_requested) { return $false }
+        $next = Copy-AtlasJobRecord -Job $Job
+        $next.cancel_requested = $true
+        Add-AtlasJournalEntry -JournalPath $JournalPath -Entry ([ordered]@{
+            at = [DateTimeOffset]::UtcNow.ToString('o')
+            job_id = $Job.job_id
+            from = [string]$Job.state
+            to = [string]$Job.state
+            note = 'cancellation requested'
+            job = $next
+        })
+        Set-AtlasJobRecord -Target $Job -Source $next
+        return $true
+    } finally {
+        [System.Threading.Monitor]::Exit($Job)
+    }
+}
+
+function Test-AtlasJobCancellationRequested {
+    <#
+    .SYNOPSIS
+    Reports whether the durable job record carries a cancellation request.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Job)
+
+    if ($null -eq $Job.PSObject.Properties['cancel_requested']) { return $false }
+    return [bool]$Job.cancel_requested
+}
+
 function Get-AtlasRecoveredDeliveries {
     <#
     .SYNOPSIS
@@ -585,7 +772,13 @@ function Read-AtlasDeliveryLedger {
         while ($true) {
             $line = [string]$lines.Current
             $hasNext = $lines.MoveNext()
-            if (-not $hasNext -and -not $tailHasNewline) { break }
+            if (-not $hasNext -and -not $tailHasNewline) {
+                # The last line has no terminator. It is a torn write unless
+                # it parses as a complete delivery record, in which case it is
+                # durable evidence that lost only its newline. Dropping it
+                # would let an already-accepted delivery run a second time.
+                if (-not (Test-AtlasDeliveryRecordText -Line $line)) { break }
+            }
             if ([string]::IsNullOrWhiteSpace($line)) {
                 throw 'The delivery ledger contains an empty complete record.'
             }
@@ -632,7 +825,7 @@ function Add-AtlasDeliveryRecord {
 Export-ModuleMember -Function @(
     'Get-AtlasJobStates', 'Test-AtlasTerminalState', 'Test-AtlasJobTransition', 'New-AtlasJob',
     'Add-AtlasJournalEntry', 'Enter-AtlasJournalLease', 'Read-AtlasJournal', 'Update-AtlasJobState', 'Add-AtlasJobDelivery',
-    'Add-AtlasReportRetry',
+    'Add-AtlasReportRetry', 'Add-AtlasCancelRequest', 'Test-AtlasJobCancellationRequested',
     'Test-AtlasJobDelivered', 'Get-AtlasRecoveredDeliveries',
     'Get-AtlasDeliveryLedgerPath', 'Read-AtlasDeliveryLedger', 'Add-AtlasDeliveryRecord'
 )

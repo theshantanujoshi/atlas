@@ -109,7 +109,7 @@ struct Vm::Impl {
             done.store(true);
             const auto teardown_start = std::chrono::steady_clock::now();
             try {
-                result.data_word = backend->read_u32(0x2000);
+                result.data_word = backend->read_u32(guest_data_gpa);
             } catch (const std::exception& error) {
                 result.outcome = Outcome::failed;
                 result.failure_stage = FailureStage::cleanup;
