@@ -44,3 +44,19 @@ contract revision that only the release owner can make. A formal go decision is
 the release owner's and has not been made.
 
 The calendar is never a waiver. Record exceptions as a new contract version and repeat affected evidence before re-evaluation.
+
+## Update — 2026-11-15, uncommitted halt-RIP candidate
+
+The 2026-11-12 table above is a dated assessment of an earlier executable.
+The [current candidate matrix](results/candidate-release-matrix-2026-11-15.md)
+tracks the later uncommitted executable SHA-256
+`926bfd7f1cfbaf8a665eef02097e98213b61d843f2d0ce29d3eadb77c7ed00b7`.
+Host A's full Release suite passed 31/31, but the current 24-hour soak is
+still running. A quiet-host benchmark, host-restart drill, host-B
+qualification, current-artifact package and rollback evidence, and independent
+owner review remain open. The formal decision stays **NO-GO**.
+
+**2026-11-16 correction:** The current-hash soak attempts were interrupted by
+host power-offs, and no qualifying final result is retained. The matrix above
+now records that failure of evidence. The 24-hour and host-restart gates remain
+open; the 2026-11-15 running-state sentence is historical.

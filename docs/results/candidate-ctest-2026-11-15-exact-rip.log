@@ -1,0 +1,1125 @@
+Start testing: Nov 15 21:10 India Standard Time
+----------------------------------------------------------
+1/31 Testing: policy
+1/31 Test: policy
+Command: "D:/hypervisor/build/audit1/Release/policy_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"policy" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+PASS accepts documented default VM
+PASS accepts permitted name punctuation
+PASS accepts 32-character name
+PASS rejects empty name
+PASS rejects 33-character name
+PASS rejects space in name
+PASS rejects path separator
+PASS rejects non-ASCII name
+PASS rejects punctuation at start
+PASS rejects unknown payload
+PASS rejects empty payload
+PASS accepts loop payload
+PASS benchmark payload has known 100000000-step checksums
+PASS accepts minimum RAM
+PASS accepts maximum RAM
+PASS rejects zero RAM
+PASS rejects RAM below guest layout
+PASS rejects unaligned RAM
+PASS rejects oversized RAM
+PASS accepts shortest deadline
+PASS accepts longest deadline
+PASS rejects zero deadline
+PASS rejects excessive deadline
+PASS admits first VM
+PASS admits eighth VM at total limit
+PASS rejects ninth VM
+PASS rejects byte beyond total limit
+PASS rejects overflow in budget sum
+PASS rejects empty requested allocation
+PASS accepts range ending at capacity
+PASS accepts full range
+PASS rejects empty range
+PASS rejects range starting at capacity
+PASS rejects range crossing capacity
+PASS rejects unsigned range overflow
+35 passed; 0 failed
+<end of output>
+Test time =   0.36 sec
+----------------------------------------------------------
+Test Passed.
+"policy" end time: Nov 15 21:10 India Standard Time
+"policy" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/31 Testing: wire
+2/31 Test: wire
+Command: "D:/hypervisor/build/audit1/Release/wire_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"wire" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+PASS literal wire fixtures, bounded lengths, enums, every truncated prefix, trailing data and nonfinite timings
+<end of output>
+Test time =   0.23 sec
+----------------------------------------------------------
+Test Passed.
+"wire" end time: Nov 15 21:10 India Standard Time
+"wire" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/31 Testing: wire_fuzz
+3/31 Test: wire_fuzz
+Command: "D:/hypervisor/build/audit1/Release/wire_fuzz.exe"
+Directory: D:/hypervisor/build/audit1
+"wire_fuzz" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+SEED name=inspect-header hex=48565031030000000500000000000000
+SEED name=configure-header hex=48565031030000000200000080000000
+SEED name=smoke-config hex=0400000066757a7a05000000736d6f6b650000100000000000d007000078563412
+SEED name=stopped-reply hex=010000000400000066757a7a05000000736d6f6b650000100000000000d007000078563412040000000000000000000000000000002a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f0bf00000000000000000000000000000000000000000000000000000000000000000000000000000000010000002a0000000000000000
+SEED name=failed-reply hex=000000000400000066757a7a05000000736d6f6b650000100000000000d007000078563412050000000200000006000000000000002a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f0bf00000000000000000000000000000000000000000000000000000000000000000000000000000000010000002a000000000d000000776f726b6572206661696c6564
+PASS wire-fuzz campaign_seed=183731704963113 cases_per_seed=10000 total=50000 accepted=6166 rejected=43834
+<end of output>
+Test time =   0.57 sec
+----------------------------------------------------------
+Test Passed.
+"wire_fuzz" end time: Nov 15 21:10 India Standard Time
+"wire_fuzz" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/31 Testing: worker_launch
+4/31 Test: worker_launch
+Command: "D:/hypervisor/build/audit1/Release/worker_launch_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"worker_launch" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+PASS creation-time worker job assignment and pre-resume verification
+<end of output>
+Test time =   0.18 sec
+----------------------------------------------------------
+Test Passed.
+"worker_launch" end time: Nov 15 21:10 India Standard Time
+"worker_launch" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/31 Testing: adversarial
+5/31 Test: adversarial
+Command: "D:/hypervisor/build/audit1/Release/adversarial_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"adversarial" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker reported terminal cancellation without a stop command"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal failure lacks a stage or diagnostic"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker terminal failure lacks a stage or diagnostic"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker reported transient stopping state in a control reply"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Worker reported nonterminal worker result fields"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Trailing worker frame data"}
+{"event":"vm_failure","vm":"adv","stage":"protocol","outcome":"failed","message":"Trailing worker frame data"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"adv-fault","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Truncated or closed worker pipe"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+CONTROL valid forged halt accepted as expected
+PASS rejected forged reply: a wrong result register (state=failed)
+PASS rejected forged reply: wrong console output (state=failed)
+PASS rejected forged reply: a wrong guest data word (state=failed)
+PASS rejected forged reply: a wrong exit count (state=failed)
+PASS rejected forged reply: a wrong exit reason (state=failed)
+PASS rejected forged reply: a failure stage on a success (state=failed)
+PASS rejected forged reply: a diagnostic on a success (state=failed)
+PASS rejected forged reply: a mismatched payload (state=failed)
+PASS rejected forged reply: a mismatched seed (state=failed)
+PASS rejected forged reply: a mismatched RAM size (state=failed)
+PASS rejected forged reply: a mismatched deadline (state=failed)
+PASS rejected forged reply: a cancellation without a stop (state=failed)
+PASS rejected forged reply: a failure without a stage (state=failed)
+PASS rejected forged reply: a failure without a reason (state=failed)
+PASS rejected forged reply: a transient stopping state (state=failed)
+PASS rejected forged reply: a result before a terminal state (state=failed)
+PASS rejected forged reply: an oversized output (state=failed)
+PASS rejected forged reply: trailing frame data (Trailing worker frame data)
+PASS rejected forged guest-fault fields: forged-memory
+PASS rejected forged guest-fault fields: forged-rip
+PASS rejected forged guest-fault fields: forged-rip-in-code
+PASS rejected forged guest-fault fields: forged-memory-gpa-only
+PASS rejected forged guest-fault fields: forged-memory-access-only
+PASS rejected forged guest-fault fields: forged-rip-base
+PASS rejected forged guest-fault fields: forged-rip-past
+PASS rejected a halt outside the configured payload's code
+PASS 60 malformed worker inputs each produced a bounded non-zero exit
+RESOURCE concurrent control successes=12 failures=0
+RESOURCE cycles=40 handles=62 -> 62 private_bytes=880640 -> 880640 atlas_processes=9 -> 9
+PASS adversarial supervisor suite
+<end of output>
+Test time =   6.01 sec
+----------------------------------------------------------
+Test Passed.
+"adversarial" end time: Nov 15 21:10 India Standard Time
+"adversarial" time elapsed: 00:00:06
+----------------------------------------------------------
+
+6/31 Testing: soak_harness
+6/31 Test: soak_harness
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/soak-harness-tests.ps1" "-Executable" "D:/hypervisor/build/audit1/Release/hybrid_vmm.exe"
+Directory: D:/hypervisor/build/audit1
+"soak_harness" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+  - Gate gate_4_1_duration_24h : Continuous >= 24 hours (1440 minutes) on frozen candidate
+  - Gate gate_4_5_host_restart_drill : New host boot, WHP preflight and smoke within 10 minutes; zero orphan workers
+  - Gate gate_4_6_resource_growth_limits : First/last 60-minute medians <= +8 MiB and <= +8 handles; zero orphan accumulation
+PASS soak acceptance: 24-hour soak, zero crashes/orphans, recovery drills, and resource stability verified
+soak harness tests passed
+<end of output>
+Test time =  18.65 sec
+----------------------------------------------------------
+Test Passed.
+"soak_harness" end time: Nov 15 21:10 India Standard Time
+"soak_harness" time elapsed: 00:00:18
+----------------------------------------------------------
+
+7/31 Testing: soak_installer
+7/31 Test: soak_installer
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/soak-supervisor-install-tests.ps1" "-Installer" "D:/hypervisor/tools/soak-supervisor-install.ps1"
+Directory: D:/hypervisor/build/audit1
+"soak_installer" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+PASS soak supervisor removal needs no executable; installation still requires one.
+<end of output>
+Test time =   2.56 sec
+----------------------------------------------------------
+Test Passed.
+"soak_installer" end time: Nov 15 21:10 India Standard Time
+"soak_installer" time elapsed: 00:00:02
+----------------------------------------------------------
+
+8/31 Testing: guest_exit_fuzz
+8/31 Test: guest_exit_fuzz
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/guest-exit-fuzz-tests.ps1" "-Executable" "D:/hypervisor/build/audit1/Release/hybrid_vmm.exe" "-Fuzzer" "D:/hypervisor/tools/fuzz-guest-exits.ps1" "-OutputDirectory" "D:/hypervisor/build/audit1/guest exit fuzz" "-PowerShellExecutable" "C:/Program Files/PowerShell/7-preview/pwsh.exe"
+Directory: D:/hypervisor/build/audit1
+"guest_exit_fuzz" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+io-input-64 passed=True exit=1 timeout=False orphan=False
+io-input-1024 passed=True exit=1 timeout=False orphan=False
+io-input-16384 passed=True exit=1 timeout=False orphan=False
+io-width-64 passed=True exit=1 timeout=False orphan=False
+io-width-1024 passed=True exit=1 timeout=False orphan=False
+io-width-16384 passed=True exit=1 timeout=False orphan=False
+io-port-64 passed=True exit=1 timeout=False orphan=False
+io-port-1024 passed=True exit=1 timeout=False orphan=False
+io-port-16384 passed=True exit=1 timeout=False orphan=False
+io-string-64 passed=True exit=1 timeout=False orphan=False
+io-string-1024 passed=True exit=1 timeout=False orphan=False
+io-string-16384 passed=True exit=1 timeout=False orphan=False
+io-rep-64 passed=True exit=1 timeout=False orphan=False
+io-rep-1024 passed=True exit=1 timeout=False orphan=False
+io-rep-16384 passed=True exit=1 timeout=False orphan=False
+io-quota-64 passed=True exit=1 timeout=False orphan=False
+io-quota-1024 passed=True exit=1 timeout=False orphan=False
+io-quota-16384 passed=True exit=1 timeout=False orphan=False
+wrong-result-64 passed=True exit=1 timeout=False orphan=False
+wrong-result-1024 passed=True exit=1 timeout=False orphan=False
+wrong-result-16384 passed=True exit=1 timeout=False orphan=False
+write-code-64 passed=True exit=1 timeout=False orphan=False
+write-code-1024 passed=True exit=1 timeout=False orphan=False
+write-code-16384 passed=True exit=1 timeout=False orphan=False
+execute-data-64 passed=True exit=1 timeout=False orphan=False
+execute-data-1024 passed=True exit=1 timeout=False orphan=False
+execute-data-16384 passed=True exit=1 timeout=False orphan=False
+unmapped-read-64 passed=True exit=1 timeout=False orphan=False
+unmapped-read-1024 passed=True exit=1 timeout=False orphan=False
+unmapped-read-16384 passed=True exit=1 timeout=False orphan=False
+unmapped-write-64 passed=True exit=1 timeout=False orphan=False
+unmapped-write-1024 passed=True exit=1 timeout=False orphan=False
+unmapped-write-16384 passed=True exit=1 timeout=False orphan=False
+PASS negative guest-exit campaign
+<end of output>
+Test time =   7.23 sec
+----------------------------------------------------------
+Test Passed.
+"guest_exit_fuzz" end time: Nov 15 21:10 India Standard Time
+"guest_exit_fuzz" time elapsed: 00:00:07
+----------------------------------------------------------
+
+9/31 Testing: doc_links
+9/31 Test: doc_links
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tools/check-doc-links.ps1" "-Root" "D:/hypervisor"
+Directory: D:/hypervisor/build/audit1
+"doc_links" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+Scanned 109 Markdown documents, 897 relative links.
+All relative links and anchors resolve.
+<end of output>
+Test time =   2.14 sec
+----------------------------------------------------------
+Test Passed.
+"doc_links" end time: Nov 15 21:10 India Standard Time
+"doc_links" time elapsed: 00:00:02
+----------------------------------------------------------
+
+10/31 Testing: workers
+10/31 Test: workers
+Command: "D:/hypervisor/build/audit1/Release/worker_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"workers" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"deadline","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"deadline","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+PASS distinct real worker partitions/data, restart, concurrent wait/stop, deadline, metrics and idle reconfiguration
+<end of output>
+Test time =   6.02 sec
+----------------------------------------------------------
+Test Passed.
+"workers" end time: Nov 15 21:10 India Standard Time
+"workers" time elapsed: 00:00:06
+----------------------------------------------------------
+
+11/31 Testing: worker_faults
+11/31 Test: worker_faults
+Command: "D:/hypervisor/build/audit1/Release/worker_tests.exe" "faults"
+Directory: D:/hypervisor/build/audit1
+"worker_faults" start time: Nov 15 21:10 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker frame exceeds its bound"}
+{"event":"vm_failure","vm":"fault","stage":"worker","outcome":"failed","message":"Truncated or closed worker pipe"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker response command mismatch"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker response VM identity mismatch"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker response state does not match command"}
+{"event":"vm_failure","vm":"fault","stage":"initialize","outcome":"failed","message":"Worker rejected command: injected rejection"}
+{"event":"vm_failure","vm":"fault","stage":"initialize","outcome":"failed","message":"Worker rejected command: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker closed its response pipe"}
+{"event":"vm_failure","vm":"fault","stage":"protocol","outcome":"failed","message":"Worker control transaction timed out"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker protocol magic/version mismatch"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Invalid worker command"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Worker frame exceeds its bound"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Truncated or closed worker pipe"}
+{"event":"vm_failure","vm":"","stage":"protocol","outcome":"failed","message":"Truncated or closed worker pipe"}
+{"event":"vm_failure","vm":"rejected","stage":"start","outcome":"failed","message":"Worker rejected command: Start requires a ready or stopped VM"}
+{"event":"vm_failure","vm":"rejected-config","stage":"configure","outcome":"failed","message":"Worker rejected command: Configure requires a created or stopped VM"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+{"event":"vm_failure","vm":"missing","stage":"initialize","outcome":"failed","message":"CreateProcess(worker) failed: 0x80070002"}
+PASS worker fault: Worker protocol magic/version mismatch
+PASS worker fault: Worker frame exceeds its bound
+PASS worker fault: Truncated or closed worker pipe
+PASS worker fault: Worker response command mismatch
+PASS worker fault: Worker response VM identity mismatch
+PASS worker fault: Worker response state does not match command
+PASS worker fault: Worker rejected command: injected rejection
+PASS worker fault: bounded long rejection
+PASS worker fault: Worker closed its response pipe
+PASS worker fault: Worker control transaction timed out
+RESOURCE failed launches handles=117 -> 117
+{"event":"vm_failure","vm":"killed","stage":"worker","outcome":"failed","message":"Worker process exited unexpectedly"}
+{"event":"vm_failure","vm":"stale","stage":"worker","outcome":"failed","message":"WriteFile(worker pipe) failed: 0x800700e8"}
+RESOURCE worker cycles handles=131 -> 131 private_bytes=1306624 -> 1306624
+PASS actual malformed requests, partial launch cleanup, abrupt child death, surviving VM and repeated worker cleanup
+<end of output>
+Test time =   6.59 sec
+----------------------------------------------------------
+Test Passed.
+"worker_faults" end time: Nov 15 21:11 India Standard Time
+"worker_faults" time elapsed: 00:00:06
+----------------------------------------------------------
+
+12/31 Testing: worker_terminal_replies
+12/31 Test: worker_terminal_replies
+Command: "D:/hypervisor/build/audit1/Release/worker_tests.exe" "terminal-replies"
+Directory: D:/hypervisor/build/audit1
+"worker_terminal_replies" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported terminal cancellation without a stop command"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported terminal cancellation without a stop command"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response VM configuration mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal failure lacks a stage or diagnostic"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal failure lacks a stage or diagnostic"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported transient stopping state in a control reply"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported transient stopping state in a control reply"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported nonterminal worker result fields"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker reported nonterminal worker result fields"}
+{"event":"vm_failure","vm":"terminal","stage":"run","outcome":"failed","message":"Guest failed before cleanup"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Guest failed before cleanup; later worker failure: Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"run","outcome":"failed","message":"Guest failed before cleanup"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Guest failed before cleanup; later worker failure: Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal result changed after completion"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker response state regression"}
+{"event":"vm_failure","vm":"terminal","stage":"protocol","outcome":"failed","message":"Worker terminal guest result mismatch"}
+PASS false terminal start/inspect replies fail closed; valid terminal lifecycle survives
+<end of output>
+Test time =   0.91 sec
+----------------------------------------------------------
+Test Passed.
+"worker_terminal_replies" end time: Nov 15 21:11 India Standard Time
+"worker_terminal_replies" time elapsed: 00:00:00
+----------------------------------------------------------
+
+13/31 Testing: recovery_timeout
+13/31 Test: recovery_timeout
+Command: "D:/hypervisor/build/audit1/Release/worker_tests.exe" "recovery-timeout"
+Directory: D:/hypervisor/build/audit1
+"recovery_timeout" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"timed-out","stage":"protocol","outcome":"failed","message":"Worker control transaction timed out"}
+{"scenario":"control-timeout-and-smoke-recovery","detected_unix_ms":1794757266215,"verified_unix_ms":1794757266289,"elapsed_ms":73,"outcome":"passed"}
+<end of output>
+Test time =   5.10 sec
+----------------------------------------------------------
+Test Passed.
+"recovery_timeout" end time: Nov 15 21:11 India Standard Time
+"recovery_timeout" time elapsed: 00:00:05
+----------------------------------------------------------
+
+14/31 Testing: whp_setup
+14/31 Test: whp_setup
+Command: "D:/hypervisor/build/audit1/Release/hardware_tests.exe"
+Directory: D:/hypervisor/build/audit1
+"whp_setup" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvSetupPartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"positive-create","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x00000001"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"VirtualAlloc failed: 0x80070008"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvSetPartitionProperty(ProcessorCount) failed: 0x8007000e"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvCreateVirtualProcessor failed: 0x8007000e"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvMapGpaRange failed: 0x8007000e"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvMapGpaRange failed: 0x8007000e"}
+{"event":"vm_failure","vm":"fault","stage":"configure","outcome":"failed","message":"WHvMapGpaRange failed: 0x8007000e"}
+{"event":"vm_failure","vm":"cleanup","stage":"cleanup","outcome":"failed","message":"WHvDeleteVirtualProcessor failed: 0x80004005"}
+{"event":"vm_failure","vm":"unmap-cleanup","stage":"cleanup","outcome":"failed","message":"WHvUnmapGpaRange failed: 0x80004005"}
+{"event":"vm_failure","vm":"partition-cleanup","stage":"cleanup","outcome":"failed","message":"WHvDeletePartition failed: 0x80004005"}
+{"event":"vm_failure","vm":"positive-delete","stage":"cleanup","outcome":"failed","message":"WHvDeletePartition failed: 0x00000001"}
+{"event":"vm_failure","vm":"release-cleanup","stage":"cleanup","outcome":"failed","message":"VirtualFree failed: 0x80070005"}
+PASS real setup/cleanup x10, every acquisition failure, and visible cleanup errors
+<end of output>
+Test time =   0.27 sec
+----------------------------------------------------------
+Test Passed.
+"whp_setup" end time: Nov 15 21:11 India Standard Time
+"whp_setup" time elapsed: 00:00:00
+----------------------------------------------------------
+
+15/31 Testing: whp_smoke
+15/31 Test: whp_smoke
+Command: "D:/hypervisor/build/audit1/Release/hardware_tests.exe" "smoke"
+Directory: D:/hypervisor/build/audit1
+"whp_smoke" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+PASS actual guest computes 40+2, emits '*', then halts
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"whp_smoke" end time: Nov 15 21:11 India Standard Time
+"whp_smoke" time elapsed: 00:00:00
+----------------------------------------------------------
+
+16/31 Testing: whp_io
+16/31 Test: whp_io
+Command: "D:/hypervisor/build/audit1/Release/hardware_tests.exe" "io"
+Directory: D:/hypervisor/build/audit1
+"whp_io" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+PASS invalid I/O, exact 64 KiB output cap, incorrect halt result and stop/exit races
+<end of output>
+Test time =   0.54 sec
+----------------------------------------------------------
+Test Passed.
+"whp_io" end time: Nov 15 21:11 India Standard Time
+"whp_io" time elapsed: 00:00:00
+----------------------------------------------------------
+
+17/31 Testing: whp_lifecycle
+17/31 Test: whp_lifecycle
+Command: "D:/hypervisor/build/audit1/Release/hardware_tests.exe" "lifecycle"
+Directory: D:/hypervisor/build/audit1
+"whp_lifecycle" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"cancel-error","stage":"stop","outcome":"failed","message":"Host stop requested Cancellation: WHvCancelRunVirtualProcessor failed: 0x80004005"}
+{"event":"vm_failure","vm":"retry","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"retry","stage":"start","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"retry","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"retry","stage":"configure","outcome":"failed","message":"WHvCreatePartition failed: 0x8007000e"}
+{"event":"vm_failure","vm":"deadline","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded"}
+{"event":"vm_failure","vm":"timing","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+RESOURCE before handles=75 private_bytes=1142784
+RESOURCE after handles=75 private_bytes=1204224
+PASS lifecycle/restart, real loop cancellation/deadline, 50 stop races and running destruction
+<end of output>
+Test time =   1.51 sec
+----------------------------------------------------------
+Test Passed.
+"whp_lifecycle" end time: Nov 15 21:11 India Standard Time
+"whp_lifecycle" time elapsed: 00:00:01
+----------------------------------------------------------
+
+18/31 Testing: whp_isolation
+18/31 Test: whp_isolation
+Command: "D:/hypervisor/build/audit1/Release/hardware_tests.exe" "isolation"
+Directory: D:/hypervisor/build/audit1
+"whp_isolation" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"vm_failure","vm":"attacker","stage":"run","outcome":"failed","message":"Guest memory access outside permitted GPA mappings"}
+{"event":"vm_failure","vm":"attacker","stage":"run","outcome":"failed","message":"Guest memory access outside permitted GPA mappings"}
+PASS permission write-code gpa=4096 access=1
+PASS permission execute-data gpa=8192 access=2
+PASS permission unmapped-read gpa=16384 access=0
+PASS permission unmapped-write gpa=16384 access=1
+SCALE count=1 guest_commit=1048576 handles=85 supervisor_private_bytes=1286144 ready_worker_private_bytes=1921024 ready_worker_handles=59
+SCALE count=2 guest_commit=2097152 handles=89 supervisor_private_bytes=1286144 ready_worker_private_bytes=3866624 ready_worker_handles=118
+SCALE count=4 guest_commit=4194304 handles=97 supervisor_private_bytes=1294336 ready_worker_private_bytes=7729152 ready_worker_handles=236
+SCALE count=8 guest_commit=8388608 handles=113 supervisor_private_bytes=1298432 ready_worker_private_bytes=15450112 ready_worker_handles=472
+PASS own RAM, cross-partition negative scenario, host sentinel, 1/2/4/8 distinct guests and eight overlapping loops
+<end of output>
+Test time =   1.50 sec
+----------------------------------------------------------
+Test Passed.
+"whp_isolation" end time: Nov 15 21:11 India Standard Time
+"whp_isolation" time elapsed: 00:00:01
+----------------------------------------------------------
+
+19/31 Testing: cli
+19/31 Test: cli
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/cli-tests.ps1" "-Executable" "D:/hypervisor/build/audit1/Release/hybrid_vmm.exe" "-FixtureDirectory" "D:/hypervisor/build/audit1/cli fixtures"
+Directory: D:/hypervisor/build/audit1
+"cli" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI lifecycle
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI canceled-outcome
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI comments
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI two-ready-workers
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"","stage":"unknown","outcome":"failed","message":"Unknown command; use help"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"","stage":"create","outcome":"failed","message":"Expected NAME [PAYLOAD [RAM_KIB [DEADLINE_MS]]]"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"Unknown built-in guest payload"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"Expected an unsigned decimal integer without a sign or suffix"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"Expected an unsigned decimal integer without a sign or suffix"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"Expected an unsigned decimal integer without a sign or suffix"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"Expected an unsigned decimal integer without a sign or suffix"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"Guest RAM must be page-aligned and between 64 KiB and 16 MiB"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"Execution deadline must be between 1 and 60000 milliseconds"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"Execution deadline must be between 1 and 60000 milliseconds"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"missing","stage":"inspect","outcome":"failed","message":"Unknown VM name"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"","stage":"list","outcome":"failed","message":"List takes no arguments"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"bad/name","stage":"create","outcome":"failed","message":"VM name contains an unsupported character"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"","stage":"input","outcome":"failed","message":"Command exceeds 4096 bytes"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-input
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"","stage":"input","outcome":"failed","message":"Command exceeds 4096 bytes"}
+{"event":"command_failure","vm":"","stage":"\u00ef\u00bb\u00bfcreate","outcome":"failed","message":"Unknown command; use help"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI bom-after-oversized-line
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"vm_failure","vm":"vm","stage":"start","outcome":"failed","message":"Worker rejected command: Start requires a ready or stopped VM"}
+{"event":"command_failure","vm":"vm","stage":"start","outcome":"failed","message":"Worker rejected command: Start requires a ready or stopped VM"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI invalid-state
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"VM name already exists"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI duplicate
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm8","stage":"create","outcome":"failed","message":"VM admission exceeds the count or committed-memory budget"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI vm-count
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"command_failure","vm":"vm","stage":"create","outcome":"failed","message":"Guest RAM must be page-aligned and between 64 KiB and 16 MiB"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI ram-cap
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"vm_failure","vm":"vm","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"vm_failure","vm":"vm","stage":"run","outcome":"failed","message":"Execution deadline exceeded; Host stop requested"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI deadline
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"vm_failure","vm":"vm","stage":"run","outcome":"failed","message":"Guest halted with an unexpected result or output"}
+{"event":"vm_failure","vm":"vm","stage":"run","outcome":"failed","message":"Guest halted with an unexpected result or output"}
+{"event":"vm_failure","vm":"vm","stage":"start","outcome":"failed","message":"Guest halted with an unexpected result or output; later worker failure: Worker rejected command: Start requires a ready or stopped VM"}
+{"event":"command_failure","vm":"vm","stage":"start","outcome":"failed","message":"Worker rejected command: Start requires a ready or stopped VM"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"degraded","message":"Supervisor exited after a failure"}
+PASS CLI failed-delete-recreate
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI eof-stops-running
+{"event":"health","vm":"","stage":"initialize","outcome":"ready","message":"Supervisor accepting commands"}
+{"event":"health","vm":"","stage":"shutdown","outcome":"stopped","message":"Supervisor exited cleanly"}
+PASS CLI quit-stops-running
+All CLI scenarios passed.
+<end of output>
+Test time =   2.67 sec
+----------------------------------------------------------
+Test Passed.
+"cli" end time: Nov 15 21:11 India Standard Time
+"cli" time elapsed: 00:00:02
+----------------------------------------------------------
+
+20/31 Testing: diagnostics
+20/31 Test: diagnostics
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/diagnostic-tests.ps1" "-Executable" "D:/hypervisor/build/audit1/Release/hybrid_vmm.exe" "-WorkerTests" "D:/hypervisor/build/audit1/Release/worker_tests.exe" "-HardwareTests" "D:/hypervisor/build/audit1/Release/hardware_tests.exe" "-FixtureDirectory" "D:/hypervisor/build/audit1/diagnostic fixtures"
+Directory: D:/hypervisor/build/audit1
+"diagnostics" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+PASS bounded supervisor health, guest, worker, protocol, WHP setup and cleanup records
+<end of output>
+Test time =   7.87 sec
+----------------------------------------------------------
+Test Passed.
+"diagnostics" end time: Nov 15 21:11 India Standard Time
+"diagnostics" time elapsed: 00:00:07
+----------------------------------------------------------
+
+21/31 Testing: supervisor_death
+21/31 Test: supervisor_death
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/supervisor-death.ps1" "-Executable" "D:/hypervisor/build/audit1/Release/hybrid_vmm.exe"
+Directory: D:/hypervisor/build/audit1
+"supervisor_death" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+PASS killing only the supervisor terminates both live worker jobs
+<end of output>
+Test time =   0.67 sec
+----------------------------------------------------------
+Test Passed.
+"supervisor_death" end time: Nov 15 21:11 India Standard Time
+"supervisor_death" time elapsed: 00:00:00
+----------------------------------------------------------
+
+22/31 Testing: recovery_drill
+22/31 Test: recovery_drill
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/recovery-drill.ps1" "-Executable" "D:/hypervisor/build/audit1/Release/hybrid_vmm.exe" "-FixtureDirectory" "D:/hypervisor/build/audit1/recovery fixtures"
+Directory: D:/hypervisor/build/audit1
+"recovery_drill" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+{"scenario":"forced-supervisor-death-and-restart","detected_at_utc":"2026-11-15T15:41:22.0085773+00:00","verified_at_utc":"2026-11-15T15:41:22.1672934+00:00","elapsed_ms":153.0,"old_supervisor_pid":38948,"old_worker_pids":[47392,45528],"new_supervisor_pid":41328,"executable_sha256":"e146c1fa5ca4aa0080c81bac4451e61d48ceed2f19f3a748c6dfb51d292f4077","outcome":"passed"}
+{"scenario":"forced-worker-death-and-smoke-recovery","detected_at_utc":"2026-11-15T15:41:22.2835369+00:00","verified_at_utc":"2026-11-15T15:41:22.3422633+00:00","elapsed_ms":58.0,"supervisor_pid":42432,"victim_worker_pid":43332,"executable_sha256":"e146c1fa5ca4aa0080c81bac4451e61d48ceed2f19f3a748c6dfb51d292f4077","outcome":"passed"}
+<end of output>
+Test time =   1.05 sec
+----------------------------------------------------------
+Test Passed.
+"recovery_drill" end time: Nov 15 21:11 India Standard Time
+"recovery_drill" time elapsed: 00:00:01
+----------------------------------------------------------
+
+23/31 Testing: recovery_tabletop
+23/31 Test: recovery_tabletop
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/recovery-tabletop-tests.ps1" "-Recorder" "D:/hypervisor/tools/recovery-tabletop.ps1" "-Executable" "D:/hypervisor/build/audit1/Release/hybrid_vmm.exe" "-PowerShellExecutable" "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-FixtureDirectory" "D:/hypervisor/build/audit1/tabletop fixtures"
+Directory: D:/hypervisor/build/audit1
+"recovery_tabletop" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+PASS partial input preserved, existing record protected, and six cards aligned.
+<end of output>
+Test time =   3.97 sec
+----------------------------------------------------------
+Test Passed.
+"recovery_tabletop" end time: Nov 15 21:11 India Standard Time
+"recovery_tabletop" time elapsed: 00:00:03
+----------------------------------------------------------
+
+24/31 Testing: whp_probe_contract
+24/31 Test: whp_probe_contract
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/probe-whp-tests.ps1" "-Probe" "D:/hypervisor/tools/probe-whp.ps1" "-PowerShellExecutable" "C:/Program Files/PowerShell/7-preview/pwsh.exe"
+Directory: D:/hypervisor/build/audit1
+"whp_probe_contract" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+PASS positive non-S_OK WHP result rejected with exact HRESULT.
+PASS skipped WhatIf partition probe cannot claim success.
+<end of output>
+Test time =   3.97 sec
+----------------------------------------------------------
+Test Passed.
+"whp_probe_contract" end time: Nov 15 21:11 India Standard Time
+"whp_probe_contract" time elapsed: 00:00:03
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/audit1/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/audit1
+"benchmark_schema" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   7.10 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 21:11 India Standard Time
+"benchmark_schema" time elapsed: 00:00:07
+----------------------------------------------------------
+
+26/31 Testing: benchmark_acceptance
+26/31 Test: benchmark_acceptance
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-acceptance.ps1" "-Summary" "D:/hypervisor/docs/results/benchmark-summary.json" "-Samples" "D:/hypervisor/docs/results/benchmark-samples.csv"
+Directory: D:/hypervisor/build/audit1
+"benchmark_acceptance" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+PASS benchmark acceptance: 30 samples/configuration, saved hash, overlap, CPU/startup/memory/capacity/console thresholds
+<end of output>
+Test time =   1.47 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_acceptance" end time: Nov 15 21:11 India Standard Time
+"benchmark_acceptance" time elapsed: 00:00:01
+----------------------------------------------------------
+
+27/31 Testing: benchmark_integrity
+27/31 Test: benchmark_integrity
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-integrity-tests.ps1" "-Acceptance" "D:/hypervisor/tests/benchmark-acceptance.ps1" "-Summary" "D:/hypervisor/docs/results/benchmark-summary.json" "-Samples" "D:/hypervisor/docs/results/benchmark-samples.csv" "-FixtureDirectory" "D:/hypervisor/build/audit1/benchmark integrity fixtures" "-PowerShellExecutable" "C:/Program Files/PowerShell/7-preview/pwsh.exe"
+Directory: D:/hypervisor/build/audit1
+"benchmark_integrity" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+PASS inconsistent worker rows, forged summary, and missing first output rejected.
+<end of output>
+Test time =   4.32 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_integrity" end time: Nov 15 21:11 India Standard Time
+"benchmark_integrity" time elapsed: 00:00:04
+----------------------------------------------------------
+
+28/31 Testing: benchmark_summary
+28/31 Test: benchmark_summary
+Command: "D:/python.exe" "-I" "D:/hypervisor/tests/test_summarize_benchmark.py"
+Directory: D:/hypervisor/build/audit1
+"benchmark_summary" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.095s
+
+OK
+<end of output>
+Test time =   0.37 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_summary" end time: Nov 15 21:11 India Standard Time
+"benchmark_summary" time elapsed: 00:00:00
+----------------------------------------------------------
+
+29/31 Testing: package_verifier
+29/31 Test: package_verifier
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/package-verifier-tests.ps1" "-Verifier" "D:/hypervisor/tools/verify-release-package.ps1" "-PowerShellExecutable" "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-FixtureDirectory" "D:/hypervisor/build/audit1/package verifier fixtures"
+Directory: D:/hypervisor/build/audit1
+"package_verifier" start time: Nov 15 21:11 India Standard Time
+Output:
+----------------------------------------------------------
+PASS valid package accepted; duplicate and hidden failed/error/skipped cases rejected.
+<end of output>
+Test time =  32.58 sec
+----------------------------------------------------------
+Test Passed.
+"package_verifier" end time: Nov 15 21:12 India Standard Time
+"package_verifier" time elapsed: 00:00:32
+----------------------------------------------------------
+
+30/31 Testing: github_unit
+30/31 Test: github_unit
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/integration/atlasgithub.unit.ps1"
+Directory: D:/hypervisor/build/audit1
+"github_unit" start time: Nov 15 21:12 India Standard Time
+Output:
+----------------------------------------------------------
+PASS cleartext webhook listener refuses a public bind address
+PASS configured service identity refuses a well-known broad SID
+PASS adapter pipe ACL grants only named identities
+PASS a silent pipe client cannot wedge the bounded pipe read
+atlas-diagnostic
+PASS the adapter does not buffer the supervisor standard error without bound
+PASS the adapter refuses a VM name that could become extra command arguments
+PASS a job cannot be created with a malformed delivery identifier
+PASS integration configuration bounds workers and queued jobs
+PASS restart refuses a recovered backlog above its admission bound
+{"ts":"2026-11-15T15:42:22.8167919+00:00","level":"error","event":"job_execution_failed","error_type":"RuntimeException","job_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+PASS worker records a terminal failure when its policy cannot be loaded
+{"ts":"2026-11-15T15:42:23.1351950+00:00","level":"info","event":"job_pool_started","workers":"1"}
+{"ts":"2026-11-15T15:42:23.6954088+00:00","level":"error","event":"job_worker_stopped","state":"Completed","worker":"0"}
+PASS job manager stops when a worker runspace exits
+PASS webhook signature accepts a correct signature
+PASS webhook signature rejects a tampered body
+PASS webhook signature rejects the wrong secret
+PASS webhook signature rejects a missing or malformed header
+PASS webhook signature accepts the previous secret during a rotation
+PASS constant-time comparison agrees with equality
+PASS redaction removes credential-shaped fields
+PASS redaction bounds long values
+PASS structured logs carry the correlation fields and no secret
+PASS policy resolves a known workload
+PASS policy fingerprint changes when content changes without a version bump
+PASS policy rejects an unknown workload
+PASS policy rejects a table that names an unapproved payload
+PASS policy rejects a table outside the Atlas limits
+PASS policy request validation rejects steering fields
+PASS the job state machine accepts the legal path
+PASS the job state machine refuses an illegal transition
+PASS the job state machine refuses to leave a terminal state
+PASS one service owns a journal until its lease is released
+PASS offline journal preflight preserves job and legacy delivery counts
+PASS offline journal preflight accepts an empty journal
+PASS the journal replays into the same job state
+PASS concurrent workers append complete distinct journal records
+PASS concurrent deliveries to one job remain durable and replayable
+PASS a failed journal write leaves in-memory job state unchanged
+PASS an interrupted final journal line cannot corrupt the next record
+PASS a complete final record that lost only its newline is still durable
+PASS a complete final delivery record that lost only its newline is still durable
+PASS journal replay refuses corruption before the final line
+PASS journal replay refuses inconsistent state transitions
+PASS journal replay refuses a revived terminal job
+PASS journal replay refuses a changed or removed Check Run ID
+PASS journal replay refuses a record with conflicting job identities
+PASS journal replay refuses a changed commit for the same job
+PASS journal replay refuses a changed policy fingerprint
+PASS journal replay refuses removal of an accepted delivery
+PASS a crash before dispatch recovers validated and queued jobs
+PASS a crash during Check Run creation preserves the no-repost marker
+PASS a duplicate delivery is detected
+PASS a transition does not clear the check run identifier or the diagnostic reference
+PASS a durable result whose report failed can be recorded and reported later
+PASS report retries back off and cap journal pressure during an outage
+PASS a reporting failure can end as a cancellation
+PASS a job refuses a malformed commit SHA
+PASS a halted guest with the expected result completes the job
+PASS a halted guest with the wrong result fails the job
+PASS a failed guest keeps the Atlas failure stage
+PASS a cancelled guest is only cancelled when cancellation was requested
+PASS a missing snapshot is a supervisor loss
+PASS a job timeout cannot be reported as guest success
+PASS check conclusions never map an infrastructure failure to success
+PASS check output is bounded and carries no credential
+PASS a reporting retry publishes the durable result, not the transient state
+PASS the job key is stable for the same work and differs for a new commit
+PASS the REST client retries a server error and then succeeds
+PASS the REST client does not retry an authentication failure
+PASS the REST client retries a rate limit and then succeeds
+PASS the REST client gives up after the attempt limit
+PASS background reporting API calls can use a single bounded attempt
+PASS the REST client reports a network interruption after bounded attempts
+PASS a conflicting check update is not treated as a successful report
+PASS a queued Check Run can be recovered by immutable job identity
+PASS an uncertain Check Run create survives delayed lookup visibility
+PASS a failed Check Run creation is never retried blindly
+PASS an ambiguous or unavailable Check Run lookup fails closed
+PASS Check Run recovery searches beyond the first API page
+PASS the secret pair carries the previous secret only during a rotation
+PASS accepted delivery replays from the job journal without a ledger
+PASS recovery refuses one delivery assigned to two jobs
+PASS the delivery ledger records a delivery once
+PASS delivery replay refuses a corrupt complete record
+PASS the webhook reader refuses a body larger than the limit
+PASS the webhook reader refuses chunked transfer encoding
+PASS the webhook reader refuses a request without a content length
+PASS the webhook reader refuses a malformed content length
+PASS the webhook reader refuses a repeated header
+PASS the webhook reader accepts a case-insensitive content length
+PASS a signed payload becomes a job request
+PASS a delivery with GitHub header casing becomes a job request
+PASS a completed check suite does not create a job
+PASS pull request webhooks are outside the least privilege event scope
+PASS a payload whose commit is not a full SHA is refused
+PASS a signed malformed JSON payload is refused
+PASS a signed payload with a malformed installation identifier is refused
+PASS a payload whose repository name is malformed is refused
+PASS repository path segments cannot be dot or dot-dot
+PASS an installation event is acknowledged without creating work
+PASS a signed ping is acknowledged without creating work
+PASS an unsigned ping is refused
+PASS an event outside the allowlist is refused
+PASS concurrent first access creates one shared state
+PASS the shared state is visible in another runspace
+{"ts":"2026-11-15T15:42:42.6721989+00:00","level":"info","event":"job_cancellation_requested","job_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+PASS a cancellation request is recorded and read back
+PASS the App JWT is a well formed RS256 token
+PASS the App JWT refuses a missing key file
+PASS a timed out supervisor lock is not released by its waiter
+{"ts":"2026-11-15T15:42:43.1735258+00:00","level":"error","event":"job_execution_failed","error_type":"RuntimeException","job_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+PASS worker exception with an existing Check Run records an infrastructure result
+PASS terminal guest recovery refuses success when VM deletion fails
+PASS a recovered running guest reuses its Check Run and original deadline
+PASS the pipe client returns the adapter reply, not the transport envelope
+PASS the pipe client throws when the adapter refuses the request
+PASS unit suite: 112 cases
+<end of output>
+Test time =  27.90 sec
+----------------------------------------------------------
+Test Passed.
+"github_unit" end time: Nov 15 21:12 India Standard Time
+"github_unit" time elapsed: 00:00:27
+----------------------------------------------------------
+
+31/31 Testing: github_pipeline
+31/31 Test: github_pipeline
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/integration/atlasgithub.pipeline.ps1" "-SupervisorPath" "D:/hypervisor/build/audit1/Release/hybrid_vmm.exe"
+Directory: D:/hypervisor/build/audit1
+"github_pipeline" start time: Nov 15 21:12 India Standard Time
+Output:
+----------------------------------------------------------
+  mock GitHub API on 127.0.0.1:63924
+  starting the Atlas adapter
+  starting the service
+PASS a second service cannot recover the active journal
+PASS adapter pipe startup failure stops its supervisor
+PASS a signed webhook produces a completed check run
+PASS an unjournalled Check Run is recovered without a second POST
+PASS an uncertain remote create is not posted twice after restart
+PASS a duplicate delivery creates exactly one logical job
+PASS a webhook with an invalid signature is rejected
+PASS a signed malformed JSON webhook is rejected before a job is created
+PASS an oversized declared webhook body is rejected before it is read
+PASS a signed repository dot segment is rejected at live ingress
+PASS a signed malformed installation ID is rejected at live ingress
+PASS an event outside the allowlist is rejected
+PASS a GitHub outage leaves a durable result rather than a lost job
+PASS a deferred Check Run report refuses a changed repository ID
+PASS a GitHub outage before the run fails the job without running it
+PASS a repository name resolving to another ID is rejected
+PASS a delivery whose installation does not cover the repository is rejected
+PASS a delivery whose installation does cover the repository runs
+PASS a job left running by a previous service is reconciled at startup
+PASS the control pipe cancels a job and reports it as cancelled
+PASS the control pipe refuses a request with the wrong secret
+PASS the control pipe refuses cancellation of an unknown job
+PASS the control pipe refuses an unknown operation
+PASS the journal records no credential and keeps the commit fixed
+PASS service restart during a guest run recovers the same Check Run
+PASS a live service restart resumes a pending Check Run
+PASS policy drift with the same version fails before guest execution
+PASS a worker killed during the guest run fails its Check Run and cleans up
+PASS no Atlas worker survives the completed jobs
+PASS supervisor loss concludes the Check Run as infrastructure failure
+PASS supervisor death during a guest run fails the Check Run and kills its worker
+PASS adapter loss after check creation concludes the check as failure
+PASS adapter policy drift fails before guest execution
+PASS ingress exits when its worker pool stops without a webhook
+PASS ingress exits when its control pipe stops without a webhook
+PASS an internal journal failure is answered with 5xx so the delivery is redelivered
+PASS a failed post-acceptance transition stops ingress and recovers once
+PASS integration pipeline: 37 cases
+<end of output>
+Test time = 149.97 sec
+----------------------------------------------------------
+Test Passed.
+"github_pipeline" end time: Nov 15 21:15 India Standard Time
+"github_pipeline" time elapsed: 00:02:29
+----------------------------------------------------------
+
+End testing: Nov 15 21:15 India Standard Time
+
+adversarial =   6.01 sec*proc
+
+benchmark =  13.26 sec*proc
+
+cli =   2.67 sec*proc
+
+diagnostics =   7.87 sec*proc
+
+documentation =   2.14 sec*proc
+
+fuzz =   7.80 sec*proc
+
+hardware = 216.79 sec*proc
+
+integration = 177.87 sec*proc
+
+package =  32.58 sec*proc
+
+policy =  87.52 sec*proc
+
+process =  34.39 sec*proc
+
+recovery =  10.13 sec*proc
+
+soak =  21.21 sec*proc
+

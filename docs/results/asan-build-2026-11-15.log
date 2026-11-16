@@ -1,0 +1,97 @@
+MSBuild version 17.14.60+43b635718 for .NET Framework
+
+  1>Checking Build System
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  config.cpp
+  payload.cpp
+  Generating Code...
+D:\hypervisor\src\payload.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_policy.vcxproj]
+D:\hypervisor\src\config.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_policy.vcxproj]
+  hybrid_policy.vcxproj -> D:\hypervisor\build\asan-audit\Release\hybrid_policy.lib
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  policy_tests.cpp
+  backend.cpp
+D:\hypervisor\tests\policy_tests.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\policy_tests.vcxproj]
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\policy_tests.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\policy_tests.vcxproj]
+  policy_tests.vcxproj -> D:\hypervisor\build\asan-audit\Release\policy_tests.exe
+  vm.cpp
+  diagnostics.cpp
+  Generating Code...
+D:\hypervisor\src\diagnostics.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_backend.vcxproj]
+D:\hypervisor\src\vm.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_backend.vcxproj]
+D:\hypervisor\src\backend.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_backend.vcxproj]
+  hybrid_backend.vcxproj -> D:\hypervisor\build\asan-audit\Release\hybrid_backend.lib
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  wire.cpp
+  worker_vm.cpp
+  worker_server.cpp
+  worker_transport.cpp
+  Generating Code...
+D:\hypervisor\src\worker_transport.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_control.vcxproj]
+D:\hypervisor\src\worker_server.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_control.vcxproj]
+D:\hypervisor\src\worker_vm.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_control.vcxproj]
+D:\hypervisor\src\wire.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_control.vcxproj]
+  hybrid_control.vcxproj -> D:\hypervisor\build\asan-audit\Release\hybrid_control.lib
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  worker_launch_tests.cpp
+  wire_tests.cpp
+  wire_fuzz.cpp
+D:\hypervisor\tests\wire_tests.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\wire_tests.vcxproj]
+  adversarial_fixture.cpp
+D:\hypervisor\tests\worker_launch_tests.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\worker_launch_tests.vcxproj]
+D:\hypervisor\tests\wire_fuzz.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\wire_fuzz.vcxproj]
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  worker_fixture.cpp
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\wire_fuzz.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\wire_fuzz.vcxproj]
+  wire_fuzz.vcxproj -> D:\hypervisor\build\asan-audit\Release\wire_fuzz.exe
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\worker_launch_tests.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\worker_launch_tests.vcxproj]
+  worker_launch_tests.vcxproj -> D:\hypervisor\build\asan-audit\Release\worker_launch_tests.exe
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\wire_tests.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\wire_tests.vcxproj]
+  wire_tests.vcxproj -> D:\hypervisor\build\asan-audit\Release\wire_tests.exe
+  main.cpp
+D:\hypervisor\tests\adversarial_fixture.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\adversarial_fixture.vcxproj]
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\adversarial_fixture.vcxproj]
+D:\hypervisor\tests\worker_fixture.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\worker_fixture.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\adversarial_fixture.vcxproj]
+  adversarial_fixture.vcxproj -> D:\hypervisor\build\asan-audit\Release\adversarial_fixture.exe
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\worker_fixture.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\worker_fixture.vcxproj]
+  worker_fixture.vcxproj -> D:\hypervisor\build\asan-audit\Release\worker_fixture.exe
+D:\hypervisor\src\main.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_vmm.vcxproj]
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\hybrid_vmm.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_vmm.vcxproj]
+  hybrid_vmm.vcxproj -> D:\hypervisor\build\asan-audit\Release\hybrid_vmm.exe
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  worker_tests.cpp
+  adversarial_tests.cpp
+  benchmark.cpp
+D:\hypervisor\src\benchmark.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_benchmark.vcxproj]
+D:\hypervisor\tests\worker_tests.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\worker_tests.vcxproj]
+D:\hypervisor\tests\adversarial_tests.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\adversarial_tests.vcxproj]
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\hybrid_benchmark.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\hybrid_benchmark.vcxproj]
+  hybrid_benchmark.vcxproj -> D:\hypervisor\build\asan-audit\Release\hybrid_benchmark.exe
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\adversarial_tests.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\adversarial_tests.vcxproj]
+  adversarial_tests.vcxproj -> D:\hypervisor\build\asan-audit\Release\adversarial_tests.exe
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\worker_tests.vcxproj]
+  hardware_tests.cpp
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\worker_tests.vcxproj]
+  worker_tests.vcxproj -> D:\hypervisor\build\asan-audit\Release\worker_tests.exe
+D:\hypervisor\tests\hardware_tests.cpp(1,1): warning C5072: ASAN enabled without debug information emission. Enable debug info for better ASAN error reporting [D:\hypervisor\build\asan-audit\hardware_tests.vcxproj]
+LINK : warning LNK4044: unrecognized option '/fsanitize=address'; ignored [D:\hypervisor\build\asan-audit\hardware_tests.vcxproj]
+LINK : warning LNK4302: please add '/DEBUG' to the link command line for better ASAN error reporting [D:\hypervisor\build\asan-audit\hardware_tests.vcxproj]
+  hardware_tests.vcxproj -> D:\hypervisor\build\asan-audit\Release\hardware_tests.exe
+  Building Custom Rule D:/hypervisor/CMakeLists.txt

@@ -1,0 +1,178 @@
+Start testing: Nov 15 22:45 India Standard Time
+----------------------------------------------------------
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:45 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   6.78 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:45 India Standard Time
+"benchmark_schema" time elapsed: 00:00:06
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:45 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   6.77 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:46 India Standard Time
+"benchmark_schema" time elapsed: 00:00:06
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:46 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   7.02 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:46 India Standard Time
+"benchmark_schema" time elapsed: 00:00:07
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:46 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   7.04 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:46 India Standard Time
+"benchmark_schema" time elapsed: 00:00:07
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:46 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   7.48 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:46 India Standard Time
+"benchmark_schema" time elapsed: 00:00:07
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:46 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   7.03 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:46 India Standard Time
+"benchmark_schema" time elapsed: 00:00:07
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:46 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   7.07 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:46 India Standard Time
+"benchmark_schema" time elapsed: 00:00:07
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:46 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   7.10 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:46 India Standard Time
+"benchmark_schema" time elapsed: 00:00:07
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:46 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   7.22 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:46 India Standard Time
+"benchmark_schema" time elapsed: 00:00:07
+----------------------------------------------------------
+
+25/31 Testing: benchmark_schema
+25/31 Test: benchmark_schema
+Command: "C:/Program Files/PowerShell/7-preview/pwsh.exe" "-NoProfile" "-File" "D:/hypervisor/tests/benchmark-schema.ps1" "-Executable" "D:/hypervisor/build/asan-audit/Release/hybrid_benchmark.exe"
+Directory: D:/hypervisor/build/asan-audit
+"benchmark_schema" start time: Nov 15 22:46 India Standard Time
+Output:
+----------------------------------------------------------
+Benchmark completed: 1 samples and 0 warmups per configuration; native sink=2223183743
+PASS benchmark CSV schema, known workload checksums, all four scales and supported console
+<end of output>
+Test time =   7.50 sec
+----------------------------------------------------------
+Test Passed.
+"benchmark_schema" end time: Nov 15 22:47 India Standard Time
+"benchmark_schema" time elapsed: 00:00:07
+----------------------------------------------------------
+
+End testing: Nov 15 22:47 India Standard Time
+
+benchmark =   7.50 sec*proc
+
+hardware =   7.50 sec*proc
+

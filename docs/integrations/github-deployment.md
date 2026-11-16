@@ -66,6 +66,11 @@ secret; it is not a remote API.
    refuses a public bind address.
 5. Point `atlas.supervisor_path` at the built executable and `policy.path` at
    the reviewed policy table.
+   Set `atlas.vm_name_prefix` to one to seven lowercase letters, digits, dots,
+   underscores, or dashes (starting with a letter or digit). Longer prefixes
+   could erase the job ID from Atlas's 32-character VM name.
+   Set each workload's outer `job_timeout_ms` in the policy table above its
+   `deadline_ms`, with a maximum of 120,000 ms.
 6. Keep the journal path stable across restarts. One service owns one journal;
    a second process using the same journal fails startup.
 

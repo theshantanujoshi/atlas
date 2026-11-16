@@ -30,8 +30,8 @@ through its documented CLI contract ([CLI reference](../cli.md)).
 | `integration/github/atlasgithub.service.psm1` | The job manager, the worker pool, the result mapping, the control pipe |
 | `integration/github/config/workloads.json` | The policy table: the only definition of what a GitHub event may run |
 | `integration/github/config/service.example.json` | A configuration with placeholders |
-| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 106 cases, local mock and fake pipe, no supervisor |
-| `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 36 cases, a real service, a real pipe, a real WHP guest |
+| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 116 cases, local mock and fake pipe, no supervisor |
+| `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 37 cases, a real service, a real pipe, a real WHP guest |
 
 ## 1. The design rule
 
@@ -477,7 +477,7 @@ and never raises them.
 | Concurrent Atlas jobs | `max_concurrent`, 4 by default, at most 8 | Configuration and worker pool |
 | Queue capacity | `max_queue`, 16 by default, at most 64 | Configuration and webhook handler; a full queue rejects the job with the failure stage `queue` |
 | Startup recovery admission | At most `max_queue + max_concurrent` jobs | Startup refuses an oversized recovered backlog before enqueueing it |
-| Per-job timeout | Policy deadline plus a margin | The job worker |
+| Per-job timeout | Policy `job_timeout_ms`, greater than the guest deadline and at most 120,000 ms | Policy loader and job worker |
 | Guest RAM | 1 MiB per workload | Policy table, then Atlas's own validation |
 | Guest deadline | 2000 ms per workload | Policy table, then Atlas's own validation |
 | Console output | 65,536 bytes | Atlas |

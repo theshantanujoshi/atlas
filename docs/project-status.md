@@ -81,8 +81,45 @@ release owner's.
 |---|---|---|
 | REM-1 performance | **Closed.** All nine predeclared performance gates pass on the current candidate, including the two that failed on the frozen candidate: 8-VM CPU group wall p95 193.90 ms (limit 250) and 8-VM full lifecycle p95 490.83 ms (limit 500) | [Benchmark record](results/rem1-benchmark-2026-11-12.md) |
 | REM-4 rollback rehearsal | **Closed on host A.** Verified service 70.3 s after detection, against the 15-minute limit | [Rollback record](results/rem4-rollback-2026-11-12.md) |
-| REM-3 24-hour soak and host restart | **In progress.** A continuous 24-hour soak against the current candidate is running with an unbroken resource series, and the host-restart drill is armed behind it | [Soak record](results/rem3-soak-2026-11-12.md) |
+| REM-3 24-hour soak and host restart | **Open.** The 2026-11-12 run ended after about 7 hours 9 minutes without a result. The 2026-11-15 run completed 135.38 minutes and passed its lifecycle, fault/recovery and resource gates, but not duration or host restart. A new 24-hour run on the corrected binary started at 16:41 UTC on 2026-11-15; its outcome is pending | [Soak handoff record](results/candidate-soak-2026-11-15.md) |
 | REM-2 second host | **Unblocked; qualification pending.** The owner approved row B on 2026-11-12 and the contract now holds row A and row B as approved rows. The qualification instrument is prepared and validated on host A; the run on host B has not happened, so gates 1 and 3 stay open | [Host B qualification](host-b-qualification.md) |
+
+**2026-11-15 candidate changes:** An adversarial worker reply exposed a
+false-success halt-RIP check in the supervisor. Its
+[finding](results/adversarial-rip-finding-2026-11-15.md) records the failing
+regression and fix. A second [finding](results/backend-halt-rip-finding-2026-11-15.md)
+showed that the direct backend API also accepted an impossible early halt.
+Both checks are fixed in the current uncommitted executable, SHA-256
+`926bfd7f1cfbaf8a665eef02097e98213b61d843f2d0ce29d3eadb77c7ed00b7`.
+The complete Release CTest passed 31/31 against it, including the corrected
+adversarial default probe against real WHP; its
+[retained log](results/candidate-ctest-2026-11-15-realhalt.log) records the
+run. The benchmark and completed 135-minute soak use earlier binaries. A
+frozen copy of the current executable began a 24-hour soak after the guarded
+handoff; its first 1/2/4/8-VM batches passed. The new binary still needs a
+completed long soak, quiet-host benchmark, host-restart and second-host evidence.
+
+The build-matrix audit also completed a [Debug build and seven focused WHP
+checks](results/debug-build-2026-11-15.md) and a separate
+[MSVC `/analyze` production build](results/static-analysis-2026-11-15.md),
+both without compiler diagnostics. These are scoped checks on the current
+uncommitted source; the Release suite and ongoing soak remain separate evidence.
+A separate [AddressSanitizer build](results/asan-2026-11-15.md) passed the
+complete Release CTest 31/31 after an initial 30/31 run exposed a timing
+sensitive benchmark overlap failure; that failure and ten isolated passing
+repeats remain recorded. The toolchain's runtime DLL was added to the ASan
+test `PATH`.
+
+The [current release-gate matrix](results/candidate-release-matrix-2026-11-15.md)
+separates host-A engineering checks from the still-open duration, performance,
+host-B, delivery and owner-review gates. The formal release verdict remains
+**NO-GO**.
+
+**2026-11-16 correction:** The 2026-11-15 soak and a later attempt started on
+2026-11-16 were interrupted by host power-offs. Neither has a final result in
+this checkout, and the current-hash benchmark evidence is not retained here.
+The matrix above records the current evidence limit. No 24-hour or host-restart
+gate is claimed as passed.
 
 ## Known inconsistencies in the records
 
@@ -94,7 +131,7 @@ dated records or governed documents:
   (267 ms and 185 ms).
 - The ledger and the Day 7 archive report cite a 24/24 test run that has no
   retained log; the decision record cites 23/23. The latest retained full-suite
-  logs show 19/19. The current suite registers 26 tests (25 without Python),
+  logs show 19/19. The current suite registers 31 tests (30 without Python),
   including the two additive GitHub integration suites described in
   [the testing guide](testing-guide.md).
 - The soak and T10 reports each say their task "remains open"; the ledger later

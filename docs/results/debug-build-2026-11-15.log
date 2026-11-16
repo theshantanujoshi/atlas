@@ -1,0 +1,55 @@
+MSBuild version 17.14.60+43b635718 for .NET Framework
+
+  1>Checking Build System
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  config.cpp
+  payload.cpp
+  Generating Code...
+  hybrid_policy.vcxproj -> D:\hypervisor\build\debug-audit\Debug\hybrid_policy.lib
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  backend.cpp
+  policy_tests.cpp
+  policy_tests.vcxproj -> D:\hypervisor\build\debug-audit\Debug\policy_tests.exe
+  vm.cpp
+  diagnostics.cpp
+  Generating Code...
+  hybrid_backend.vcxproj -> D:\hypervisor\build\debug-audit\Debug\hybrid_backend.lib
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  wire.cpp
+  worker_vm.cpp
+  worker_server.cpp
+  worker_transport.cpp
+  Generating Code...
+  hybrid_control.vcxproj -> D:\hypervisor\build\debug-audit\Debug\hybrid_control.lib
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  worker_launch_tests.cpp
+  worker_fixture.cpp
+  adversarial_fixture.cpp
+  worker_launch_tests.vcxproj -> D:\hypervisor\build\debug-audit\Debug\worker_launch_tests.exe
+  worker_fixture.vcxproj -> D:\hypervisor\build\debug-audit\Debug\worker_fixture.exe
+  wire_tests.cpp
+  wire_fuzz.cpp
+  adversarial_fixture.vcxproj -> D:\hypervisor\build\debug-audit\Debug\adversarial_fixture.exe
+  main.cpp
+  wire_tests.vcxproj -> D:\hypervisor\build\debug-audit\Debug\wire_tests.exe
+  wire_fuzz.vcxproj -> D:\hypervisor\build\debug-audit\Debug\wire_fuzz.exe
+  hybrid_vmm.vcxproj -> D:\hypervisor\build\debug-audit\Debug\hybrid_vmm.exe
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  Building Custom Rule D:/hypervisor/CMakeLists.txt
+  worker_tests.cpp
+  adversarial_tests.cpp
+  benchmark.cpp
+  worker_tests.vcxproj -> D:\hypervisor\build\debug-audit\Debug\worker_tests.exe
+  hybrid_benchmark.vcxproj -> D:\hypervisor\build\debug-audit\Debug\hybrid_benchmark.exe
+  adversarial_tests.vcxproj -> D:\hypervisor\build\debug-audit\Debug\adversarial_tests.exe
+  hardware_tests.cpp
+  hardware_tests.vcxproj -> D:\hypervisor\build\debug-audit\Debug\hardware_tests.exe
+  Building Custom Rule D:/hypervisor/CMakeLists.txt

@@ -31,8 +31,8 @@ return code, so a pass always means the test ran.
   configuring with `BUILD_TESTING=ON` (the default) stops with an error when
   `pwsh` 7 or newer is not found.
 - Python 3 for `benchmark_summary`. If CMake cannot find an interpreter it
-  prints a warning and does not register that test (the suite then has 25
-  tests instead of 26).
+  prints a warning and does not register that test (the suite then has 30
+  tests instead of 31).
 - For `hardware` tests: a Windows x64 host with Windows Hypervisor Platform
   enabled and functional. Run `pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition`
   first; it must exit 0. The probe creates and deletes an empty partition and
@@ -49,6 +49,11 @@ return code, so a pass always means the test ran.
 | `wire` | policy | 15 | `wire_tests` | Literal header and configuration fixtures; every truncated reply prefix; enum, state and timing validation; size bounds |
 | `wire_fuzz` | policy;fuzz | 60 | `wire_fuzz` | Eight fixed invalid inputs (header magic, version, command and size; empty name; zero RAM; reply status; VM state), then 50,000 deterministic mutations of header, configuration and reply seeds; every accepted input must re-encode to the identical bytes |
 | `worker_launch` | policy;process | 15 | `worker_launch_tests` | Cleanup state machine with a simulated API; job verification before the worker thread resumes; real launch with job membership, kill-on-close and handle isolation; failed creation |
+| `adversarial` | hardware;process;adversarial | 300 | `adversarial_tests` | Forged terminal replies and forged guest-fault fields are rejected; a halt outside the configured payload's code is rejected (exact-RIP regression); real-worker halt ground truth; 60 malformed worker inputs exit bounded and non-zero; concurrent control successes; 40-cycle handle growth |
+| `soak_harness` | hardware;soak | 600 | `tests/soak-harness-tests.ps1 -Executable <exe>` | The soak harness itself: plan-only invocation, candidate-hash rejection before evidence creation, one full cycle (four lifecycle batches, two fault/cancel drills, two recovery drills, plateau resource samples), `soak-summary.json`, and a partial run never reported as passing overall |
+| `soak_installer` | policy;soak | 60 | `tests/soak-supervisor-install-tests.ps1 -Installer tools/soak-supervisor-install.ps1` | Removal needs no executable and leaves no logon hook; installation without `-Executable` or `-ExpectedSha256` is rejected; a rejected installation creates no logon hook |
+| `guest_exit_fuzz` | hardware;fuzz | 900 | `tests/guest-exit-fuzz-tests.ps1 …` | The negative guest-exit matrix: every fault fixture fails at `run` with its own diagnostic, never with a timeout and never with an orphan worker (wraps `tools/fuzz-guest-exits.ps1` at 64/1024/16384 KiB) |
+| `doc_links` | policy;documentation | 180 | `tools/check-doc-links.ps1 -Root <repo>` | Every relative Markdown link and anchor in the repository resolves |
 | `workers` | hardware;process | 45 | `worker_tests` | Distinct worker processes and partitions; restart; concurrent wait/stop; deadline; benchmark checksum; resource metrics; idle reconfiguration |
 | `worker_faults` | hardware;process | 60 | `worker_tests faults` | Malformed, oversized, truncated, mismatched, rejected, silent and exiting workers; malformed requests to the real worker; launch-failure handle leaks; abrupt worker death beside a surviving VM; repeated create/shutdown |
 | `worker_terminal_replies` | policy;process | 15 | `worker_tests terminal-replies` | Supervisor rejection of false or inconsistent terminal replies from `worker_fixture.exe` |
@@ -69,10 +74,10 @@ return code, so a pass always means the test ran.
 | `benchmark_integrity` | policy;benchmark | 15 | `tests/benchmark-integrity-tests.ps1` | Mutated CSV and forged summaries are rejected by the acceptance check |
 | `benchmark_summary` | policy;benchmark | 30 | `tests/test_summarize_benchmark.py` | Summarizer regression cases (missing first output, conflicting batch wall time) |
 | `package_verifier` | policy;package | 60 | `tests/package-verifier-tests.ps1` | `verify-release-package.ps1` accepts a valid package and rejects duplicate, hidden failed/error/skipped cases |
-| `github_unit` | policy;integration | 120 | `tests/integration/atlasgithub.unit.ps1` | 106 GitHub integration unit cases: signatures, policy, job journal, state machine, API client, adapter protocol and recovery logic against a local mock; no supervisor or WHP |
-| `github_pipeline` | hardware;integration | 420 | `tests/integration/atlasgithub.pipeline.ps1 -SupervisorPath <exe>` | 36 live cases: real service, named pipe, supervisor, worker and WHP guest, with a mock GitHub API; signed delivery through Check Run, duplicates, outages, cancellation and process-loss recovery |
+| `github_unit` | policy;integration | 120 | `tests/integration/atlasgithub.unit.ps1` | 116 GitHub integration unit cases: signatures, policy, job journal, state machine, API client, adapter protocol and recovery logic against a local mock; no supervisor or WHP |
+| `github_pipeline` | hardware;integration | 420 | `tests/integration/atlasgithub.pipeline.ps1 -SupervisorPath <exe>` | 37 live cases: real service, named pipe, supervisor, worker and WHP guest, with a mock GitHub API; signed delivery through Check Run, duplicates, outages, cancellation and process-loss recovery |
 
-With Python available, twelve tests carry the `policy` label and run without WHP; fourteen require it.
+With Python available, fourteen tests carry the `policy` label and run without WHP; seventeen require it.
 `tests/fixtures/two-ready-vms.txt` is input for the `cli` test. The fake worker
 `worker_fixture.exe` selects its behaviour from the `HYBRID_TEST_WORKER_MODE`
 environment variable set by `worker_tests`; `whp_probe_contract` sets
@@ -191,9 +196,9 @@ output.
 | `tools/probe-whp.ps1 [-ProbePartition]` | WHP capability query and empty-partition probe | JSON on stdout; exit 0 only if every requested check succeeded |
 | `tools/recovery-smoke.ps1 -Executable <exe>` | Create, run, wait for and delete one `smoke` VM | Prints one JSON line with `outcome`, elapsed time and executable hash |
 | `tools/fuzz-guest-exits.ps1 -Executable <exe> -OutputDirectory <new dir>` | Run every negative guest payload at 64/1024/16384 KiB | Each case must fail at `run` with its payload's own diagnostic; refuses an existing output directory |
-| `tools/run-soak.ps1 -Executable <exe> -EvidenceDirectory <new dir> [-DurationMinutes N] [-MaximumCycles N] [-PlateauSeconds N] [-PlanOnly]` | Soak harness: lifecycle batches, resource plateaus on a persistent supervisor, fault, cancellation and recovery drills | Accepts only the frozen T6 candidate executable (SHA-256 `3356fa30…f861`) |
+| `tools/run-soak.ps1 -Executable <exe> -EvidenceDirectory <new dir> [-DurationMinutes N] [-MaximumCycles N] [-PlateauSeconds N] [-ExpectedCandidateSha256 <64-hex>] [-PlanOnly]` | Soak harness: lifecycle batches, resource plateaus on a persistent supervisor, fault, cancellation and recovery drills | Binds the run to `-ExpectedCandidateSha256` (default: the frozen T6 candidate `3356fa30…f861`); an executable whose hash does not match is rejected before any evidence directory is created |
 | `tools/audit-accelerated-stress.ps1 -Executable <exe> -EvidenceDirectory <new dir> [-ExpectedSha256 <hash>] [-LifecycleBatches N] [-FaultCycles N] [-SupervisorKillCycles N] [-ReuseCycles N] [-ResourceRounds N] [-ResourceVmCount N]` | Accelerated lifecycle/fault stress: repeated 1/2/4/8-VM lifecycles, guest reuse, deadline and cancellation drills, repeated fault-injection binaries, a long-lived supervisor resource series, and supervisor-death orphan checks | Audit instrument, **not** a soak. Its summary records `soak_24h_completed: false` and states that the 24-hour soak gate is not demonstrated by the run |
-| `tools/analyze-soak.ps1 -EvidenceDirectory <dir> [-AllowPartial]` | Evaluates soak evidence against the contract's soak gates | Also pinned to the frozen candidate hash |
+| `tools/analyze-soak.ps1 -EvidenceDirectory <dir> [-ExpectedCandidateSha256 <64-hex>] [-AllowPartial]` | Evaluates soak evidence against the contract's soak gates | Candidate hash checked via `-ExpectedCandidateSha256` (default: the frozen T6 candidate `3356fa30…f861`); requires `result.json` unless `-AllowPartial` is given |
 | `tests/soak-harness-tests.ps1 -Executable <exe>` and `tests/soak-acceptance.ps1 -EvidenceDirectory <dir>` | Harness self-test and acceptance check | The self-test runs a one-cycle soak against the candidate |
 | `tools/check-doc-links.ps1 [-Root <repo>] [-IncludeArchived]` | Validates every relative Markdown link and anchor | Not a CTest; run it before a pull request that changes documentation |
 | `tools/host-b-qualification-kit.ps1 -CandidateArchive <zip> -CandidateCommit <sha> -OutputDirectory <dir>` | Assembles the host B qualification kit: the candidate's source archive, the verified candidate, the qualification script and an operator README | Run on the release machine; the kit then travels to host B |

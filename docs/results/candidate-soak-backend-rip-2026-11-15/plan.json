@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "executable": "D:\\hypervisor\\build\\soak-candidate-backend-rip\\hybrid_vmm.exe",
+  "executable_sha256": "926bfd7f1cfbaf8a665eef02097e98213b61d843f2d0ce29d3eadb77c7ed00b7",
+  "duration_minutes": 1440,
+  "vm_counts": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "workloads": [
+    "smoke",
+    "memory",
+    "benchmark",
+    "console-burst"
+  ],
+  "required_drills": [
+    "fault-cancel",
+    "forced-worker-death",
+    "forced-supervisor-death",
+    "host-restart"
+  ],
+  "resource_sampling": {
+    "supervisor": "persistent",
+    "workers": 8,
+    "max_interval_seconds": 30
+  },
+  "evidence_status": "incomplete",
+  "run_id": "c43698b85eac4d35964eb9e721eea098",
+  "started_at_utc": "2026-11-15T16:41:36.4919262+00:00"
+}

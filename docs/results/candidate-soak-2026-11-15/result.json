@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "run_id": "0ff3fe66ef0e408eac1e0d948489a512",
+  "status": "incomplete",
+  "executable_sha256": "8a930961ed526cba427d99b945c89053ebfe19ff1c71d7d11a50c3ac327da27d",
+  "started_at_utc": "2026-11-15T14:26:10.8290082+00:00",
+  "completed_at_utc": "2026-11-15T16:41:33.6339140+00:00",
+  "lifecycle_batches_completed": 176,
+  "fault_cancel_drills_completed": 2,
+  "recovery_drills_completed": 2,
+  "resource_samples_collected": 6390,
+  "missing_required_evidence": [
+    "host-restart"
+  ]
+}
