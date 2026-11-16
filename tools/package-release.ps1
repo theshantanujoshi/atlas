@@ -195,7 +195,11 @@ foreach ($relative in $payload.Keys) {
         # Git checkouts may use LF or CRLF on Windows; package one canonical form.
         $content = [System.IO.File]::ReadAllText($source).Replace("`r`n", "`n").Replace("`r", "`n")
         [System.IO.File]::WriteAllText($destination, $content, [System.Text.UTF8Encoding]::new($false))
-    } else {
+    } elseif (-not [string]::Equals(
+        [System.IO.Path]::GetFullPath($source),
+        [System.IO.Path]::GetFullPath($destination),
+        [System.StringComparison]::OrdinalIgnoreCase)) {
+        # The generated CTest registry already lives at its package path.
         Copy-Item -LiteralPath $source -Destination $destination
     }
     $files += [ordered]@{
