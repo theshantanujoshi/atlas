@@ -2036,6 +2036,10 @@ function Start-FakePipeServer([string]$PipeName, [string]$ReplyJson, [int]$MaxCo
             $bytes = [System.Text.Encoding]::UTF8.GetBytes($Reply + "`n")
             $Server.Write($bytes, 0, $bytes.Length)
             $Server.Flush()
+            # Let the client consume the full reply before reusing this pipe.
+            # A fast hosted runner can otherwise disconnect between the
+            # client's asynchronous read and the following delete request.
+            try { $Server.WaitForPipeDrain() } catch { }
             $Server.Disconnect()
         }
     })
@@ -2116,7 +2120,7 @@ Test-Case 'worker exception with an existing Check Run records an infrastructure
         Assert-True ($result.state -eq 'REPORTING_FAILED') 'the existing Check Run was not held for reporting'
         Assert-True ($result.result.job_state -eq 'SUPERVISOR_LOST') 'the exception was accepted as success'
         Assert-True ($result.result.failure_stage -eq 'worker') 'the worker stage was lost'
-        Assert-True ($result.result.cleanup -eq 'released') 'VM cleanup was not confirmed'
+        Assert-True ($result.result.cleanup -eq 'released') "VM cleanup was not confirmed: $($result.result.cleanup)"
     } finally {
         $finished = $fake.Handle.AsyncWaitHandle.WaitOne(5000)
         $fake.Server.Dispose()
