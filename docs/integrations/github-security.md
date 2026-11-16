@@ -11,6 +11,12 @@ Each new job journals a SHA-256 fingerprint of the policy file used at acceptanc
 
 The App JWT is used for App-level calls, including the repository-installation lookup. Installation tokens are used to read current repository metadata and perform Checks operations. Before creating a Check Run and before each completed Check Run report, the service compares GitHub's immutable repository ID and current full name with the signed delivery; it does not cache this identity result. A mismatch before execution rejects the job; a mismatch during reporting retains the durable result in `REPORTING_FAILED` and sends no PATCH. GitHub's name-based API still leaves a race between each lookup and the following Checks call. The App permission set is [Metadata read and Checks write](github-app-permissions.md); a private pilot App with exactly that set was registered and installed on one private repository. No public App is registered. Logs are bounded and omit raw exception text; no repo contents are fetched. Check output contains fixed workload metadata, an allowlisted failure stage and a fixed public diagnostic. Raw adapter and guest error text is not published.
 
+The REST client disables redirects and reads response bodies as a stream with a
+one-megabyte byte limit. It rejects an over-limit `Content-Length` before
+reading the body and stops after the first byte beyond the limit when no length
+is declared. An oversized response is returned with status zero as a transport
+failure, never as a parsed GitHub result or a usable `404` absence.
+
 ## Boundaries and limits
 
 The tested service and adapter share a Windows account. Their pipe ACL and shared secret constrain ordinary calls from other accounts, but a full compromise of the service under that account can read same-account process memory, files and environment variables. A configured service SID now extends the adapter pipe ACL to one named Windows identity, and the service verifies its own user SID at startup. The local unit suite tests ACL construction and SID checks; an actual split-account launch and file ACL review have not been performed. Process separation in the pilot is therefore a protocol organization measure, not a proven privilege boundary. The cleartext receiver refuses non-loopback bind addresses; an HTTPS proxy remains a deployment responsibility. The operator's account and host remain trusted. This integration is not a multi-tenant or public-PR sandbox.

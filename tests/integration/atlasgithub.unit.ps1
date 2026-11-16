@@ -1226,6 +1226,40 @@ function Get-FreePort {
     return $port
 }
 
+Test-Case 'the REST client rejects an oversized response from headers' {
+    $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
+    try {
+        $response = Invoke-AtlasRestMethod -Method 'GET' -Uri "$($mock.base_url)/oversize-announced" `
+            -Headers @{ 'User-Agent' = 'Atlas' } -MaxAttempts 1 -TimeoutSeconds 2
+        Assert-True ($response.StatusCode -eq 0) 'an oversized response retained a usable HTTP status'
+        Assert-True ($response.TransportError -match 'size limit') `
+            'the oversized response was not rejected by its declared length'
+        Assert-True ([string]::IsNullOrEmpty($response.Body)) 'the oversized body was returned'
+    } finally { Stop-AtlasMockGitHubApi -State $mock }
+}
+
+Test-Case 'the REST client bounds a response without Content-Length' {
+    $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
+    try {
+        $response = Invoke-AtlasRestMethod -Method 'GET' -Uri "$($mock.base_url)/oversize-streamed" `
+            -Headers @{ 'User-Agent' = 'Atlas' } -MaxAttempts 1 -TimeoutSeconds 5
+        Assert-True ($response.StatusCode -eq 0) 'an oversized streamed response retained a usable HTTP status'
+        Assert-True ($response.TransportError -match 'size limit') `
+            'a response without Content-Length bypassed the byte limit'
+        Assert-True ([string]::IsNullOrEmpty($response.Body)) 'the oversized body was returned'
+    } finally { Stop-AtlasMockGitHubApi -State $mock }
+}
+
+Test-Case 'an oversized 404 cannot be mistaken for an absent Check Run' {
+    $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
+    try {
+        $response = Invoke-AtlasRestMethod -Method 'GET' -Uri "$($mock.base_url)/oversize-not-found" `
+            -Headers @{ 'User-Agent' = 'Atlas' } -MaxAttempts 1 -TimeoutSeconds 2
+        Assert-True ($response.StatusCode -eq 0) 'the oversized 404 was treated as a real absence'
+        Assert-True ($response.TransportError -match 'size limit') 'the size violation was lost'
+    } finally { Stop-AtlasMockGitHubApi -State $mock }
+}
+
 Test-Case 'the REST client retries a server error and then succeeds' {
     # The retry is exercised against real HTTP, not against a stubbed
     # function, so that the status codes and the headers are the ones the

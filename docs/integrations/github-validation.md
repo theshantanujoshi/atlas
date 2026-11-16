@@ -71,6 +71,7 @@ An earlier full-suite run failed 25/26 when the former two-request fake-pipe ter
 | Concurrent first use of process-wide state | Unit aligns 16 runspaces on first access and confirms one shared object; the test reproduced divergent caches before synchronization | Runspace initialization; no separate Windows account |
 | GitHub API failure and Check update failure | Pipeline mock 503 on Check PATCH | Full local pipeline |
 | Network interruption and retry | Unit connection failure and HTTP retry cases | REST client only |
+| Oversized GitHub API response | Unit mock announces a two-megabyte body without sending it, streams more than one megabyte without `Content-Length`, and sends an over-limit `404`; the client returns status zero, a size-limit transport error and no body rather than treating the `404` as absence | Local HTTP mock; no real GitHub overload test |
 | Report retry while service stays up | Pipeline outage then mock recovery, same service completes Check; unit checks bounded exponential delay | Full local recovery, delay bounds at unit level |
 | Background API attempt budget | Unit mock 503 verifies one token, repository metadata and Check completion request each; focused pipeline outage still recovers | Request-level bound; manager supervision under a stalled socket not directly exercised |
 
