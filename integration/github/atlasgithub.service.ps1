@@ -217,13 +217,31 @@ try {
             }
 
             $policyVersion = Get-AtlasPolicyVersion
+            $policyFingerprint = Get-AtlasPolicyFingerprint
             $jobKey = Get-AtlasJobKey -RepositoryId $jobRequest.repository_id `
                 -CommitSha $jobRequest.commit_sha -WorkloadId $jobRequest.workload_id -PolicyVersion $policyVersion
 
             if ($jobs.ContainsKey($jobKey)) {
                 # The same logical work was already accepted. Record the
-                # delivery and do not execute it twice.
+                # delivery and do not execute it twice. A key is deliberately
+                # shorter than the full job identity, so a different App
+                # installation, repository name or same-version policy must
+                # not silently inherit the old job's Check Run.
                 $existing = $jobs[$jobKey]
+                if ([string]$existing.installation_id -cne [string]$jobRequest.installation_id -or
+                    [string]$existing.repository_id -cne [string]$jobRequest.repository_id -or
+                    [string]$existing.repository_full_name -cne [string]$jobRequest.repository_full_name -or
+                    [string]$existing.commit_sha -cne [string]$jobRequest.commit_sha -or
+                    [string]$existing.workload_id -cne [string]$jobRequest.workload_id -or
+                    [string]$existing.policy_version -cne [string]$policyVersion -or
+                    [string]$existing.policy_fingerprint -cne [string]$policyFingerprint -or
+                    [string]$existing.event_type -cne [string]$jobRequest.event) {
+                    Write-AtlasLog -Level 'warn' -Event 'duplicate_job_identity_conflict' -Fields @{
+                        job_id = $jobKey; delivery_id = $jobRequest.delivery_id
+                    }
+                    Write-AtlasHttpResponse -Stream $stream -StatusCode 409 -Reason 'Conflict'
+                    continue
+                }
                 $null = Add-AtlasJobDelivery -JournalPath $journalPath -Job $existing -DeliveryId $jobRequest.delivery_id
                 $null = $deliveries.Add($jobRequest.delivery_id)
                 Write-AtlasLog -Level 'info' -Event 'duplicate_job' -Fields @{
@@ -237,7 +255,7 @@ try {
             $job = New-AtlasJob -JobKey $jobKey -InstallationId $jobRequest.installation_id `
                 -RepositoryId $jobRequest.repository_id -RepositoryFullName $jobRequest.repository_full_name `
                 -CommitSha $jobRequest.commit_sha -WorkloadId $jobRequest.workload_id `
-                -PolicyVersion $policyVersion -PolicyFingerprint (Get-AtlasPolicyFingerprint) `
+                -PolicyVersion $policyVersion -PolicyFingerprint $policyFingerprint `
                 -EventType $jobRequest.event `
                 -PullRequestNumber $jobRequest.pull_request_number -DeliveryId $jobRequest.delivery_id
             $job = Update-AtlasJobState -JournalPath $journalPath -Job $job -To 'VALIDATED'
