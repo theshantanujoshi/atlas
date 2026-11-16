@@ -322,7 +322,9 @@ ledger is read only when migrating older service data.
 - **Logical job identity.** The key is
   `repository_id | commit_sha | workload_id | policy_version`, hashed to 32 hex
   characters. A second requested suite for the same commit attaches to the
-  same job. At most one Atlas execution
+  same job only when its installation ID, repository name, event and policy
+  fingerprint match the durable job. A conflict receives HTTP 409 and is not
+  journalled; it cannot inherit the old Check Run. At most one Atlas execution
   exists per key, and a job is always reported against the SHA it was created
   for. The version must be increased for every semantic policy change so a
   fresh request can have a new logical key.

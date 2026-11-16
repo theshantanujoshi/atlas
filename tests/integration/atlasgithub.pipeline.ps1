@@ -497,6 +497,41 @@ try {
         Assert-True ($created.Count -eq 1) "the duplicate delivery produced $($created.Count) check runs"
     }
 
+    Test-Case 'a new delivery cannot inherit a job from another installation or name' {
+        $sha = 'a7' * 20
+        $body = New-WebhookPayload $sha
+        $first = Send-Webhook -Port $servicePort -Body $body -Secret $WebhookSecret
+        Assert-True ($first -like 'HTTP/1.1 202*') 'the first delivery was not accepted'
+
+        $installationDelivery = 'a1111111-1111-4111-8111-111111111111'
+        $otherInstallation = $body | ConvertFrom-Json
+        $otherInstallation.installation.id = 987655
+        $installationResponse = Send-Webhook -Port $servicePort `
+            -Body ($otherInstallation | ConvertTo-Json -Compress -Depth 8) `
+            -Secret $WebhookSecret -Delivery $installationDelivery
+        Assert-True ($installationResponse -like 'HTTP/1.1 409*') `
+            "a changed installation inherited the job: '$installationResponse'"
+
+        $nameDelivery = 'a2222222-2222-4222-8222-222222222222'
+        $otherName = $body | ConvertFrom-Json
+        $otherName.repository.full_name = 'atlas-example/renamed'
+        $nameResponse = Send-Webhook -Port $servicePort `
+            -Body ($otherName | ConvertTo-Json -Compress -Depth 8) `
+            -Secret $WebhookSecret -Delivery $nameDelivery
+        Assert-True ($nameResponse -like 'HTTP/1.1 409*') `
+            "a changed repository name inherited the job: '$nameResponse'"
+
+        $journal = Join-Path $WorkRoot 'jobs.jsonl'
+        Assert-True (-not (Select-String -LiteralPath $journal -Pattern $installationDelivery -Quiet)) `
+            'the conflicting installation delivery was journalled'
+        Assert-True (-not (Select-String -LiteralPath $journal -Pattern $nameDelivery -Quiet)) `
+            'the conflicting repository delivery was journalled'
+
+        $sameJob = Send-Webhook -Port $servicePort -Body $body -Secret $WebhookSecret
+        Assert-True ($sameJob -like 'HTTP/1.1 202*') `
+            'a matching new delivery was not accepted after the conflicts'
+    }
+
     # -------------------------------------------------------- invalid signature
     Test-Case 'a webhook with an invalid signature is rejected' {
         $before = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs').Count
