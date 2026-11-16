@@ -6,7 +6,7 @@
 [PR #31](https://github.com/theshantanujoshi/atlas/pull/31), whose
 [CI run](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683)
 passed 31/31 real-WHP tests and package verification on host A. The
-[current gate matrix](results/candidate-release-matrix-2026-11-15.md) remains
+[current gate matrix](release-gate-current.md) remains
 **NO-GO** because the 24-hour soak and reboot drill, current quiet-host
 benchmark, host B qualification, current-artifact install/rollback drill and
 independent evidence review are open. The dated tables below are preserved as
@@ -58,7 +58,7 @@ The calendar is never a waiver. Record exceptions as a new contract version and 
 ## Update — 2026-11-15, uncommitted halt-RIP candidate
 
 The 2026-11-12 table above is a dated assessment of an earlier executable.
-The [current candidate matrix](results/candidate-release-matrix-2026-11-15.md)
+The [current candidate matrix](release-gate-current.md)
 tracks the later uncommitted executable SHA-256
 `926bfd7f1cfbaf8a665eef02097e98213b61d843f2d0ce29d3eadb77c7ed00b7`.
 Host A's full Release suite passed 31/31, but the current 24-hour soak is

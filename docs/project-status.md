@@ -7,7 +7,7 @@ source and GitHub hardening were merged in
 [PR #31](https://github.com/theshantanujoshi/atlas/pull/31). Its
 [CI run](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683)
 passed hosted tests, the full 31/31 real-WHP Release suite and package
-verification on host A. The [current gate matrix](results/candidate-release-matrix-2026-11-15.md)
+verification on host A. The [current gate matrix](release-gate-current.md)
 tracks what remains: a qualifying 24-hour soak and reboot drill, current
 quiet-host performance evidence, host B qualification, current-artifact
 install/rollback rehearsal and independent evidence review. The release owner
@@ -123,7 +123,7 @@ sensitive benchmark overlap failure; that failure and ten isolated passing
 repeats remain recorded. The toolchain's runtime DLL was added to the ASan
 test `PATH`.
 
-The [current release-gate matrix](results/candidate-release-matrix-2026-11-15.md)
+The [current release-gate matrix](release-gate-current.md)
 separates host-A engineering checks from the still-open duration, performance,
 host-B, delivery and owner-review gates. The formal release verdict remains
 **NO-GO**.
