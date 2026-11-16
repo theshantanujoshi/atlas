@@ -1,8 +1,21 @@
 # Project status
 
-**Status as of 2026-11-12.** This page summarises where each qualification task
-stands and what evidence supports it. The authoritative record of task decisions
-is the [task ledger](../tasks/todo.md); evidence is under [`results/`](results/).
+**Current status as of 2026-11-17: NO-GO.** The dated 2026-11-12 and 2026-11-15
+sections below preserve the state observed then; their references to an
+"uncommitted" executable or a "running" soak are historical. The corrected
+source and GitHub hardening were merged in
+[PR #31](https://github.com/theshantanujoshi/atlas/pull/31). Its
+[CI run](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683)
+passed hosted tests, the full 31/31 real-WHP Release suite and package
+verification on host A. The [current gate matrix](results/candidate-release-matrix-2026-11-15.md)
+tracks what remains: a qualifying 24-hour soak and reboot drill, current
+quiet-host performance evidence, host B qualification, current-artifact
+install/rollback rehearsal and independent evidence review. The release owner
+has made no new go decision.
+
+This page summarises where each qualification task stands and what evidence
+supports it. The authoritative record of task decisions is the
+[task ledger](../tasks/todo.md); evidence is under [`results/`](results/).
 Where a statement below differs from a dated record, the dated record and its raw
 files take precedence.
 
