@@ -18,6 +18,7 @@ $script:MinRamKib = 64
 $script:MaxRamKib = 16384
 $script:MinDeadlineMs = 1
 $script:MaxDeadlineMs = 60000
+$script:MaxJobTimeoutMs = 120000
 
 $script:Policy = $null
 $script:PolicyFingerprint = $null
@@ -72,6 +73,14 @@ function Import-AtlasPolicy {
         $deadline = [int]$workload.deadline_ms
         if ($deadline -lt $script:MinDeadlineMs -or $deadline -gt $script:MaxDeadlineMs) {
             throw "Workload '$id' requests a $deadline ms deadline, outside Atlas's range."
+        }
+        if ($null -eq $workload.PSObject.Properties['job_timeout_ms'] -or
+            [string]$workload.job_timeout_ms -cnotmatch '^[0-9]{1,6}$') {
+            throw "Workload '$id' must declare a numeric outer job timeout."
+        }
+        $jobTimeout = [int]$workload.job_timeout_ms
+        if ($jobTimeout -le $deadline -or $jobTimeout -gt $script:MaxJobTimeoutMs) {
+            throw "Workload '$id' requests a $jobTimeout ms outer job timeout; it must exceed the guest deadline and be at most $($script:MaxJobTimeoutMs) ms."
         }
         if ([string]::IsNullOrWhiteSpace([string]$workload.expect.outcome)) {
             throw "Workload '$id' declares no expected outcome."

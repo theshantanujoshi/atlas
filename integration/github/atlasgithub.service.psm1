@@ -40,11 +40,17 @@ function Request-AtlasJobCancellation {    <#
     poll, asks Atlas to stop the guest, and records the job as cancelled.
     Unknown and terminal jobs are refused so arbitrary IDs cannot accumulate
     in the process-wide cancellation registry.
+
+    When a journal path is supplied, the request is also written to the
+    durable job record. The process-wide registry does not survive a restart;
+    without the durable flag, a restart could resume work that an operator had
+    already cancelled.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$JobId,
-        [Parameter(Mandatory)][object]$Jobs
+        [Parameter(Mandatory)][object]$Jobs,
+        [AllowEmptyString()][string]$JournalPath = ''
     )
 
     if (-not $Jobs.ContainsKey($JobId)) { throw 'The job does not exist.' }
@@ -53,6 +59,11 @@ function Request-AtlasJobCancellation {    <#
     try {
         if (Test-AtlasTerminalState -State ([string]$job.state)) {
             throw 'The job is already terminal.'
+        }
+        if (-not [string]::IsNullOrWhiteSpace($JournalPath)) {
+            $null = Add-AtlasCancelRequest -JournalPath $JournalPath -Job $job
+        } else {
+            $job | Add-Member -NotePropertyName cancel_requested -NotePropertyValue $true -Force
         }
         (Get-AtlasSharedState).Cancellations[$JobId] = $true
         Write-AtlasLog -Level 'info' -Event 'job_cancellation_requested' -Fields @{ job_id = $JobId }
@@ -65,14 +76,20 @@ function Request-AtlasJobCancellation {    <#
 function Test-AtlasJobCancelled {
     <#
     .SYNOPSIS
-    Reports whether a job has been asked to stop.
+    Reports whether a job has been asked to stop, in memory or durably.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$JobId)
+    param(
+        [Parameter(Mandatory)][string]$JobId,
+        [AllowNull()][object]$Job = $null
+    )
 
     $state = Get-AtlasSharedState
-    if (-not $state.Cancellations.ContainsKey($JobId)) { return $false }
-    return [bool]$state.Cancellations[$JobId]
+    if ($state.Cancellations.ContainsKey($JobId) -and [bool]$state.Cancellations[$JobId]) {
+        return $true
+    }
+    if ($null -ne $Job) { return (Test-AtlasJobCancellationRequested -Job $Job) }
+    return $false
 }
 
 function New-AtlasJobQueue {
@@ -357,12 +374,8 @@ function Complete-AtlasExecutionFailure {
         [Parameter(Mandatory)][string]$Diagnostic
     )
 
-    $cleanup = 'unconfirmed'
-    try {
-        $deleted = Invoke-AtlasPipeRequest -PipeName ([string]$Config.atlas.pipe_name) `
-            -Secret $PipeSecret -Request @{ verb = 'delete'; vm = $VmName }
-        if ($deleted.ok) { $cleanup = 'released' }
-    } catch { }
+    $cleanup = Remove-AtlasGuestForResult -PipeName ([string]$Config.atlas.pipe_name) `
+        -PipeSecret $PipeSecret -VmName $VmName -StopFirst
     $result = [pscustomobject]@{
         job_state = $State
         outcome = 'failed'
@@ -384,9 +397,20 @@ function Remove-AtlasGuestForResult {
     param(
         [Parameter(Mandatory)][string]$PipeName,
         [Parameter(Mandatory)][string]$PipeSecret,
-        [Parameter(Mandatory)][string]$VmName
+        [Parameter(Mandatory)][string]$VmName,
+        [switch]$StopFirst
     )
 
+    if ($StopFirst) {
+        try {
+            $null = Invoke-AtlasPipeRequest -PipeName $PipeName -Secret $PipeSecret -Request @{
+                verb = 'cancel'; vm = $VmName
+            }
+        } catch {
+            # A guest that is not running cannot be stopped. The delete below
+            # still has to succeed before cleanup can be reported.
+        }
+    }
     try {
         $delete = Invoke-AtlasPipeRequest -PipeName $PipeName -Secret $PipeSecret -Request @{
             verb = 'delete'; vm = $VmName
@@ -396,6 +420,80 @@ function Remove-AtlasGuestForResult {
     } catch {
         return 'delete unreachable'
     }
+}
+
+function Complete-AtlasCancelledExecution {
+    <#
+    .SYNOPSIS
+    Resolves a job whose cancellation request is durable.
+    .DESCRIPTION
+    A cancellation that a worker has not yet observed is written to the
+    journal, so recovery must honour it. The guest is stopped and deleted
+    before the Check Run is completed, so a restart cannot leave cancelled
+    work running or report success for it.
+
+    The three cleanup cases are kept distinct: a guest that exists is stopped
+    and deleted, a guest that the adapter reports absent is already gone, and
+    a never-started job has nothing to release. An adapter that cannot be
+    reached leaves cleanup unconfirmed and the job becomes SUPERVISOR_LOST.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Job,
+        [Parameter(Mandatory)][object]$Config,
+        [Parameter(Mandatory)][string]$JournalPath,
+        [Parameter(Mandatory)][string]$PipeSecret,
+        [Parameter(Mandatory)][string]$VmName,
+        [switch]$GuestMayExist,
+        [switch]$GuestAbsent
+    )
+
+    $cleanup = 'not created'
+    $lifecycle = 'unknown'
+    if ($GuestAbsent) {
+        $cleanup = 'released'
+        $lifecycle = 'stopped'
+    } elseif ($GuestMayExist) {
+        $inspection = $null
+        try {
+            $inspection = Invoke-AtlasPipeRequest -PipeName ([string]$Config.atlas.pipe_name) `
+                -Secret $PipeSecret -Request @{ verb = 'inspect'; vm = $VmName }
+        } catch {
+            $cleanup = 'delete unreachable'
+        }
+        if ($null -ne $inspection) {
+            if ($inspection.ok -and $null -ne $inspection.snapshot) {
+                $lifecycle = [string]$inspection.snapshot.state
+                $cleanup = Remove-AtlasGuestForResult -PipeName ([string]$Config.atlas.pipe_name) `
+                    -PipeSecret $PipeSecret -VmName $VmName -StopFirst
+            } else {
+                # The adapter answered that no guest exists under this name.
+                $cleanup = 'released'
+                $lifecycle = 'stopped'
+            }
+        }
+    }
+
+    if ($cleanup -notin @('released', 'not created')) {
+        $result = [pscustomobject]@{
+            job_state = 'SUPERVISOR_LOST'; failure_stage = 'cleanup'
+            diagnostic = 'The cancelled Atlas VM cleanup could not be confirmed.'
+            outcome = 'failed'; vm_lifecycle = 'unknown'
+            guest_result = 'unknown'; resource_policy = 'within policy'; cleanup = $cleanup
+        }
+    } else {
+        $result = [pscustomobject]@{
+            job_state = 'CANCELLED'; failure_stage = $null
+            diagnostic = 'The job was cancelled.'
+            outcome = 'cancelled'; vm_lifecycle = $lifecycle
+            guest_result = 'cancelled'; resource_policy = 'within policy'; cleanup = $cleanup
+        }
+    }
+
+    $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'COLLECTING_RESULT' `
+        -Result $result -FailureStage $result.failure_stage -Note $result.diagnostic
+    return (Complete-AtlasJobReport -Job $Job -Config $Config -Result $result `
+        -FailureStage $result.failure_stage -Diagnostic $result.diagnostic -JournalPath $JournalPath)
 }
 
 function Complete-AtlasRecoveredTerminalGuest {
@@ -449,27 +547,41 @@ function Invoke-AtlasJobExecution {
 
     $github = $Config.github
     $atlas = $Config.atlas
+    $vmName = Get-AtlasVmName -JobKey $Job.job_id -Prefix ([string]$atlas.vm_name_prefix)
     $reattaching = [string]$Job.state -eq 'QUEUED' -and
         -not [string]::IsNullOrWhiteSpace([string]$Job.github_check_run_id)
+    # A guest may already exist only when the journal says an earlier attempt
+    # had started it. A pre-execution failure for such a job must release it;
+    # a job that never started has nothing to release.
+    $guestMayExist = $reattaching -or [string]$Job.state -in @('STARTING', 'RUNNING')
+
     $appId = [Environment]::GetEnvironmentVariable([string]$github.app_id_env)
     $privateKeyPath = [Environment]::GetEnvironmentVariable([string]$github.private_key_path_env)
-    if (-not $reattaching -and
-        ([string]::IsNullOrWhiteSpace($appId) -or [string]::IsNullOrWhiteSpace($privateKeyPath))) {
+    $appIdValue = 0L
+    if ([string]::IsNullOrWhiteSpace($appId) -or [string]::IsNullOrWhiteSpace($privateKeyPath) -or
+        -not [long]::TryParse([string]$appId, [ref]$appIdValue) -or $appIdValue -lt 1) {
+        if ($guestMayExist) {
+            $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
+                -PipeSecret $PipeSecret -VmName $vmName -StopFirst
+        }
         $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
             -FailureStage 'github_auth' -Diagnostic 'The GitHub App credentials are not configured.'
         return $Job
     }
 
-    # A recovered running guest already has a Check Run. Reattach and clean
-    # up that guest even during a GitHub outage; reporting can retry later.
-    $token = $null
-    if (-not $reattaching) {
-    # 1. Report that the job exists before doing any work.
+    # Reattaching never skips authorization. The journal is local state, but
+    # the Check Run identifier, repository identity and installation grant are
+    # all re-confirmed with GitHub before a recovered guest is touched or a
+    # result is collected.
     try {
         $token = Get-AtlasApiToken -InstallationId $Job.installation_id -AppId $appId `
             -PrivateKeyPath $privateKeyPath -ApiBaseUrl ([string]$github.api_base_url) `
             -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent)
     } catch {
+        if ($guestMayExist) {
+            $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
+                -PipeSecret $PipeSecret -VmName $vmName -StopFirst
+        }
         $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
             -FailureStage 'github_auth' -Diagnostic 'Could not obtain an installation token.'
         return $Job
@@ -483,12 +595,20 @@ function Invoke-AtlasJobExecution {
             -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
             -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent)
     } catch {
+        if ($guestMayExist) {
+            $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
+                -PipeSecret $PipeSecret -VmName $vmName -StopFirst
+        }
         $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
             -FailureStage 'github_api' -Diagnostic 'The repository identity could not be confirmed with GitHub.'
         return $Job
     }
     if ($null -eq $repository -or [string]$repository.id -cne [string]$Job.repository_id -or
         [string]$repository.full_name -ine [string]$Job.repository_full_name) {
+        if ($guestMayExist) {
+            $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
+                -PipeSecret $PipeSecret -VmName $vmName -StopFirst
+        }
         $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'REJECTED' `
             -FailureStage 'github_authorization' -Diagnostic 'The repository identity no longer matches GitHub.'
         return $Job
@@ -503,8 +623,12 @@ function Invoke-AtlasJobExecution {
     $appJwt = New-AtlasAppJwt -PrivateKeyPath $privateKeyPath -AppId $appId
     $authority = Test-AtlasRepositoryAuthorized -InstallationId ([string]$Job.installation_id) `
         -RepositoryFullName ([string]$Job.repository_full_name) -Config $Config -Token $appJwt `
-        -CacheSeconds ([int]$Config.jobs.installation_cache_seconds)
+        -CacheSeconds (Get-AtlasInstallationCacheSeconds -Config $Config)
     if (-not $authority.authorized) {
+        if ($guestMayExist) {
+            $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
+                -PipeSecret $PipeSecret -VmName $vmName -StopFirst
+        }
         if ([string]$authority.reason -eq 'unreachable') {
             $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
                 -FailureStage 'github_api' `
@@ -517,33 +641,57 @@ function Invoke-AtlasJobExecution {
         return $Job
     }
 
+    # 1. Confirm the Check Run before doing any work. A stored identifier is
+    # not trusted until GitHub confirms that it is this App's run for this
+    # commit, name and job.
+    $checkRunId = 0L
+    $storedCheckId = [string]$Job.github_check_run_id
     try {
-        # A previous POST may have succeeded just before this process died.
-        # GitHub's external_id is a reference, not a uniqueness constraint;
-        # ambiguous or unavailable lookups stop execution rather than create
-        # a possibly conflicting second Check Run.
-        $visibilityAttempts = if ([string]$Job.state -eq 'CHECK_CREATING') { 5 } else { 1 }
-        $checkRunId = Find-AtlasCheckRunByJobId -RepositoryFullName $Job.repository_full_name `
-            -CommitSha $Job.commit_sha -CheckName ([string]$github.check_name) -JobId $Job.job_id `
-            -AppId ([long]$appId) -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
-            -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent) `
-            -VisibilityAttempts $visibilityAttempts
-        if ($null -eq $checkRunId -and [string]$Job.state -eq 'CHECK_CREATING') {
-            throw 'A previous Check Run creation has no confirmed remote result.'
-        }
-        if ($null -eq $checkRunId) {
-            # This marker is durable before the non-idempotent remote POST.
-            # On restart, an uncertain result may be looked up but is never
-            # posted a second time if GitHub has not made it visible.
-            $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'CHECK_CREATING'
-            $checkRunId = New-AtlasCheckRun -RepositoryFullName $Job.repository_full_name `
-                -CommitSha $Job.commit_sha -CheckName ([string]$github.check_name) -JobId $Job.job_id `
-                -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
+        if (-not [string]::IsNullOrWhiteSpace($storedCheckId)) {
+            $remoteCheck = Get-AtlasCheckRun -RepositoryFullName ([string]$Job.repository_full_name) `
+                -CheckRunId ([long]$storedCheckId) -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
                 -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent)
+            if ($null -eq $remoteCheck) {
+                throw 'The Check Run recorded for this job no longer exists.'
+            }
+            if (-not (Test-AtlasCheckRunIdentity -CheckRun $remoteCheck -CommitSha ([string]$Job.commit_sha) `
+                    -JobId ([string]$Job.job_id) -CheckName ([string]$github.check_name) -AppId $appIdValue)) {
+                throw 'The stored Check Run does not belong to this job.'
+            }
+            $checkRunId = [long]$storedCheckId
+        } else {
+            # A previous POST may have succeeded just before this process died.
+            # GitHub's external_id is a reference, not a uniqueness constraint;
+            # ambiguous or unavailable lookups stop execution rather than create
+            # a possibly conflicting second Check Run.
+            $visibilityAttempts = if ([string]$Job.state -eq 'CHECK_CREATING') { 5 } else { 1 }
+            $foundCheckId = Find-AtlasCheckRunByJobId -RepositoryFullName $Job.repository_full_name `
+                -CommitSha $Job.commit_sha -CheckName ([string]$github.check_name) -JobId $Job.job_id `
+                -AppId $appIdValue -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
+                -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent) `
+                -VisibilityAttempts $visibilityAttempts
+            if ($null -eq $foundCheckId -and [string]$Job.state -eq 'CHECK_CREATING') {
+                throw 'A previous Check Run creation has no confirmed remote result.'
+            }
+            if ($null -eq $foundCheckId) {
+                # This marker is durable before the non-idempotent remote POST.
+                # On restart, an uncertain result may be looked up but is never
+                # posted a second time if GitHub has not made it visible.
+                $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'CHECK_CREATING'
+                $foundCheckId = New-AtlasCheckRun -RepositoryFullName $Job.repository_full_name `
+                    -CommitSha $Job.commit_sha -CheckName ([string]$github.check_name) -JobId $Job.job_id `
+                    -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
+                    -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent)
+            }
+            $checkRunId = [long]$foundCheckId
         }
     } catch {
+        if ($guestMayExist) {
+            $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
+                -PipeSecret $PipeSecret -VmName $vmName -StopFirst
+        }
         $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
-            -FailureStage 'github_api' -Diagnostic 'Could not create the check run.'
+            -FailureStage 'github_api' -Diagnostic 'Could not confirm the check run.'
         return $Job
     }
     $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'STARTING' -CheckRunId ([string]$checkRunId)
@@ -557,11 +705,7 @@ function Invoke-AtlasJobExecution {
             job_id = $Job.job_id; check_run_id = $checkRunId
         }
     }
-    } else {
-        $checkRunId = [long]$Job.github_check_run_id
-    }
 
-    $vmName = Get-AtlasVmName -JobKey $Job.job_id -Prefix ([string]$atlas.vm_name_prefix)
     $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'RUNNING'
 
     # The policy version is a human label. Its bytes can change while the
@@ -589,52 +733,103 @@ function Invoke-AtlasJobExecution {
             -Diagnostic 'The Atlas adapter workload policy does not match the accepted policy.')
     }
 
-    $submit = $null
-    try {
-        # Only the workload identifier crosses the boundary. The adapter
-        # resolves the payload, size and deadline from its own policy copy, so
-        # this side cannot even state what should run.
-        $request = @{
-            verb = 'submit'
-            vm = $vmName
-            workload_id = $Workload.WorkloadId
+    # 2. Start the workload, or reattach to the one an earlier attempt left.
+    #    A reattaching job never calls submit: if the guest has disappeared, it
+    #    fails closed instead of executing the workload a second time.
+    $snapshot = $null
+    $guestStarted = $reattaching
+    $cancelled = Test-AtlasJobCancelled -JobId ([string]$Job.job_id) -Job $Job
+    $timedOut = $false
+
+    if ($reattaching) {
+        try {
+            $existing = Invoke-AtlasPipeRequest -PipeName ([string]$atlas.pipe_name) -Secret $PipeSecret -Request @{
+                verb = 'inspect'
+                vm = $vmName
+            }
+        } catch {
+            if ($cancelled) {
+                return (Complete-AtlasCancelledExecution -Job $Job -Config $Config -JournalPath $JournalPath `
+                    -PipeSecret $PipeSecret -VmName $vmName -GuestMayExist)
+            }
+            return (Complete-AtlasExecutionFailure -Job $Job -Config $Config -JournalPath $JournalPath `
+                -PipeSecret $PipeSecret -VmName $vmName -State 'SUPERVISOR_LOST' `
+                -FailureStage 'atlas_adapter' -Diagnostic 'The recovered Atlas guest could not be inspected.')
         }
-        # A second line of defence on the object that actually crosses the
-        # boundary: a request that names a command, a path, an image or a
-        # size is refused before it is sent.
-        if (-not (Test-AtlasPolicyRequest -Request ([pscustomobject]$request))) {
-            throw 'The request carries a field that may not cross the boundary.'
+        if (-not $existing.ok -or $null -eq $existing.snapshot) {
+            if ($cancelled) {
+                return (Complete-AtlasCancelledExecution -Job $Job -Config $Config -JournalPath $JournalPath `
+                    -PipeSecret $PipeSecret -VmName $vmName -GuestAbsent)
+            }
+            return (Complete-AtlasExecutionFailure -Job $Job -Config $Config -JournalPath $JournalPath `
+                -PipeSecret $PipeSecret -VmName $vmName -State 'SUPERVISOR_LOST' `
+                -FailureStage 'cleanup' -Diagnostic 'The recovered Atlas guest no longer exists.')
         }
-        $submit = Invoke-AtlasPipeRequest -PipeName ([string]$atlas.pipe_name) -Secret $PipeSecret -Request $request
-    } catch {
-        return (Complete-AtlasExecutionFailure -Job $Job -Config $Config -JournalPath $JournalPath `
-            -PipeSecret $PipeSecret -VmName $vmName -State 'SUPERVISOR_LOST' `
-            -FailureStage 'atlas_adapter' -Diagnostic 'The Atlas adapter did not accept the workload.')
-    }
-    if (-not $submit.ok) {
-        # The adapter names the stage it refused at. A reply that does not
-        # name one is still a refusal, and is recorded as one.
-        $stage = 'atlas_adapter'
-        if ($null -ne $submit.PSObject.Properties['stage'] -and
-            [string]$submit.stage -in @('initialize', 'configure', 'start', 'run', 'stop', 'worker', 'protocol', 'shutdown', 'cleanup')) {
-            $stage = [string]$submit.stage
+        $snapshot = $existing.snapshot
+    } elseif (-not $cancelled) {
+        $submit = $null
+        try {
+            # Only the workload identifier crosses the boundary. The adapter
+            # resolves the payload, size and deadline from its own policy copy, so
+            # this side cannot even state what should run.
+            $request = @{
+                verb = 'submit'
+                vm = $vmName
+                workload_id = $Workload.WorkloadId
+            }
+            # A second line of defence on the object that actually crosses the
+            # boundary: a request that names a command, a path, an image or a
+            # size is refused before it is sent.
+            if (-not (Test-AtlasPolicyRequest -Request ([pscustomobject]$request))) {
+                throw 'The request carries a field that may not cross the boundary.'
+            }
+            $submit = Invoke-AtlasPipeRequest -PipeName ([string]$atlas.pipe_name) -Secret $PipeSecret -Request $request
+        } catch {
+            return (Complete-AtlasExecutionFailure -Job $Job -Config $Config -JournalPath $JournalPath `
+                -PipeSecret $PipeSecret -VmName $vmName -State 'SUPERVISOR_LOST' `
+                -FailureStage 'atlas_adapter' -Diagnostic 'The Atlas adapter did not accept the workload.')
         }
-        return (Complete-AtlasExecutionFailure -Job $Job -Config $Config -JournalPath $JournalPath `
-            -PipeSecret $PipeSecret -VmName $vmName -State 'FAILED' `
-            -FailureStage $stage -Diagnostic 'The Atlas adapter refused the workload.')
+        if (-not $submit.ok) {
+            # The adapter names the stage it refused at. A reply that does not
+            # name one is still a refusal, and is recorded as one.
+            $stage = 'atlas_adapter'
+            if ($null -ne $submit.PSObject.Properties['stage'] -and
+                [string]$submit.stage -in @('initialize', 'configure', 'start', 'run', 'stop', 'worker', 'protocol', 'shutdown', 'cleanup')) {
+                $stage = [string]$submit.stage
+            }
+            return (Complete-AtlasExecutionFailure -Job $Job -Config $Config -JournalPath $JournalPath `
+                -PipeSecret $PipeSecret -VmName $vmName -State 'FAILED' `
+                -FailureStage $stage -Diagnostic 'The Atlas adapter refused the workload.')
+        }
+        $snapshot = $submit.snapshot
+        $guestStarted = $true
     }
 
-    # 2. Poll for the terminal snapshot, honouring the job timeout.
-    $timeout = if ($reattaching) {
-        ([DateTimeOffset]::Parse([string]$Job.started_at)).UtcDateTime.AddMilliseconds([int]$Workload.JobTimeoutMs)
-    } else {
-        [DateTime]::UtcNow.AddMilliseconds([int]$Workload.JobTimeoutMs)
+    # 3. Poll for the terminal snapshot, honouring the job timeout. A
+    #    recovered job keeps its original deadline; a missing legacy timestamp
+    #    is bounded from now rather than treated as an unlimited run.
+    $timeoutBase = [DateTime]::UtcNow
+    if ($reattaching -and -not [string]::IsNullOrWhiteSpace([string]$Job.started_at)) {
+        try {
+            $started = $Job.started_at
+            if ($started -is [DateTimeOffset]) {
+                $timeoutBase = $started.UtcDateTime
+            } elseif ($started -is [DateTime]) {
+                $timeoutBase = $started.ToUniversalTime()
+            } else {
+                $timeoutBase = [DateTimeOffset]::Parse([string]$started,
+                    [System.Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+            }
+        } catch { }
     }
-    $snapshot = $submit.snapshot
-    $cancelled = $false
-    $timedOut = $false
-    while ($true) {
-        if (Test-AtlasJobCancelled -JobId ([string]$Job.job_id)) { $cancelled = $true; break }
+    $timeout = $timeoutBase.AddMilliseconds([int]$Workload.JobTimeoutMs)
+
+    while (-not $cancelled -and -not $timedOut) {
+        if ($null -ne $snapshot) {
+            $snapshotState = [string]$snapshot.state
+            if ($snapshotState -eq 'stopped' -or $snapshotState -eq 'failed') { break }
+        }
+        if (Test-AtlasJobCancelled -JobId ([string]$Job.job_id) -Job $Job) { $cancelled = $true; break }
         if ([DateTime]::UtcNow -ge $timeout) { $timedOut = $true; break }
         Start-Sleep -Milliseconds 50
         try {
@@ -653,14 +848,13 @@ function Invoke-AtlasJobExecution {
                 -FailureStage 'run' -Diagnostic 'The Atlas adapter could not inspect the workload.')
         }
         $snapshot = $probe.snapshot
-        if ($probe.terminal) { break }
     }
 
-    if ($cancelled) {
+    if (($cancelled -or $timedOut) -and $guestStarted) {
         try {
             # The stop reply is the terminal snapshot. Resolving the stale
             # pre-cancel snapshot would report a running VM as an unexpected
-            # failure instead of a cancellation.
+            # failure instead of a cancellation or timeout.
             $cancelReply = Invoke-AtlasPipeRequest -PipeName ([string]$atlas.pipe_name) -Secret $PipeSecret -Request @{
                 verb = 'cancel'; vm = $vmName
             }
@@ -670,26 +864,46 @@ function Invoke-AtlasJobExecution {
         } catch { }
     }
 
-    $resolved = Resolve-AtlasJobResult -Workload $Workload -Snapshot $snapshot `
-        -CancellationRequested $cancelled -TimedOut $timedOut
-
-    # 3. Release the VM before recording a potentially successful result.
+    # 4. Release the VM before recording a potentially successful result.
     #    If this process dies during cleanup, restart reconciliation reports
     #    an infrastructure failure instead of an unconfirmed success.
-    $cleanup = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
-        -PipeSecret $PipeSecret -VmName $vmName
-    $resolved.cleanup = $cleanup
-    if ($cleanup -ne 'released') {
-        $resolved.job_state = 'SUPERVISOR_LOST'
-        $resolved.outcome = 'failed'
-        $resolved.failure_stage = 'cleanup'
-        $resolved.diagnostic = 'The Atlas VM cleanup could not be confirmed.'
+    $cleanup = 'not created'
+    if ($guestStarted) {
+        $cleanup = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
+            -PipeSecret $PipeSecret -VmName $vmName -StopFirst:($cancelled -or $timedOut)
+    }
+
+    if ($cleanup -notin @('released', 'not created')) {
+        $resolved = [pscustomobject]@{
+            job_state = 'SUPERVISOR_LOST'; failure_stage = 'cleanup'
+            diagnostic = 'The Atlas VM cleanup could not be confirmed.'
+            outcome = 'failed'; vm_lifecycle = 'unknown'
+            guest_result = 'unknown'; resource_policy = 'within policy'; cleanup = $cleanup
+        }
+    } elseif ($timedOut) {
+        $resolved = [pscustomobject]@{
+            job_state = 'TIMED_OUT'; failure_stage = 'run'
+            diagnostic = 'The workload did not finish within its job timeout.'
+            outcome = 'timed_out'; vm_lifecycle = if ($null -ne $snapshot) { [string]$snapshot.state } else { 'unknown' }
+            guest_result = 'not completed'; resource_policy = 'within policy'; cleanup = $cleanup
+        }
+    } elseif ($cancelled) {
+        $resolved = [pscustomobject]@{
+            job_state = 'CANCELLED'; failure_stage = $null
+            diagnostic = 'The job was cancelled.'
+            outcome = 'cancelled'; vm_lifecycle = if ($null -ne $snapshot) { [string]$snapshot.state } else { 'unknown' }
+            guest_result = 'cancelled'; resource_policy = 'within policy'; cleanup = $cleanup
+        }
+    } else {
+        $resolved = Resolve-AtlasJobResult -Workload $Workload -Snapshot $snapshot `
+            -CancellationRequested $cancelled -TimedOut $timedOut
+        $resolved.cleanup = $cleanup
     }
 
     $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'COLLECTING_RESULT' `
         -Result $resolved -FailureStage $resolved.failure_stage -Note $resolved.diagnostic
 
-    # 4. Report the result.
+    # 5. Report the result.
     return (Complete-AtlasJobReport -Job $Job -Config $Config -Result $resolved `
         -FailureStage $resolved.failure_stage -Diagnostic $resolved.diagnostic -JournalPath $JournalPath)
 }
@@ -718,9 +932,21 @@ function Complete-AtlasJobReport {
     )
 
     $github = $Config.github
+    # A report that keeps failing is bounded. The durable result stays in the
+    # journal, and the terminal REPORT_ABANDONED state says plainly that
+    # GitHub was never told; it never turns into an apparent success.
+    $maxReportAttempts = Get-AtlasReportAttemptLimit -Config $Config
+    $retryCount = 0
+    if ($null -ne $Job.PSObject.Properties['retry_count']) { $retryCount = [int]$Job.retry_count }
+    if ([string]$Job.state -eq 'REPORTING_FAILED' -and $retryCount -ge $maxReportAttempts) {
+        return (Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'REPORT_ABANDONED' `
+            -Note 'reporting retries exhausted')
+    }
     $appId = [Environment]::GetEnvironmentVariable([string]$github.app_id_env)
     $privateKeyPath = [Environment]::GetEnvironmentVariable([string]$github.private_key_path_env)
-    if ([string]::IsNullOrWhiteSpace($appId) -or [string]::IsNullOrWhiteSpace($privateKeyPath)) {
+    $appIdValue = 0L
+    if ([string]::IsNullOrWhiteSpace($appId) -or [string]::IsNullOrWhiteSpace($privateKeyPath) -or
+        -not [long]::TryParse([string]$appId, [ref]$appIdValue) -or $appIdValue -lt 1) {
         return (Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'REPORTING_FAILED' `
             -FailureStage 'github_auth' -DiagnosticReference 'GitHub reporting pending')
     }
@@ -748,6 +974,19 @@ function Complete-AtlasJobReport {
         if ($null -eq $repository -or [string]$repository.id -cne [string]$Job.repository_id -or
             [string]$repository.full_name -ine [string]$Job.repository_full_name) {
             throw 'The repository identity no longer matches GitHub.'
+        }
+        # The identifier is durable local state. Confirm that it still names
+        # this App's run for this commit, name and job before updating it.
+        $remoteCheck = Get-AtlasCheckRun -RepositoryFullName ([string]$Job.repository_full_name) `
+            -CheckRunId ([long]$CheckRunId) -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
+            -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent)
+        if ($null -eq $remoteCheck) {
+            throw 'The Check Run recorded for this job no longer exists.'
+        }
+        if (-not (Test-AtlasCheckRunIdentity -CheckRun $remoteCheck -CommitSha ([string]$Job.commit_sha) `
+                -JobId ([string]$Job.job_id) -CheckName ([string]$github.check_name) -AppId $appIdValue `
+                -AllowCompleted)) {
+            throw 'The Check Run does not belong to this job.'
         }
         $null = Complete-AtlasCheckRun -RepositoryFullName $Job.repository_full_name -CheckRunId ([long]$CheckRunId) `
             -Conclusion $conclusion -Title $title -Summary $summary -Token $token `
@@ -791,10 +1030,30 @@ function Invoke-AtlasJobReconciliation {
         $state = [string]$job.state
         if (Test-AtlasTerminalState -State $state) {
             if ($state -eq 'REPORTING_FAILED' -and $null -ne $job.result) {
-                $null = Complete-AtlasJobReport -Job $job -Config $Config -Result $job.result `
-                    -FailureStage ([string]$job.failure_stage) -Diagnostic $null -JournalPath $JournalPath
-                Write-AtlasLog -Level 'info' -Event 'reconciliation_reported' -Fields @{ job_id = $job.job_id }
+                $maxReportAttempts = Get-AtlasReportAttemptLimit -Config $Config
+                $retryCount = 0
+                if ($null -ne $job.PSObject.Properties['retry_count']) { $retryCount = [int]$job.retry_count }
+                if ($retryCount -ge $maxReportAttempts) {
+                    $null = Update-AtlasJobState -JournalPath $JournalPath -Job $job -To 'REPORT_ABANDONED' `
+                        -Note 'reporting retries exhausted'
+                    Write-AtlasLog -Level 'error' -Event 'report_abandoned' -Fields @{ job_id = $job.job_id }
+                } else {
+                    $null = Add-AtlasReportRetry -JournalPath $JournalPath -Job $job
+                    $null = Complete-AtlasJobReport -Job $job -Config $Config -Result $job.result `
+                        -FailureStage ([string]$job.failure_stage) -Diagnostic $null -JournalPath $JournalPath
+                    Write-AtlasLog -Level 'info' -Event 'reconciliation_reported' -Fields @{ job_id = $job.job_id }
+                }
             }
+            continue
+        }
+        # A cancellation that arrived before the previous process died is
+        # durable. It must not be forgotten just because the in-process
+        # registry is empty after a restart.
+        if ((Test-AtlasJobCancellationRequested -Job $job) -and $state -in @('STARTING', 'RUNNING')) {
+            $vmName = Get-AtlasVmName -JobKey $job.job_id -Prefix ([string]$atlas.vm_name_prefix)
+            $null = Complete-AtlasCancelledExecution -Job $job -Config $Config -JournalPath $JournalPath `
+                -PipeSecret $PipeSecret -VmName $vmName -GuestMayExist
+            Write-AtlasLog -Level 'info' -Event 'reconciliation_cancelled' -Fields @{ job_id = $job.job_id }
             continue
         }
         if ($state -in @('QUEUED', 'VALIDATED', 'CHECK_CREATING')) {
@@ -948,6 +1207,76 @@ function Start-AtlasJobWorkerLoop {
     }
 }
 
+function Get-AtlasJobSettingValue {
+    <#
+    .SYNOPSIS
+    Reads one optional jobs setting from a config object or dictionary.
+    .DESCRIPTION
+    Configuration loaded from disk always carries every jobs setting. Tests
+    and embedding callers may build a smaller object, so an absent setting
+    falls back to its documented default instead of failing under StrictMode.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Config,
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][int]$Default,
+        [ValidateRange(0, [int]::MaxValue)][int]$Minimum = 0,
+        [ValidateRange(1, [int]::MaxValue)][int]$Maximum = [int]::MaxValue
+    )
+
+    $jobs = $null
+    if ($Config -is [System.Collections.IDictionary]) {
+        if ($Config.Contains('jobs')) { $jobs = $Config['jobs'] }
+    } elseif ($null -ne $Config.PSObject.Properties['jobs']) {
+        $jobs = $Config.jobs
+    }
+    if ($null -eq $jobs) { return $Default }
+    $raw = $null
+    if ($jobs -is [System.Collections.IDictionary]) {
+        if (-not $jobs.Contains($Name)) { return $Default }
+        $raw = $jobs[$Name]
+    } elseif ($null -ne $jobs.PSObject.Properties[$Name]) {
+        $raw = $jobs.$Name
+    } else {
+        return $Default
+    }
+    $value = 0
+    if (-not [int]::TryParse([string]$raw, [ref]$value)) { return $Default }
+    if ($value -lt $Minimum) { return $Minimum }
+    if ($value -gt $Maximum) { return $Maximum }
+    return $value
+}
+
+function Get-AtlasReportAttemptLimit {
+    <#
+    .SYNOPSIS
+    Returns the configured bound on failed Check Run reporting attempts.
+    .DESCRIPTION
+    A result that cannot be reported is retried, but not forever. The default
+    is deliberately finite: after the bound, the job moves to
+    REPORT_ABANDONED with its durable result intact, so an operator can see
+    that execution finished and GitHub was never told.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Config)
+
+    return (Get-AtlasJobSettingValue -Config $Config -Name 'max_report_attempts' -Default 60 `
+        -Minimum 1 -Maximum 100000)
+}
+
+function Get-AtlasInstallationCacheSeconds {
+    <#
+    .SYNOPSIS
+    Returns the configured lifetime of an installation-authorization answer.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Config)
+
+    return (Get-AtlasJobSettingValue -Config $Config -Name 'installation_cache_seconds' -Default 60 `
+        -Minimum 0 -Maximum 3600)
+}
+
 function Get-AtlasReportRetryDelaySeconds {
     <#
     .SYNOPSIS
@@ -1040,11 +1369,18 @@ function Start-AtlasJobManager {
             if ($pending.Count -gt 0) {
                 $job = $pending[$reportCursor % $pending.Count]
                 $reportCursor++
+                $maxReportAttempts = Get-AtlasReportAttemptLimit -Config $Config
                 try {
-                    $null = Add-AtlasReportRetry -JournalPath $JournalPath -Job $job
-                    $null = Complete-AtlasJobReport -Job $job -Config $Config -Result $job.result `
-                        -FailureStage ([string]$job.failure_stage) -Diagnostic $null -JournalPath $JournalPath `
-                        -MaxApiAttempts 1 -ApiTimeoutSeconds 5
+                    if ([int]$job.retry_count -ge $maxReportAttempts) {
+                        $null = Update-AtlasJobState -JournalPath $JournalPath -Job $job -To 'REPORT_ABANDONED' `
+                            -Note 'reporting retries exhausted'
+                        Write-AtlasLog -Level 'error' -Event 'report_abandoned' -Fields @{ job_id = $job.job_id }
+                    } else {
+                        $null = Add-AtlasReportRetry -JournalPath $JournalPath -Job $job
+                        $null = Complete-AtlasJobReport -Job $job -Config $Config -Result $job.result `
+                            -FailureStage ([string]$job.failure_stage) -Diagnostic $null -JournalPath $JournalPath `
+                            -MaxApiAttempts 1 -ApiTimeoutSeconds 5
+                    }
                 } catch {
                     Write-AtlasLog -Level 'warn' -Event 'report_retry_failed' -Fields @{
                         job_id = $job.job_id; error_type = $_.Exception.GetType().Name
@@ -1080,7 +1416,8 @@ function Start-AtlasControlPipe {
         [Parameter(Mandatory)][string]$PipeName,
         [Parameter(Mandatory)][string]$Secret,
         [Parameter(Mandatory)][object]$Jobs,
-        [Parameter(Mandatory)][System.Threading.CancellationTokenSource]$Shutdown
+        [Parameter(Mandatory)][System.Threading.CancellationTokenSource]$Shutdown,
+        [AllowEmptyString()][string]$JournalPath = ''
     )
 
     $pipe = Start-AtlasPipeServer -PipeName $PipeName
@@ -1093,6 +1430,11 @@ function Start-AtlasControlPipe {
                 break
             }
             $payload = ''
+            # A bounded read that times out disposes the pipe instance, because
+            # a pending named-pipe read can only be cancelled by closing the
+            # handle. The instance is then replaced so the next client is
+            # served promptly instead of queueing behind a dead stream.
+            $rearm = $false
             try {
                 $line = Read-AtlasPipeLine -Stream $pipe -MaxBytes 16384 -TimeoutMilliseconds 10000
                 if ([string]::IsNullOrWhiteSpace($line)) { throw 'The control request was empty.' }
@@ -1106,7 +1448,7 @@ function Start-AtlasControlPipe {
                     'cancel' {
                         $jobId = [string]$request.job_id
                         if ($jobId -notmatch '^[0-9a-f]{32}$') { throw 'The job identifier is malformed.' }
-                        $null = Request-AtlasJobCancellation -JobId $jobId -Jobs $Jobs
+                        $null = Request-AtlasJobCancellation -JobId $jobId -Jobs $Jobs -JournalPath $JournalPath
                         $payload = @{ ok = $true; reply = @{ cancelled = $true; job_id = $jobId } } |
                             ConvertTo-Json -Compress -Depth 6
                     }
@@ -1125,14 +1467,22 @@ function Start-AtlasControlPipe {
                 Write-AtlasLog -Level 'warn' -Event 'control_request_rejected' -Fields @{
                     error_type = $_.Exception.GetType().Name
                 }
+                if ($_.Exception -is [System.TimeoutException]) { $rearm = $true }
             }
             finally {
-                try {
-                    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload + "`n")
-                    $pipe.Write($bytes, 0, $bytes.Length)
-                    $pipe.Flush()
-                } catch { }
-                try { $pipe.Disconnect() } catch { }
+                if ($rearm) {
+                    # The timed-out client sent nothing, so it gets no reply.
+                    Write-AtlasLog -Level 'warn' -Event 'control_request_timed_out' -Fields @{}
+                    try { $pipe.Dispose() } catch { }
+                    $pipe = Start-AtlasPipeServer -PipeName $PipeName
+                } else {
+                    try {
+                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload + "`n")
+                        $pipe.Write($bytes, 0, $bytes.Length)
+                        $pipe.Flush()
+                    } catch { }
+                    try { $pipe.Disconnect() } catch { }
+                }
             }
         }
     }
@@ -1145,9 +1495,10 @@ function Start-AtlasControlPipe {
 Export-ModuleMember -Function @(
     'New-AtlasJobQueue', 'Assert-AtlasRecoveryCapacity', 'Get-AtlasApiToken', 'Test-AtlasWorkloadExpectation', 'Resolve-AtlasJobResult',
     'Invoke-AtlasJobExecution', 'Complete-AtlasJobReport', 'Complete-AtlasRecoveredTerminalGuest',
+    'Complete-AtlasCancelledExecution', 'Remove-AtlasGuestForResult',
     'Invoke-AtlasJobReconciliation',
     'Start-AtlasJobWorker', 'Start-AtlasJobWorkerLoop',
-    'Start-AtlasJobManager', 'Get-AtlasReportRetryDelaySeconds',
+    'Start-AtlasJobManager', 'Get-AtlasReportRetryDelaySeconds', 'Get-AtlasReportAttemptLimit',
     'Request-AtlasJobCancellation', 'Test-AtlasJobCancelled',
     'Start-AtlasControlPipe', 'Test-AtlasRepositoryAuthorized'
 )

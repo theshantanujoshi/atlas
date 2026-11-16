@@ -84,6 +84,34 @@ Test-Case 'configured service identity refuses a well-known broad SID' {
     }
 }
 
+Test-Case 'VM name prefix cannot erase the job identity' {
+    $path = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-config-$([guid]::NewGuid().ToString('N')).json")
+    $config = Get-Content -LiteralPath (Join-Path $IntegrationRoot 'config/service.example.json') -Raw | ConvertFrom-Json
+    try {
+        $config.atlas.vm_name_prefix = 'a' * 32
+        $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
+        Assert-Throws { $null = Get-AtlasGitHubConfig -Path $path } `
+            'a prefix that truncates away every job key was accepted'
+        foreach ($badPrefix in @(('a' * 8), 'a b', '../a', '')) {
+            $config.atlas.vm_name_prefix = $badPrefix
+            $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
+            Assert-Throws { $null = Get-AtlasGitHubConfig -Path $path } `
+                "the malformed VM name prefix '$badPrefix' was accepted"
+            Assert-Throws { $null = Get-AtlasVmName -JobKey ('1' * 32) -Prefix $badPrefix } `
+                "the VM name generator accepted prefix '$badPrefix'"
+        }
+        $config.atlas.vm_name_prefix = 'a' * 7
+        $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
+        $loaded = Get-AtlasGitHubConfig -Path $path
+        $first = Get-AtlasVmName -JobKey ('1' * 32) -Prefix $loaded.atlas.vm_name_prefix
+        $second = Get-AtlasVmName -JobKey ('2' * 32) -Prefix $loaded.atlas.vm_name_prefix
+        Assert-True ($first -cne $second -and $first.Length -le 32 -and $second.Length -le 32) `
+            'the maximum valid prefix did not preserve distinct job identities'
+    } finally {
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    }
+}
+
 Test-Case 'adapter pipe ACL grants only named identities' {
     $serviceSid = 'S-1-5-21-1-2-3-1001'
     $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -99,6 +127,173 @@ Test-Case 'adapter pipe ACL grants only named identities' {
     Assert-True (Test-AtlasServiceIdentity -ServiceSid $currentSid) 'the service rejected its configured account'
     Assert-True (-not (Test-AtlasServiceIdentity -ServiceSid $serviceSid)) `
         'the service accepted a different account SID'
+}
+
+Test-Case 'a silent pipe client cannot wedge the bounded pipe read' {
+    # A named pipe cannot time a blocking read, so a client that connects and
+    # says nothing used to park the reader forever and stall every later
+    # request. The bound is enforced with an asynchronous read; the read must
+    # return within the deadline and the server must be re-armable.
+    # The reader runs in its own process so that a regression fails fast
+    # instead of hanging the whole suite.
+    $name = "atlas-unit-pipe-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+    $modulePath = Join-Path $IntegrationRoot 'atlasgithub.atlas.psm1'
+    $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-unit-pipe-$([guid]::NewGuid().ToString('N'))")
+    $null = New-Item -ItemType Directory -Path $scratch -Force
+    $reader = Join-Path $scratch 'reader.ps1'
+    $stdout = Join-Path $scratch 'reader.out.txt'
+    $stderr = Join-Path $scratch 'reader.err.txt'
+    $script = @"
+param([string]`$Module, [string]`$PipeName)
+Set-StrictMode -Version Latest
+`$ErrorActionPreference = 'Stop'
+Import-Module `$Module -Force
+`$server = Start-AtlasPipeServer -PipeName `$PipeName
+`$null = `$server.WaitForConnection()
+try {
+    Read-AtlasPipeLine -Stream `$server -MaxBytes 65536 -TimeoutMilliseconds 3000
+    'no-timeout'
+} catch [System.TimeoutException] {
+    'timeout'
+} catch {
+    "other:`$(`$_.Exception.GetType().Name)"
+}
+"@
+    Set-Content -LiteralPath $reader -Value $script -Encoding utf8NoBOM
+    $child = $null
+    $silent = $null
+    try {
+        $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
+        # Start-Process does not quote its argument list, so every path that
+        # can contain a space is quoted here.
+        $child = Start-Process -FilePath $pwsh -PassThru -NoNewWindow `
+            -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f $reader), '-Module', ('"{0}"' -f $modulePath),
+                            '-PipeName', ('"{0}"' -f $name)) `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        $silent = [System.IO.Pipes.NamedPipeClientStream]::new('.', $name, [System.IO.Pipes.PipeDirection]::InOut)
+        $silent.Connect(15000)
+        if (-not $child.WaitForExit(30000)) {
+            try { $child.Kill($true) } catch { }
+            throw 'The bounded pipe read did not return within the control bound.'
+        }
+        $outcome = if (Test-Path -LiteralPath $stdout) { (Get-Content -LiteralPath $stdout -Raw).Trim() } else { '' }
+        Assert-True ($outcome -eq 'timeout') "The silent pipe client was not bounded by the control deadline: '$outcome'"
+    } finally {
+        if ($null -ne $silent) { try { $silent.Dispose() } catch { } }
+        if ($null -ne $child -and -not $child.HasExited) { try { $child.Kill($true) } catch { } }
+        if ($null -ne $child) { try { $child.Dispose() } catch { } }
+        Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    # The adapter re-arms the pipe after a timeout. A fresh instance must be
+    # creatable with the same name once the timed-out one is gone.
+    $rearmed = Start-AtlasPipeServer -PipeName $name
+    try {
+        Assert-True ($null -ne $rearmed) 'the pipe server could not be re-armed after a bounded-read timeout'
+    } finally {
+        try { $rearmed.Dispose() } catch { }
+    }
+}
+
+Test-Case 'the adapter does not buffer the supervisor standard error without bound' {
+    # The adapter lives as long as the service does. The supervisor writes one
+    # diagnostic line per failure, so redirecting its standard error into the
+    # adapter accumulated every diagnostic the supervisor ever wrote, with no
+    # bound. The supervisor must inherit the adapter's error stream instead,
+    # and the adapter must keep no copy of it.
+    $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
+    $supervisor = $null
+    try {
+        $supervisor = New-AtlasSupervisor -SupervisorPath $pwsh -WorkingDirectory (Split-Path -Parent $pwsh)
+        Assert-True (-not $supervisor.Process.StartInfo.RedirectStandardError) `
+            'the adapter redirected the supervisor standard error into an unbounded buffer'
+        Assert-True ($null -eq $supervisor.PSObject.Properties['StderrTask']) `
+            'the adapter kept an accumulating supervisor error task'
+        Assert-True ($null -eq $supervisor.PSObject.Properties['Diagnostics']) `
+            'the adapter kept an accumulating supervisor diagnostic buffer'
+        # The child writes to the inherited error stream and exits; the
+        # adapter holds nothing and the child is never blocked.
+        $supervisor.Process.StandardInput.WriteLine("[Console]::Error.WriteLine('atlas-diagnostic')")
+        $supervisor.Process.StandardInput.WriteLine('exit')
+        $supervisor.Process.StandardInput.Flush()
+        Assert-True ($supervisor.Process.WaitForExit(30000)) 'the supervised process did not exit'
+        Assert-True ($supervisor.Process.ExitCode -eq 0) `
+            "the supervised process failed with exit code $($supervisor.Process.ExitCode)"
+    } finally {
+        if ($null -ne $supervisor) {
+            try { if (-not $supervisor.Process.HasExited) { $supervisor.Process.Kill($true) } } catch { }
+            try { $supervisor.Process.Dispose() } catch { }
+        }
+    }
+}
+
+Test-Case 'the adapter refuses a VM name that could become extra command arguments' {
+    # The adapter interpolates the VM name into a whitespace-delimited
+    # supervisor command, so it must reject a name the supervisor would not
+    # accept. The supervisor rejects it too, but the adapter's own boundary
+    # must not depend on the callee's parser.
+    foreach ($name in @('x 1 2 3 4', 'x`ncreate other', 'x;y', '', ' ', '-leading', ('a' * 33), 'a/b')) {
+        Assert-True (-not (Test-AtlasVmName -VmName $name)) "a malformed VM name was accepted: '$name'"
+    }
+    foreach ($name in @('gh-0123456789abcdef01234567', 'a', 'A.b_c-d', '0')) {
+        Assert-True (Test-AtlasVmName -VmName $name) "a valid VM name was rejected: '$name'"
+    }
+    # The verb must refuse the name before it issues any supervisor command.
+    # The fake supervisor records whatever would have been written to it.
+    $memory = [System.IO.MemoryStream]::new()
+    $writer = [System.IO.StreamWriter]::new($memory)
+    $writer.AutoFlush = $true
+    $fake = [pscustomobject]@{
+        Process = [pscustomobject]@{ StandardInput = $writer; StandardOutput = $null }
+    }
+    $caught = ''
+    try {
+        Invoke-AtlasAdapterVerb -Verb 'submit' -VmName 'x 1 2 3 4' -WorkloadId 'atlas-ci-v1' -Supervisor $fake
+    } catch { $caught = [string]$_.Exception.Message }
+    Assert-True ($caught -match 'VM name') "a malformed VM name was not rejected by the adapter: '$caught'"
+    $written = [System.Text.Encoding]::UTF8.GetString($memory.ToArray())
+    Assert-True ([string]::IsNullOrWhiteSpace($written)) "the malformed VM name still reached the supervisor: '$written'"
+}
+
+Test-Case 'adapter health refuses a supervisor error event' {
+    $null = Import-AtlasPolicy -Path (Join-Path $IntegrationRoot 'config/workloads.json')
+    $input = [System.IO.MemoryStream]::new()
+    $output = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('{"event":"error","message":"list failed","vms":[]}' + "`n"))
+    $writer = [System.IO.StreamWriter]::new($input)
+    $reader = [System.IO.StreamReader]::new($output)
+    $fake = [pscustomobject]@{
+        Process = [pscustomobject]@{
+            HasExited = $false
+            Id = 1
+            StandardInput = $writer
+            StandardOutput = $reader
+        }
+    }
+    try {
+        Assert-Throws {
+            $null = Invoke-AtlasAdapterVerb -Verb 'health' -Supervisor $fake
+        } 'the adapter reported healthy after the supervisor rejected list'
+    } finally {
+        $reader.Dispose()
+        $writer.Dispose()
+        $output.Dispose()
+        $input.Dispose()
+    }
+}
+
+Test-Case 'a job cannot be created with a malformed delivery identifier' {
+    # A malformed delivery identifier is written into the first durable
+    # record and makes the journal unreplayable, so it is refused at the
+    # point where it is accepted.
+    Assert-Throws {
+        New-AtlasJob -JobKey ('a' * 32) -InstallationId '1' -RepositoryId '2' `
+            -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId '../../etc/passwd'
+    } 'a malformed delivery identifier was accepted'
+    Assert-Throws {
+        New-AtlasJob -JobKey ('a' * 32) -InstallationId '1' -RepositoryId '2' `
+            -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'short'
+    } 'a short delivery identifier was accepted'
 }
 
 Test-Case 'integration configuration bounds workers and queued jobs' {
@@ -117,6 +312,39 @@ Test-Case 'integration configuration bounds workers and queued jobs' {
     }
 }
 
+Test-Case 'the GitHub API base URL cannot carry a credential over cleartext' {
+    $path = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-config-$([guid]::NewGuid().ToString('N')).json")
+    try {
+        $config = Get-Content -LiteralPath (Join-Path $IntegrationRoot 'config/service.example.json') -Raw | ConvertFrom-Json
+        foreach ($bad in @(
+            'http://api.github.com',
+            'https://user:secret@api.github.com',
+            'https://api.github.com/?next=http://evil.example',
+            'https://api.github.com/#fragment',
+            'api.github.com',
+            ('a' * 2049)
+        )) {
+            $config.github.api_base_url = $bad
+            $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
+            Assert-Throws { $null = Get-AtlasGitHubConfig -Path $path } `
+                "the malformed API base URL '$bad' was accepted"
+        }
+        # A loopback cleartext endpoint is the only HTTP exception, and it is
+        # the endpoint the integration tests use.
+        $config.github.api_base_url = 'http://127.0.0.1:18100'
+        $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
+        $loaded = Get-AtlasGitHubConfig -Path $path
+        Assert-True ($loaded.github.api_base_url -eq 'http://127.0.0.1:18100') `
+            'the loopback test endpoint was not retained'
+        Assert-Throws { Invoke-AtlasRestMethod -Method 'GET' -Uri 'http://api.github.com/x' } `
+            'the REST client accepted a cleartext public endpoint'
+        Assert-Throws { Invoke-AtlasRestMethod -Method 'GET' -Uri 'https://user:secret@api.github.com/x' } `
+            'the REST client accepted credentials in the request URI'
+    } finally {
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    }
+}
+
 Test-Case 'restart refuses a recovered backlog above its admission bound' {
     Assert-AtlasRecoveryCapacity -RecoveredCount 20 -MaxQueue 16 -MaxConcurrent 4
     Assert-Throws {
@@ -129,7 +357,7 @@ Test-Case 'worker records a terminal failure when its policy cannot be loaded' {
     try {
         $job = New-AtlasJob -JobKey ('a' * 32) -InstallationId '1' -RepositoryId '2' `
             -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
-            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'worker-policy'
+            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'a0b0c0d0-0001'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
         $config = [pscustomobject]@{ atlas = [pscustomobject]@{ vm_name_prefix = 'gh' } }
@@ -296,6 +524,26 @@ Test-Case 'policy rejects a table outside the Atlas limits' {
     Remove-Item -LiteralPath $path -Force
 }
 
+Test-Case 'policy rejects an invalid outer job deadline' {
+    $original = Join-Path $IntegrationRoot 'config/workloads.json'
+    $path = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-policy-$([guid]::NewGuid().ToString('N')).json")
+    try {
+        $policy = Get-Content -LiteralPath $original -Raw | ConvertFrom-Json
+        foreach ($timeout in @(0, -1, 2000, 120001)) {
+            $policy.workloads[0].job_timeout_ms = $timeout
+            $policy | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+            Assert-Throws { Import-AtlasPolicy -Path $path } `
+                "the policy accepted an invalid outer timeout of $timeout ms"
+        }
+        $null = $policy.workloads[0].PSObject.Properties.Remove('job_timeout_ms')
+        $policy | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+        Assert-Throws { Import-AtlasPolicy -Path $path } 'the policy accepted a missing outer timeout'
+    } finally {
+        $null = Import-AtlasPolicy -Path $original
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    }
+}
+
 Test-Case 'policy request validation rejects steering fields' {
     Assert-True (Test-AtlasPolicyRequest -Request ([pscustomobject]@{ workload = 'atlas-ci-v1' })) 'a clean request was rejected'
     Assert-True (-not (Test-AtlasPolicyRequest -Request ([pscustomobject]@{ workload = 'atlas-ci-v1'; command = 'powershell.exe -c dir' }))) 'a command was accepted'
@@ -308,7 +556,7 @@ Test-Case 'policy request validation rejects steering fields' {
 Test-Case 'the job state machine accepts the legal path' {
     $journal = New-JournalPath
     $job = New-AtlasJob -JobKey 'key1' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1'
+        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING'
@@ -323,7 +571,7 @@ Test-Case 'the job state machine accepts the legal path' {
 Test-Case 'the job state machine refuses an illegal transition' {
     $journal = New-JournalPath
     $job = New-AtlasJob -JobKey 'key1' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1'
+        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
     Assert-Throws { Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING' } 'an illegal transition was accepted'
     Remove-Journal $journal
 }
@@ -331,7 +579,7 @@ Test-Case 'the job state machine refuses an illegal transition' {
 Test-Case 'the job state machine refuses to leave a terminal state' {
     $journal = New-JournalPath
     $job = New-AtlasJob -JobKey 'key1' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1'
+        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'REJECTED'
     Assert-Throws { Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING' } 'a terminal job was revived'
@@ -413,7 +661,7 @@ Test-Case 'offline journal preflight accepts an empty journal' {
 Test-Case 'the journal replays into the same job state' {
     $journal = New-JournalPath
     $job = New-AtlasJob -JobKey 'key1' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1'
+        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
     $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
     $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
     $replayed = Read-AtlasJournal -JournalPath $journal
@@ -488,13 +736,13 @@ Test-Case 'a failed journal write leaves in-memory job state unchanged' {
     $null = New-Item -ItemType Directory -Path $unwritableJournal
     try {
         $job = New-AtlasJob -JobKey ('e' * 32) -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-            -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'd1'
+            -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'd1d1d1d1'
         Assert-Throws {
             Update-AtlasJobState -JournalPath $unwritableJournal -Job $job -To 'VALIDATED'
         } 'a journal write to a directory unexpectedly succeeded'
         Assert-True ($job.state -eq 'RECEIVED') 'a failed write advanced the in-memory state'
         Assert-Throws {
-            Add-AtlasJobDelivery -JournalPath $unwritableJournal -Job $job -DeliveryId 'd2'
+            Add-AtlasJobDelivery -JournalPath $unwritableJournal -Job $job -DeliveryId 'd2d2d2d2'
         } 'a delivery append to a directory unexpectedly succeeded'
         Assert-True (@($job.delivery_ids).Count -eq 1) 'a failed write added an in-memory delivery'
         $job.state = 'REPORTING_FAILED'
@@ -520,6 +768,52 @@ Test-Case 'an interrupted final journal line cannot corrupt the next record' {
         $replayed = Read-AtlasJournal -JournalPath $journal
         Assert-True ($replayed.Contains('first') -and $replayed.Contains('second')) 'a valid record was lost during tail repair'
     } finally { Remove-Journal $journal }
+}
+
+Test-Case 'a complete final record that lost only its newline is still durable' {
+    # A torn write that loses exactly the final newline byte leaves a
+    # complete, parseable record. It is durable evidence: the replay must
+    # keep it, and the next append must re-terminate it rather than
+    # destroying it.
+    $journal = New-JournalPath
+    try {
+        $job = New-AtlasJob -JobKey ('a' * 32) -InstallationId '1' -RepositoryId '2' `
+            -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'aaaaaaaa-1111-2222-3333-444444444444'
+        $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
+        $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        $text = [System.IO.File]::ReadAllText($journal)
+        Assert-True ($text.EndsWith("`n")) 'the journal did not end with a record terminator'
+        [System.IO.File]::WriteAllText($journal, $text.Substring(0, $text.Length - 1))
+        $replayed = Read-AtlasJournal -JournalPath $journal
+        Assert-True ($replayed.Contains('a' * 32)) 'the unterminated final record was dropped from the replay'
+        Assert-True ([string]$replayed[('a' * 32)].state -eq 'QUEUED') `
+            "the last durable transition was lost: $([string]$replayed[('a' * 32)].state)"
+        # The next append must not destroy the record either.
+        Add-AtlasJournalEntry -JournalPath $journal -Entry @{
+            job_id = 'b' * 32; job = @{ job_id = 'b' * 32; state = 'QUEUED'; delivery_ids = @() }
+        }
+        $after = Read-AtlasJournal -JournalPath $journal
+        Assert-True ($after.Contains('a' * 32) -and $after.Contains('b' * 32)) `
+            'the next append destroyed the unterminated final record'
+        Assert-True ([string]$after[('a' * 32)].state -eq 'QUEUED') `
+            'the next append changed the state of the unterminated final record'
+    } finally { Remove-Journal $journal }
+}
+
+Test-Case 'a complete final delivery record that lost only its newline is still durable' {
+    $ledger = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-ledger-$([guid]::NewGuid().ToString('N')).jsonl")
+    try {
+        Add-AtlasDeliveryRecord -LedgerPath $ledger -DeliveryId 'delivery-one' -JobId 'job-one'
+        $text = [System.IO.File]::ReadAllText($ledger)
+        [System.IO.File]::WriteAllText($ledger, $text.Substring(0, $text.Length - 1))
+        $seen = Read-AtlasDeliveryLedger -LedgerPath $ledger
+        Assert-True ($seen.Contains('delivery-one')) 'the unterminated final delivery record was dropped'
+        Add-AtlasDeliveryRecord -LedgerPath $ledger -DeliveryId 'delivery-two' -JobId 'job-two'
+        $after = Read-AtlasDeliveryLedger -LedgerPath $ledger
+        Assert-True ($after.Contains('delivery-one') -and $after.Contains('delivery-two')) `
+            'the next ledger append destroyed the unterminated final record'
+    } finally { Remove-Item -LiteralPath $ledger -Force -ErrorAction SilentlyContinue }
 }
 
 Test-Case 'journal replay refuses corruption before the final line' {
@@ -689,7 +983,7 @@ Test-Case 'a crash during Check Run creation preserves the no-repost marker' {
     $journal = New-JournalPath
     try {
         $job = New-AtlasJob -JobKey ('c' * 32) -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-            -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'd1'
+            -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'd1d1d1d1'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'CHECK_CREATING'
@@ -707,16 +1001,16 @@ Test-Case 'a crash during Check Run creation preserves the no-repost marker' {
 Test-Case 'a duplicate delivery is detected' {
     $journal = New-JournalPath
     $job = New-AtlasJob -JobKey 'key1' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1'
-    Assert-True (Test-AtlasJobDelivered -Job $job -DeliveryId 'd1') 'a known delivery was not detected'
-    Assert-True (-not (Test-AtlasJobDelivered -Job $job -DeliveryId 'd2')) 'an unknown delivery was reported as known'
+        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
+    Assert-True (Test-AtlasJobDelivered -Job $job -DeliveryId 'd1d1d1d1') 'a known delivery was not detected'
+    Assert-True (-not (Test-AtlasJobDelivered -Job $job -DeliveryId 'd2d2d2d2')) 'an unknown delivery was reported as known'
     Remove-Journal $journal
 }
 
 Test-Case 'a transition does not clear the check run identifier or the diagnostic reference' {
     $journal = New-JournalPath
     $job = New-AtlasJob -JobKey 'key1' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1'
+        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING' -CheckRunId '4242'
@@ -730,7 +1024,7 @@ Test-Case 'a transition does not clear the check run identifier or the diagnosti
 Test-Case 'a durable result whose report failed can be recorded and reported later' {
     $journal = New-JournalPath
     $job = New-AtlasJob -JobKey 'key1' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1'
+        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING'
@@ -757,12 +1051,50 @@ Test-Case 'report retries back off and cap journal pressure during an outage' {
         'a large durable retry count escaped the cap'
 }
 
+Test-Case 'exhausted reporting retries are abandoned without losing the result' {
+    $journal = New-JournalPath
+    try {
+        $job = New-AtlasJob -JobKey 'key-abandon' -InstallationId '1' -RepositoryId '2' `
+            -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'a0b0c0d0-0003'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING' -CheckRunId '4242'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING'
+        $result = [pscustomobject]@{
+            job_state = 'FAILED'; outcome = 'failed'; vm_lifecycle = 'stopped'
+            guest_result = 'failed'; resource_policy = 'within policy'
+            cleanup = 'released'; failure_stage = 'run'
+        }
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'COLLECTING_RESULT' `
+            -Result $result -FailureStage 'run'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'REPORTING_FAILED' `
+            -Result $result -FailureStage 'run'
+        for ($i = 0; $i -lt 3; $i++) {
+            $job = Add-AtlasReportRetry -JournalPath $journal -Job $job
+        }
+        $config = [pscustomobject]@{
+            jobs = [pscustomobject]@{ max_report_attempts = 3 }
+            github = [pscustomobject]@{ app_id_env = 'ATLAS_ABSENT_ABANDON_APP_ID' }
+        }
+        $returned = Complete-AtlasJobReport -Job $job -Config $config -Result $result `
+            -FailureStage 'run' -JournalPath $journal
+        Assert-True ($returned.state -eq 'REPORT_ABANDONED') `
+            "the exhausted report ended in '$($returned.state)'"
+        $replayed = Read-AtlasJournal -JournalPath $journal
+        $durable = $replayed[$job.job_id]
+        Assert-True ($durable.state -eq 'REPORT_ABANDONED') 'the terminal state was not durable'
+        Assert-True ($durable.result.job_state -eq 'FAILED') 'the durable result was lost'
+        Assert-True ($durable.retry_count -eq 3) 'the attempt count was lost'
+    } finally { Remove-Journal $journal }
+}
+
 Test-Case 'a reporting failure can end as a cancellation' {
     # A job that was cancelled while its result was durable, and whose
     # report then failed, must still be able to reach its real outcome.
     $journal = New-JournalPath
     $job = New-AtlasJob -JobKey 'key2' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1'
+        -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING'
@@ -777,7 +1109,7 @@ Test-Case 'a reporting failure can end as a cancellation' {
 Test-Case 'a job refuses a malformed commit SHA' {
     Assert-Throws {
         New-AtlasJob -JobKey 'k' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
-            -CommitSha 'main' -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1'
+            -CommitSha 'main' -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
     } 'a branch name was accepted as a commit SHA'
 }
 
@@ -1001,6 +1333,82 @@ Test-Case 'a conflicting check update is not treated as a successful report' {
                 -Conclusion 'failure' -Title 'failed' -Summary 'infrastructure failure' `
                 -Token 'a-test-installation-token' -ApiBaseUrl $mock.base_url
         } 'a conflicting update was accepted as success'
+    } finally { Stop-AtlasMockGitHubApi -State $mock }
+}
+
+Test-Case 'a Check Run identity check rejects every mismatched binding' {
+    $jobId = '0123456789abcdef0123456789abcdef'
+    $base = [pscustomobject]@{
+        id = 4242; head_sha = $Sha; name = 'Atlas'; external_id = $jobId
+        status = 'queued'; app = @{ id = 123456 }
+    }
+    $params = @{
+        CheckRun = $base; CommitSha = $Sha; JobId = $jobId
+        CheckName = 'Atlas'; AppId = 123456
+    }
+    Assert-True (Test-AtlasCheckRunIdentity @params) 'the matching run was rejected'
+    $differentCommit = $base.PSObject.Copy()
+    $differentCommit.head_sha = ('b' * 40)
+    Assert-True (-not (Test-AtlasCheckRunIdentity @params -CheckRun $differentCommit)) `
+        'a run for another commit was accepted'
+    $differentJob = $base.PSObject.Copy()
+    $differentJob.external_id = ('c' * 32)
+    Assert-True (-not (Test-AtlasCheckRunIdentity @params -CheckRun $differentJob)) `
+        'a run for another job was accepted'
+    $differentName = $base.PSObject.Copy()
+    $differentName.name = 'Another check'
+    Assert-True (-not (Test-AtlasCheckRunIdentity @params -CheckRun $differentName)) `
+        'a run with another name was accepted'
+    $differentApp = $base.PSObject.Copy()
+    $differentApp.app = @{ id = 999999 }
+    Assert-True (-not (Test-AtlasCheckRunIdentity @params -CheckRun $differentApp)) `
+        'a run owned by another App was accepted'
+    $completed = $base.PSObject.Copy()
+    $completed.status = 'completed'
+    Assert-True (-not (Test-AtlasCheckRunIdentity @params -CheckRun $completed)) `
+        'a completed run was reattached for execution'
+    Assert-True (Test-AtlasCheckRunIdentity @params -CheckRun $completed -AllowCompleted) `
+        'a completed run was rejected for a report retry'
+}
+
+Test-Case 'a Check Run lookup treats only a 404 as absent' {
+    $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
+    try {
+        $missing = Get-AtlasCheckRun -RepositoryFullName 'o/r' -CheckRunId 9999 `
+            -Token 'a-test-installation-token' -ApiBaseUrl $mock.base_url
+        Assert-True ($null -eq $missing) 'a 404 did not mean the run is absent'
+        foreach ($status in @(401, 403, 409)) {
+            $mock.failure_mode = 'error'
+            $mock.failure_status = $status
+            $mock.failure_count = 10
+            $mock.failure_method = 'GET'
+            $mock.failure_path_like = '*/check-runs/9999'
+            Assert-Throws {
+                Get-AtlasCheckRun -RepositoryFullName 'o/r' -CheckRunId 9999 `
+                    -Token 'a-test-installation-token' -ApiBaseUrl $mock.base_url
+            } "HTTP $status was treated as an absent Check Run"
+        }
+    } finally { Stop-AtlasMockGitHubApi -State $mock }
+}
+
+Test-Case 'the REST client refuses to follow a redirect with its credential' {
+    $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
+    try {
+        $response = Invoke-AtlasRestMethod -Method 'GET' -Uri "$($mock.base_url)/redirect-test" `
+            -Headers @{ 'Authorization' = 'Bearer a-secret'; 'User-Agent' = 'Atlas' } `
+            -MaxAttempts 1 -TimeoutSeconds 2
+        # PowerShell may surface a refused redirect either as the 302 response
+        # or as a transport failure, depending on the host. Both are a refusal;
+        # neither may become a followed request.
+        Assert-True ($response.StatusCode -in @(0, 302)) "the redirect became status $($response.StatusCode)"
+        if ($response.StatusCode -eq 0) {
+            Assert-True (-not [string]::IsNullOrWhiteSpace([string]$response.TransportError)) `
+                'a refused redirect lost its failure reason'
+        }
+        $requests = Get-AtlasMockRequest -State $mock
+        Assert-True ($requests.Count -eq 1) "the client followed the redirect ($($requests.Count) requests)"
+        $stolen = Get-AtlasMockRequest -State $mock -PathLike '/stolen'
+        Assert-True ($stolen.Count -eq 0) 'the credential was sent to the redirect target'
     } finally { Stop-AtlasMockGitHubApi -State $mock }
 }
 
@@ -1272,6 +1680,20 @@ Test-Case 'a signed payload becomes a job request' {
     Assert-True ($jobRequest.repository_id -eq '555111') 'the repository identifier was changed'
 }
 
+Test-Case 'a webhook delivery identifier must be a UUID' {
+    $request = New-WebhookRequest -Sha $Sha
+    $request.Headers['X-GitHub-Delivery'] = 'd1d1d1d1'
+    Assert-Throws {
+        Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $request.Body `
+            -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
+    } 'a short legacy delivery identifier was accepted from the network'
+    $request.Headers['X-GitHub-Delivery'] = 'abcdef01-2345-6789-abcd-ef012345678'
+    Assert-Throws {
+        Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $request.Body `
+            -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
+    } 'a truncated UUID was accepted from the network'
+}
+
 Test-Case 'a delivery with GitHub header casing becomes a job request' {
     $request = New-WebhookRequest -Sha $Sha
     $head = "POST /webhook HTTP/1.1`r`n" +
@@ -1479,6 +1901,31 @@ Test-Case 'a cancellation request is recorded and read back' {
     }
 }
 
+Test-Case 'a cancellation request is durable across journal replay' {
+    $journal = New-JournalPath
+    try {
+        $job = New-AtlasJob -JobKey 'key-cancel' -InstallationId '1' -RepositoryId '2' `
+            -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'a0b0c0d0-0004'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING' -CheckRunId '4242'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING'
+        Assert-True (Add-AtlasCancelRequest -JournalPath $journal -Job $job) `
+            'the durable cancellation was not recorded'
+        Assert-True (Test-AtlasJobCancellationRequested -Job $job) `
+            'the in-memory job did not observe the cancellation'
+        $replayed = Read-AtlasJournal -JournalPath $journal
+        $durable = $replayed[$job.job_id]
+        Assert-True (Test-AtlasJobCancellationRequested -Job $durable) `
+            'the cancellation was lost across journal replay'
+        Assert-True ($durable.github_check_run_id -eq '4242') `
+            'the cancellation cleared the Check Run identity'
+        Assert-True (-not (Add-AtlasCancelRequest -JournalPath $journal -Job $durable)) `
+            'a duplicate cancellation appended another record'
+    } finally { Remove-Journal $journal }
+}
+
 # --------------------------------------------------------------- app tokens
 Test-Case 'the App JWT is a well formed RS256 token' {
     # A throwaway key pair generated for this test. It is not a GitHub key and
@@ -1535,40 +1982,94 @@ Test-Case 'a timed out supervisor lock is not released by its waiter' {
     }
 }
 
-function Start-FakePipeServer([string]$PipeName, [string]$ReplyJson) {
+Test-Case 'a timed out supervisor reply retires the command channel' {
+    $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-slow-supervisor-$([guid]::NewGuid().ToString('N'))")
+    $null = New-Item -ItemType Directory -Path $scratch -Force
+    $scriptPath = Join-Path $scratch 'slow.ps1'
+    @'
+while ($null -ne ($line = [Console]::ReadLine())) {
+    Start-Sleep -Milliseconds 750
+    [Console]::WriteLine('{"event":"list","vms":[]}')
+}
+'@ | Set-Content -LiteralPath $scriptPath -Encoding utf8NoBOM
+    $start = [System.Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = (Get-Command pwsh -ErrorAction Stop).Source
+    foreach ($argument in @('-NoProfile', '-File', $scriptPath)) { $start.ArgumentList.Add($argument) }
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $start
+    $supervisor = [pscustomobject]@{ Process = $process }
+    try {
+        Assert-True ($process.Start()) 'the delayed supervisor fixture did not start'
+        $message = ''
+        try {
+            $null = Send-AtlasSupervisorCommand -Supervisor $supervisor `
+                -Command 'list' -TimeoutMilliseconds 100
+        } catch { $message = [string]$_.Exception.Message }
+        Assert-True ($message -match 'control bound') "the delayed reply did not time out: '$message'"
+        Assert-True ($process.WaitForExit(5000)) 'the timed-out supervisor remained alive with a pending reply'
+        $message = ''
+        try {
+            $null = Send-AtlasSupervisorCommand -Supervisor $supervisor -Command 'list' -TimeoutMilliseconds 100
+        } catch { $message = [string]$_.Exception.Message }
+        Assert-True ($message -match 'channel was retired') "the timed-out command channel was reused: '$message'"
+    } finally {
+        try { if (-not $process.HasExited) { $process.Kill($true) } } catch { }
+        $process.Dispose()
+        Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Start-FakePipeServer([string]$PipeName, [string]$ReplyJson, [int]$MaxConnections = 1) {
     $server = Start-AtlasPipeServer -PipeName $PipeName
     $shell = [PowerShell]::Create()
     $null = $shell.AddScript({
-        param($Server, $Reply)
-        $null = $Server.WaitForConnection()
-        $reader = [System.IO.StreamReader]::new($Server, [System.Text.Encoding]::UTF8)
-        $null = $reader.ReadLine()
-        $bytes = [System.Text.Encoding]::UTF8.GetBytes($Reply + "`n")
-        $Server.Write($bytes, 0, $bytes.Length)
-        $Server.Flush()
+        param($Server, $Reply, $MaxConnections)
+        for ($index = 0; $index -lt $MaxConnections; $index++) {
+            $null = $Server.WaitForConnection()
+            $reader = [System.IO.StreamReader]::new($Server, [System.Text.Encoding]::UTF8, $false, 1024, $true)
+            $null = $reader.ReadLine()
+            $reader.Dispose()
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($Reply + "`n")
+            $Server.Write($bytes, 0, $bytes.Length)
+            $Server.Flush()
+            $Server.Disconnect()
+        }
     })
     $null = $shell.AddArgument($server)
     $null = $shell.AddArgument($ReplyJson)
+    $null = $shell.AddArgument($MaxConnections)
     $handle = $shell.BeginInvoke()
     return [pscustomobject]@{ Server = $server; Handle = $handle; Shell = $shell }
 }
 
-function Start-ReattachPipeServer([string]$PipeName, [string]$PolicyFingerprint) {
+function Start-ReattachPipeServer([string]$PipeName, [string]$PolicyFingerprint, [int]$MaxConnections = 5) {
     $server = Start-AtlasPipeServer -PipeName $PipeName
+    $requests = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
     $shell = [PowerShell]::Create()
     $null = $shell.AddScript({
-        param($Server, $Fingerprint)
-        for ($i = 0; $i -lt 3; $i++) {
+        param($Server, $Fingerprint, $MaxConnections, $Requests)
+        # health, inspect, cancel (terminal snapshot), cancel + delete cleanup
+        for ($i = 0; $i -lt $MaxConnections; $i++) {
             $null = $Server.WaitForConnection()
             $reader = [System.IO.StreamReader]::new($Server, [System.Text.Encoding]::UTF8, $false, 1024, $true)
             $request = $reader.ReadLine() | ConvertFrom-Json
             $reader.Dispose()
+            $Requests.Enqueue([string]$request.request.verb)
             $reply = if ($request.request.verb -eq 'health') {
                 @{ ok = $true; reply = @{ ok = $true; policy_fingerprint = $Fingerprint } }
-            } elseif ($request.request.verb -eq 'submit') {
+            } elseif ($request.request.verb -eq 'inspect' -or $request.request.verb -eq 'submit') {
                 @{ ok = $true; reply = @{
                     ok = $true; terminal = $false
                     snapshot = @{ state = 'running'; outcome = ''; failure_stage = $null }
+                } }
+            } elseif ($request.request.verb -eq 'cancel') {
+                @{ ok = $true; reply = @{
+                    ok = $true; terminal = $true
+                    snapshot = @{ state = 'stopped'; outcome = 'timed_out'; failure_stage = $null }
                 } }
             } elseif ($request.request.verb -eq 'delete') {
                 @{ ok = $true; reply = @{ ok = $true } }
@@ -1581,19 +2082,21 @@ function Start-ReattachPipeServer([string]$PipeName, [string]$PolicyFingerprint)
     })
     $null = $shell.AddArgument($server)
     $null = $shell.AddArgument($PolicyFingerprint)
+    $null = $shell.AddArgument($MaxConnections)
+    $null = $shell.AddArgument($requests)
     $handle = $shell.BeginInvoke()
-    return [pscustomobject]@{ Server = $server; Handle = $handle; Shell = $shell }
+    return [pscustomobject]@{ Server = $server; Handle = $handle; Shell = $shell; Requests = $requests }
 }
 
 Test-Case 'worker exception with an existing Check Run records an infrastructure result' {
     $pipeName = "atlas-github-unit-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     $reply = @{ ok = $true; reply = @{ ok = $true } } | ConvertTo-Json -Compress -Depth 4
-    $fake = Start-FakePipeServer -PipeName $pipeName -ReplyJson $reply
+    $fake = Start-FakePipeServer -PipeName $pipeName -ReplyJson $reply -MaxConnections 2
     $journal = New-JournalPath
     try {
         $job = New-AtlasJob -JobKey ('b' * 32) -InstallationId '1' -RepositoryId '2' `
             -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
-            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'worker-existing-check'
+            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'a0b0c0d0-0002'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING' -CheckRunId '4242'
@@ -1632,7 +2135,7 @@ Test-Case 'terminal guest recovery refuses success when VM deletion fails' {
         $null = Import-AtlasPolicy -Path (Join-Path $IntegrationRoot 'config/workloads.json')
         $job = New-AtlasJob -JobKey ('e' * 32) -InstallationId '987654' -RepositoryId '555111' `
             -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
-            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'd1'
+            -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'd1d1d1d1'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING' -CheckRunId '4242'
@@ -1668,6 +2171,16 @@ Test-Case 'a recovered running guest reuses its Check Run and original deadline'
     $fingerprint = Get-AtlasPolicyFingerprint
     $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
     $mock.repository_full_name = 'o/r'
+    # The journal names a Check Run that an earlier process created. Seed the
+    # mock with that run so recovery can re-confirm its identity with GitHub.
+    $mock.check_runs.Add([pscustomobject]@{
+        id = 4242
+        head_sha = $Sha
+        name = 'Atlas'
+        external_id = ('f' * 32)
+        status = 'queued'
+        app = @{ id = 123456 }
+    })
     $pipeName = "atlas-github-unit-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     $fake = Start-ReattachPipeServer -PipeName $pipeName -PolicyFingerprint $fingerprint
     $journal = New-JournalPath
@@ -1681,7 +2194,7 @@ Test-Case 'a recovered running guest reuses its Check Run and original deadline'
         $workload = Resolve-AtlasWorkload -WorkloadId 'atlas-ci-v1'
         $job = New-AtlasJob -JobKey ('f' * 32) -InstallationId '987654' -RepositoryId '555111' `
             -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
-            -PolicyVersion 'v1' -PolicyFingerprint $fingerprint -EventType 'check_suite' -DeliveryId 'd1'
+            -PolicyVersion 'v1' -PolicyFingerprint $fingerprint -EventType 'check_suite' -DeliveryId 'd1d1d1d1'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
         $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING' -CheckRunId '4242'
@@ -1703,12 +2216,143 @@ Test-Case 'a recovered running guest reuses its Check Run and original deadline'
         Assert-True ((Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs').Count -eq 0) `
             'reattachment created another Check Run'
         $reports = Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*'
-        Assert-True ($reports.Count -eq 1 -and $reports[0].body -match '"conclusion":"timed_out"') `
+        $completions = @($reports | Where-Object { $_.body -match '"status":"completed"' })
+        Assert-True ($completions.Count -eq 1 -and $completions[0].body -match '"conclusion":"timed_out"') `
             'the recovered timeout was not reported on the existing Check Run'
+        # The guest is stopped before it is deleted, and a recovered job never
+        # submits the workload a second time.
+        $verbs = @($fake.Requests.ToArray())
+        Assert-True (@($verbs | Where-Object { $_ -eq 'submit' }).Count -eq 0) `
+            'reattachment submitted the workload again'
+        $deleteIndex = [array]::LastIndexOf([object[]]$verbs, 'delete')
+        $cancelIndex = [array]::LastIndexOf([object[]]$verbs, 'cancel')
+        Assert-True ($deleteIndex -ge 0 -and $cancelIndex -ge 0 -and $cancelIndex -lt $deleteIndex) `
+            "the guest was not stopped before deletion: $($verbs -join ',')"
     } finally {
         $null = $fake.Handle.AsyncWaitHandle.WaitOne(5000)
         $fake.Shell.Dispose()
         $fake.Server.Dispose()
+        Stop-AtlasMockGitHubApi -State $mock
+        Remove-Journal $journal
+        Remove-Item -LiteralPath $keyPath -Force
+        Remove-Item -LiteralPath 'env:ATLAS_REATTACH_APP_ID' -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath 'env:ATLAS_REATTACH_KEY' -ErrorAction SilentlyContinue
+    }
+}
+
+Test-Case 'a recovered job re-verifies the repository before touching its guest' {
+    $null = Import-AtlasPolicy -Path (Join-Path $IntegrationRoot 'config/workloads.json')
+    $fingerprint = Get-AtlasPolicyFingerprint
+    $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
+    $mock.repository_full_name = 'o/r'
+    # The signed job named repository 555111. GitHub now answers with another
+    # repository identifier, which must stop the job before the guest is used.
+    $mock.repository_id = 999999
+    $pipeName = "atlas-github-unit-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $fake = Start-ReattachPipeServer -PipeName $pipeName -PolicyFingerprint $fingerprint -MaxConnections 2
+    $journal = New-JournalPath
+    $keyPath = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-app-$([guid]::NewGuid().ToString('N')).pem")
+    $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+    [System.IO.File]::WriteAllText($keyPath, $rsa.ExportRSAPrivateKeyPem())
+    $rsa.Dispose()
+    $env:ATLAS_REATTACH_APP_ID = '123456'
+    $env:ATLAS_REATTACH_KEY = $keyPath
+    try {
+        $workload = Resolve-AtlasWorkload -WorkloadId 'atlas-ci-v1'
+        $job = New-AtlasJob -JobKey ('d' * 32) -InstallationId '987654' -RepositoryId '555111' `
+            -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+            -PolicyVersion 'v1' -PolicyFingerprint $fingerprint -EventType 'check_suite' -DeliveryId 'd1d1d1d1'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING' -CheckRunId '4242'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        $config = [pscustomobject]@{
+            github = [pscustomobject]@{
+                app_id_env = 'ATLAS_REATTACH_APP_ID'; private_key_path_env = 'ATLAS_REATTACH_KEY'
+                api_base_url = $mock.base_url; api_version = '2022-11-28'
+                user_agent = 'Atlas'; check_name = 'Atlas'
+            }
+            atlas = [pscustomobject]@{ pipe_name = $pipeName; vm_name_prefix = 'gh' }
+        }
+        $result = Invoke-AtlasJobExecution -Job $job -Config $config -Workload $workload `
+            -PipeSecret 'a-secret' -JournalPath $journal
+        Assert-True ($result.state -eq 'REJECTED') "the repository mismatch became '$($result.state)'"
+        Assert-True ($result.failure_stage -eq 'github_authorization') 'the authorization stage was lost'
+        $verbs = @($fake.Requests.ToArray())
+        Assert-True (@($verbs | Where-Object { $_ -eq 'submit' -or $_ -eq 'inspect' -or $_ -eq 'health' }).Count -eq 0) `
+            "the guest was touched before authorization: $($verbs -join ',')"
+        Assert-True ($verbs -contains 'cancel' -and $verbs -contains 'delete') `
+            'the guest was not released after the repository mismatch'
+        $completions = Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*'
+        Assert-True ($completions.Count -eq 0) 'a result was reported for an unauthorized job'
+        $posts = Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs'
+        Assert-True ($posts.Count -eq 0) 'another Check Run was created during recovery'
+    } finally {
+        $fake.Server.Dispose()
+        $null = $fake.Handle.AsyncWaitHandle.WaitOne(5000)
+        try { $null = $fake.Shell.EndInvoke($fake.Handle) } catch { }
+        $fake.Shell.Dispose()
+        Stop-AtlasMockGitHubApi -State $mock
+        Remove-Journal $journal
+        Remove-Item -LiteralPath $keyPath -Force
+        Remove-Item -LiteralPath 'env:ATLAS_REATTACH_APP_ID' -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath 'env:ATLAS_REATTACH_KEY' -ErrorAction SilentlyContinue
+    }
+}
+
+Test-Case 'a recovered job refuses a stored Check Run for another commit' {
+    $null = Import-AtlasPolicy -Path (Join-Path $IntegrationRoot 'config/workloads.json')
+    $fingerprint = Get-AtlasPolicyFingerprint
+    $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
+    $mock.repository_full_name = 'o/r'
+    $mock.check_runs.Add([pscustomobject]@{
+        id = 4242; head_sha = ('b' * 40); name = 'Atlas'; external_id = ('f' * 32)
+        status = 'queued'; app = @{ id = 123456 }
+    })
+    $pipeName = "atlas-github-unit-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $fake = Start-ReattachPipeServer -PipeName $pipeName -PolicyFingerprint $fingerprint -MaxConnections 2
+    $journal = New-JournalPath
+    $keyPath = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-app-$([guid]::NewGuid().ToString('N')).pem")
+    $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+    [System.IO.File]::WriteAllText($keyPath, $rsa.ExportRSAPrivateKeyPem())
+    $rsa.Dispose()
+    $env:ATLAS_REATTACH_APP_ID = '123456'
+    $env:ATLAS_REATTACH_KEY = $keyPath
+    try {
+        $workload = Resolve-AtlasWorkload -WorkloadId 'atlas-ci-v1'
+        $job = New-AtlasJob -JobKey ('f' * 32) -InstallationId '987654' -RepositoryId '555111' `
+            -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+            -PolicyVersion 'v1' -PolicyFingerprint $fingerprint -EventType 'check_suite' -DeliveryId 'd1d1d1d1'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING' -CheckRunId '4242'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        $config = [pscustomobject]@{
+            github = [pscustomobject]@{
+                app_id_env = 'ATLAS_REATTACH_APP_ID'; private_key_path_env = 'ATLAS_REATTACH_KEY'
+                api_base_url = $mock.base_url; api_version = '2022-11-28'
+                user_agent = 'Atlas'; check_name = 'Atlas'
+            }
+            atlas = [pscustomobject]@{ pipe_name = $pipeName; vm_name_prefix = 'gh' }
+        }
+        $result = Invoke-AtlasJobExecution -Job $job -Config $config -Workload $workload `
+            -PipeSecret 'a-secret' -JournalPath $journal
+        Assert-True ($result.state -eq 'FAILED') "the foreign Check Run became '$($result.state)'"
+        Assert-True ($result.failure_stage -eq 'github_api') 'the Check Run failure was misattributed'
+        $completions = Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*'
+        Assert-True ($completions.Count -eq 0) 'a result was reported on a foreign Check Run'
+        $verbs = @($fake.Requests.ToArray())
+        Assert-True (@($verbs | Where-Object { $_ -eq 'submit' -or $_ -eq 'inspect' -or $_ -eq 'health' }).Count -eq 0) `
+            "the guest was touched before the Check Run identity was confirmed: $($verbs -join ',')"
+        Assert-True ($verbs -contains 'cancel' -and $verbs -contains 'delete') `
+            'the guest was not released after the Check Run mismatch'
+    } finally {
+        $fake.Server.Dispose()
+        $null = $fake.Handle.AsyncWaitHandle.WaitOne(5000)
+        try { $null = $fake.Shell.EndInvoke($fake.Handle) } catch { }
+        $fake.Shell.Dispose()
         Stop-AtlasMockGitHubApi -State $mock
         Remove-Journal $journal
         Remove-Item -LiteralPath $keyPath -Force

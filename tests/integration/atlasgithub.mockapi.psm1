@@ -28,6 +28,10 @@ function Start-AtlasMockGitHubApi {
         # The accept loop records requests on its own runspace while the test
         # runspace reads them. A concurrent queue makes the snapshot safe.
         requests = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+        # A swallowed handler failure would surface only as a transport error
+        # in the client. Record it so tests can tell a mock defect from a
+        # deliberately injected fault.
+        errors = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
         failure_mode = $null
         failure_status = 500
         failure_count = 0
@@ -100,6 +104,7 @@ function Start-AtlasMockGitHubApi {
 
                 $status = 200
                 $payload = '{}'
+                $extraHeaders = ''
                 $failureApplies = ($null -ne $State.failure_mode -and $State.failure_count -gt 0)
                 if ($failureApplies -and -not [string]::IsNullOrWhiteSpace([string]$State.failure_method)) {
                     $failureApplies = ($requestLine[0] -eq $State.failure_method)
@@ -111,6 +116,12 @@ function Start-AtlasMockGitHubApi {
                     $State.failure_count--
                     $status = $State.failure_status
                     $payload = '{"message":"mock failure"}'
+                } elseif ($requestLine[1] -eq '/redirect-test') {
+                    # A redirect must never be followed: the Authorization
+                    # header would travel to the new origin. The test asserts
+                    # that the client reports the 302 and never requests /stolen.
+                    $status = 302
+                    $extraHeaders = "Location: http://127.0.0.1:$($State.port)/stolen`r`n"
                 } elseif ($requestLine[1] -like '/app/installations/*/access_tokens') {
                     if ([string]$headers['Authorization'] -notmatch '^Bearer [^.]+\.[^.]+\.[^.]+$') {
                         $status = 401
@@ -158,8 +169,13 @@ function Start-AtlasMockGitHubApi {
                     $payload = @{ total_count = $runs.Count; check_runs = $selected } | ConvertTo-Json -Compress -Depth 6
                 } elseif ($requestLine[0] -eq 'POST' -and $requestLine[1] -like '*/check-runs') {
                     $created = $body | ConvertFrom-Json
+                    # GitHub assigns a fresh identifier to every Check Run.
+                    # Reusing one would make a lookup by ID ambiguous as soon as
+                    # a test run creates more than one.
+                    $createdId = [long]$State.check_run_id
+                    $State.check_run_id = $createdId + 1
                     $State.check_runs.Add([pscustomobject]@{
-                        id = $State.check_run_id
+                        id = $createdId
                         head_sha = [string]$created.head_sha
                         name = [string]$created.name
                         external_id = [string]$created.external_id
@@ -167,21 +183,45 @@ function Start-AtlasMockGitHubApi {
                         app = @{ id = $State.app_id }
                     })
                     $status = 201
-                    $payload = '{"id":' + $State.check_run_id + ',"status":"queued"}'
-                } elseif ($requestLine[1] -like '*/check-runs/*') {
-                    if ($requestLine[0] -eq 'PATCH') {
-                        $updated = $body | ConvertFrom-Json
-                        foreach ($run in $State.check_runs) {
-                            if ($null -ne $updated.status) { $run.status = [string]$updated.status }
-                        }
+                    $payload = '{"id":' + $createdId + ',"status":"queued"}'
+                } elseif ($requestLine[0] -eq 'GET' -and $requestLine[1] -match '/check-runs/([0-9]+)$') {
+                    $id = [long]$Matches[1]
+                    $run = $State.check_runs | Where-Object { [long]$_.id -eq $id } | Select-Object -First 1
+                    if ($null -eq $run) {
+                        $status = 404
+                        $payload = '{"message":"Not Found"}'
+                    } else {
+                        $payload = $run | ConvertTo-Json -Compress -Depth 6
                     }
-                    $payload = '{"id":' + $State.check_run_id + ',"status":"completed"}'
+                } elseif ($requestLine[1] -match '/check-runs/([0-9]+)$') {
+                    $id = [long]$Matches[1]
+                    $run = $State.check_runs | Where-Object { [long]$_.id -eq $id } | Select-Object -First 1
+                    if ($null -eq $run) {
+                        $status = 404
+                        $payload = '{"message":"Not Found"}'
+                    } else {
+                        if ($requestLine[0] -eq 'PATCH') {
+                            $updated = $body | ConvertFrom-Json
+                            if ($null -ne $updated.PSObject.Properties['status']) {
+                                $run | Add-Member -NotePropertyName status -NotePropertyValue ([string]$updated.status) -Force
+                            }
+                            if ($null -ne $updated.PSObject.Properties['conclusion']) {
+                                $run | Add-Member -NotePropertyName conclusion -NotePropertyValue ([string]$updated.conclusion) -Force
+                            }
+                        }
+                        $payload = $run | ConvertTo-Json -Compress -Depth 6
+                    }
                 }
-                $response = "HTTP/1.1 $status OK`r`nContent-Type: application/json`r`nContent-Length: $($payload.Length)`r`nConnection: close`r`n`r`n$payload"
+                $response = "HTTP/1.1 $status OK`r`nContent-Type: application/json`r`n$($extraHeaders)Content-Length: $($payload.Length)`r`nConnection: close`r`n`r`n$payload"
                 $bytes = [System.Text.Encoding]::UTF8.GetBytes($response)
                 $stream.Write($bytes, 0, $bytes.Length)
                 $stream.Flush()
-            } catch { }
+            } catch {
+                $State.errors.Enqueue([pscustomobject]@{
+                    message = $_.Exception.Message
+                    detail = $_.Exception.ToString()
+                })
+            }
             finally {
                 try { $client.Dispose() } catch { }
             }
