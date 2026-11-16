@@ -130,6 +130,14 @@ if ($listedNames.Count -ne [int]$suite.tests -or $junitNames.Count -ne $listedNa
     @(Compare-Object -CaseSensitive -ReferenceObject $listedNames -DifferenceObject $junitNames).Count -ne 0) {
     throw 'CTest JUnit does not cover every currently configured test exactly once.'
 }
+# The expected test set travels with the package. A verifier that only sees
+# the artifact can then prove that the bundled JUnit covers the whole
+# configured suite instead of accepting any non-empty result.
+$ctestRegistry = [ordered]@{
+    schema_version = 1
+    generated_from = 'ctest --show-only=json-v1'
+    tests = @($listedNames)
+}
 foreach ($testcase in @($suite.testcase)) {
     if ($null -ne $testcase.SelectSingleNode("*[local-name()='failure' or local-name()='error' or local-name()='skipped']") -or
         ($testcase.HasAttribute('status') -and $testcase.GetAttribute('status') -ne 'run')) {
@@ -153,6 +161,10 @@ if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $zip) -or (Test-
     throw "Candidate output already exists: $name"
 }
 $null = New-Item -ItemType Directory -Path $stage
+$registryPath = Join-Path $stage 'verification/ctest-registry.json'
+$null = New-Item -ItemType Directory -Path (Split-Path -Parent $registryPath) -Force
+$ctestRegistry | ConvertTo-Json -Depth 4 |
+    Set-Content -LiteralPath $registryPath -Encoding utf8NoBOM
 $payload = [ordered]@{
     'bin/hybrid_vmm.exe' = (Join-Path $build 'Release/hybrid_vmm.exe')
     'bin/hybrid_benchmark.exe' = (Join-Path $build 'Release/hybrid_benchmark.exe')
@@ -168,6 +180,7 @@ $payload = [ordered]@{
     'docs/release-contract.md' = (Join-Path $root 'docs/release-contract.md')
     'verification/whp-preflight.json' = $preflightPath
     'verification/ctest-results.xml' = $junitPath
+    'verification/ctest-registry.json' = $registryPath
 }
 $files = @()
 foreach ($relative in $payload.Keys) {

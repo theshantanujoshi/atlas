@@ -94,8 +94,33 @@ foreach ($d in ($supDrill + $workerDrill)) {
 $meetsRecoveryDrills = ($supDrill.Count -ge 1) -and ($workerDrill.Count -ge 1) -and $recoveryTimeOk
 
 # 5. Host Restart Drill
-$hostRestart = @($events | Where-Object { $_.PSObject.Properties['drill'] -and $_.drill -eq 'host-restart' -and $_.outcome -eq 'passed' })
-$hasHostRestartEvidence = ($hostRestart.Count -ge 1) -and ($result.missing_required_evidence -notcontains 'host-restart')
+function Test-HostRestartEvidence($Event) {
+    foreach ($field in @('elapsed_ms', 'preflight_exit', 'postflight_exit',
+            'smoke_passed', 'orphan_processes', 'pre_boot_utc', 'post_boot_utc',
+            'restart_requested_utc')) {
+        if (-not $Event.PSObject.Properties[$field] -or $null -eq $Event.$field) { return $false }
+    }
+    foreach ($field in @('pre_boot_utc', 'post_boot_utc', 'restart_requested_utc')) {
+        if ([string]::IsNullOrWhiteSpace([string]$Event.$field)) { return $false }
+    }
+    $elapsed = [double]$Event.elapsed_ms
+    if ($Event.outcome -ne 'passed' -or
+        [double]::IsNaN($elapsed) -or [double]::IsInfinity($elapsed) -or
+        $elapsed -lt 0 -or $elapsed -gt 600000 -or
+        [int]$Event.preflight_exit -ne 0 -or [int]$Event.postflight_exit -ne 0 -or
+        $Event.smoke_passed -ne $true -or [int]$Event.orphan_processes -ne 0) {
+        return $false
+    }
+    try {
+        $preBoot = ConvertTo-DateTimeOffset $Event.pre_boot_utc
+        $postBoot = ConvertTo-DateTimeOffset $Event.post_boot_utc
+        $requested = ConvertTo-DateTimeOffset $Event.restart_requested_utc
+    } catch { return $false }
+    return $postBoot -gt $preBoot -and $postBoot -ge $requested
+}
+$hostRestart = @($events | Where-Object { $_.PSObject.Properties['drill'] -and $_.drill -eq 'host-restart' })
+$verifiedHostRestart = @($hostRestart | Where-Object { Test-HostRestartEvidence $_ })
+$hasHostRestartEvidence = ($verifiedHostRestart.Count -ge 1) -and ($result.missing_required_evidence -notcontains 'host-restart')
 
 # 6. Resource Samples Analysis
 # Wrap the whole if-expression: its output unrolls one sample to a scalar
@@ -103,6 +128,12 @@ $hasHostRestartEvidence = ($hostRestart.Count -ge 1) -and ($result.missing_requi
 $resourceSamples = @(if (Test-Path -LiteralPath $resourcesPath) {
     Get-Content -LiteralPath $resourcesPath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_ | ConvertFrom-Json }
 })
+$expectedWorkerCount = 0
+if ($null -ne $plan.PSObject.Properties['resource_sampling'] -and
+    $null -ne $plan.resource_sampling -and
+    $null -ne $plan.resource_sampling.PSObject.Properties['workers']) {
+    $expectedWorkerCount = [int]$plan.resource_sampling.workers
+}
 
 $resourceStats = [ordered]@{}
 $resourceGrowthOk = $true
@@ -150,6 +181,10 @@ if ($actualDurationMinutes -lt 120.0 -or $resourceSamples.Count -eq 0) {
     $growthViolations.Add('Run duration or resource samples insufficient for first/last 60-minute median comparison')
     $resourceGrowthOk = $false
 } else {
+    if ($expectedWorkerCount -lt 1) {
+        $growthViolations.Add('Plan does not declare the persistent worker count')
+        $resourceGrowthOk = $false
+    }
     # The contract's per-minute series: supervisor samples must span the run
     # with no gap, including the edges, longer than 60 seconds.
     $sampleTimes = @($supervisorSamples | ForEach-Object { ConvertTo-DateTimeOffset $_.at_utc } | Sort-Object)
@@ -173,6 +208,11 @@ if ($actualDurationMinutes -lt 120.0 -or $resourceSamples.Count -eq 0) {
         $groups = @($plateauSamples | Group-Object -Property {
             if ($_.role -eq 'worker') { "worker:$($_.vm)" } else { [string]$_.role }
         })
+        $workerGroups = @($groups | Where-Object { $_.Name -like 'worker:*' })
+        if ($workerGroups.Count -ne $expectedWorkerCount) {
+            $growthViolations.Add("Expected $expectedWorkerCount persistent workers at the $count-VM plateau; found $($workerGroups.Count)")
+            $resourceGrowthOk = $false
+        }
         if (@($groups | Where-Object { $_.Name -eq 'supervisor' }).Count -eq 0) {
             $growthViolations.Add("No supervisor resource samples at the $count-VM plateau")
             $resourceGrowthOk = $false
@@ -182,11 +222,8 @@ if ($actualDurationMinutes -lt 120.0 -or $resourceSamples.Count -eq 0) {
             $first = @($group.Group | Where-Object { (ConvertTo-DateTimeOffset $_.at_utc) -le $firstHourLimit })
             $last = @($group.Group | Where-Object { (ConvertTo-DateTimeOffset $_.at_utc) -ge $lastHourStart })
             if ($first.Count -eq 0 -or $last.Count -eq 0) {
-                # A worker absent from either window did not survive across them.
-                if ($group.Name -eq 'supervisor') {
-                    $growthViolations.Add("Insufficient first/last 60-minute samples for $label")
-                    $resourceGrowthOk = $false
-                }
+                $growthViolations.Add("Insufficient first/last 60-minute samples for $label")
+                $resourceGrowthOk = $false
                 continue
             }
             $firstPvtMed = Get-Median @($first | ForEach-Object { [double]$_.private_bytes })
@@ -243,8 +280,9 @@ $gates = [ordered]@{
         passed = $meetsRecoveryDrills
     }
     gate_4_5_host_restart_drill = [ordered]@{
-        required = 'Real host restart drill recorded with real-WHP full CTest pass'
+        required = 'New host boot, WHP preflight and smoke within 10 minutes; zero orphan workers'
         restart_drill_recorded = ($hostRestart.Count -ge 1)
+        restart_drill_verified = ($verifiedHostRestart.Count -ge 1)
         passed = $hasHostRestartEvidence
     }
     gate_4_6_resource_growth_limits = [ordered]@{

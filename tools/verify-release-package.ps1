@@ -57,18 +57,57 @@ try {
         @($suite.testcase).Count -ne [int]$suite.tests) {
         throw 'Bundled CTest JUnit contradicts the manifest or omits test cases.'
     }
+    # The expected test set travels with the package. The bundled JUnit must
+    # cover exactly that set, and that set must include every test the
+    # release contract's gates depend on. Without this check a package whose
+    # JUnit proves a single passing test would satisfy every other check.
+    $registryPath = Join-Path $extract 'verification/ctest-registry.json'
+    if (-not (Test-Path -LiteralPath $registryPath -PathType Leaf)) {
+        throw 'The package does not carry its CTest registry.'
+    }
+    $registry = Get-Content -LiteralPath $registryPath -Raw | ConvertFrom-Json
+    if ($null -eq $registry -or [int]$registry.schema_version -ne 1) {
+        throw 'The bundled CTest registry is malformed.'
+    }
+    $registryNames = @($registry.tests | ForEach-Object { [string]$_ })
+    $requiredTests = @(
+        'policy', 'wire', 'wire_fuzz', 'worker_launch', 'workers', 'worker_faults',
+        'worker_terminal_replies', 'recovery_timeout', 'whp_setup', 'whp_smoke',
+        'whp_io', 'whp_lifecycle', 'whp_isolation', 'cli', 'diagnostics',
+        'supervisor_death', 'recovery_drill', 'recovery_tabletop',
+        'whp_probe_contract', 'benchmark_schema', 'benchmark_acceptance',
+        'benchmark_integrity', 'package_verifier', 'github_unit', 'github_pipeline',
+        'adversarial', 'soak_harness', 'soak_installer', 'guest_exit_fuzz', 'doc_links'
+    )
+    $missingRequired = @($requiredTests | Where-Object { $registryNames -cnotcontains $_ })
+    if ($missingRequired.Count -ne 0) {
+        throw "The bundled CTest registry omits release-critical tests: $($missingRequired -join ', ')"
+    }
+    if ($registryNames.Count -ne @($registryNames | Sort-Object).Count) {
+        throw 'The bundled CTest registry contains a duplicate test name.'
+    }
     if ($suite.HasAttribute('errors') -and [int]$suite.GetAttribute('errors') -ne 0) {
         throw 'Bundled CTest JUnit contains errors.'
     }
     $seenCaseNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $junitCaseNames = [System.Collections.Generic.List[string]]::new()
     foreach ($testcase in @($suite.testcase)) {
         $caseName = [string]$testcase.name
         if ([string]::IsNullOrWhiteSpace($caseName)) { throw 'Bundled CTest JUnit has an unnamed test case.' }
         if (-not $seenCaseNames.Add($caseName)) { throw "Bundled CTest JUnit has a duplicate CTest case name: $caseName" }
+        $null = $junitCaseNames.Add($caseName)
         if ($null -ne $testcase.SelectSingleNode("*[local-name()='failure' or local-name()='error' or local-name()='skipped']") -or
             ($testcase.HasAttribute('status') -and $testcase.GetAttribute('status') -ne 'run')) {
             throw "Bundled CTest JUnit has a failed CTest case: $caseName"
         }
+    }
+    $registrySorted = @($registryNames | Sort-Object)
+    $junitSorted = @($junitCaseNames | Sort-Object)
+    if ($registryNames.Count -ne [int]$suite.tests) {
+        throw 'The bundled CTest registry contradicts the bundled JUnit test count.'
+    }
+    if (@(Compare-Object -CaseSensitive -ReferenceObject $registrySorted -DifferenceObject $junitSorted).Count -ne 0) {
+        throw 'The bundled CTest JUnit does not cover the bundled CTest registry exactly once.'
     }
     $preflight = Get-Content -LiteralPath (Join-Path $extract 'verification/whp-preflight.json') -Raw | ConvertFrom-Json
     $requiredProbeOperations = @(
@@ -116,7 +155,8 @@ try {
         'docs/cli.md', 'docs/build-and-test.md', 'docs/diagnostic-schema.md',
         'docs/limitations.md', 'docs/recovery-runbook.md',
         'docs/release-candidate.md', 'docs/release-contract.md',
-        'verification/whp-preflight.json', 'verification/ctest-results.xml'
+        'verification/whp-preflight.json', 'verification/ctest-results.xml',
+        'verification/ctest-registry.json'
     )
     if ($expectedPaths.Count -ne $requiredPayload.Count -or
         @($requiredPayload | Where-Object { -not $expectedPaths.ContainsKey($_) }).Count -ne 0) {

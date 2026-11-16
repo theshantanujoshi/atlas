@@ -60,6 +60,43 @@ if(BUILD_TESTING)
     target_include_directories(worker_launch_tests PRIVATE src)
     add_test(NAME worker_launch COMMAND worker_launch_tests)
     set_tests_properties(worker_launch PROPERTIES TIMEOUT 15 LABELS "policy;process")
+    # Adversarial supervisor suite: forged worker replies, malformed worker
+    # input, concurrent control and resource/orphan convergence.
+    add_executable(adversarial_fixture tests/adversarial_fixture.cpp)
+    target_link_libraries(adversarial_fixture PRIVATE hybrid_control)
+    target_include_directories(adversarial_fixture PRIVATE src)
+    add_executable(adversarial_tests tests/adversarial_tests.cpp)
+    target_link_libraries(adversarial_tests PRIVATE hybrid_control)
+    target_include_directories(adversarial_tests PRIVATE src)
+    add_dependencies(adversarial_tests hybrid_vmm adversarial_fixture)
+    add_test(NAME adversarial COMMAND adversarial_tests)
+    set_tests_properties(adversarial PROPERTIES TIMEOUT 300 LABELS "hardware;process;adversarial")
+    # The release contract's soak gates are implemented by the soak analyzer.
+    # The analyzer's own harness must be exercised, or a regression in the
+    # gate implementation is invisible to CI.
+    add_test(NAME soak_harness COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/soak-harness-tests.ps1"
+        -Executable "$<TARGET_FILE:hybrid_vmm>")
+    set_tests_properties(soak_harness PROPERTIES TIMEOUT 600 LABELS "hardware;soak")
+    add_test(NAME soak_installer COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/soak-supervisor-install-tests.ps1"
+        -Installer "${CMAKE_CURRENT_SOURCE_DIR}/tools/soak-supervisor-install.ps1")
+    set_tests_properties(soak_installer PROPERTIES TIMEOUT 60 LABELS "policy;soak")
+    # The negative guest-exit matrix: every fault fixture must fail with its
+    # own diagnosis, never with a timeout and never with an orphan worker.
+    add_test(NAME guest_exit_fuzz COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/guest-exit-fuzz-tests.ps1"
+        -Executable "$<TARGET_FILE:hybrid_vmm>"
+        -Fuzzer "${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzz-guest-exits.ps1"
+        -OutputDirectory "${CMAKE_CURRENT_BINARY_DIR}/guest exit fuzz"
+        -PowerShellExecutable "${POWERSHELL_EXECUTABLE}")
+    set_tests_properties(guest_exit_fuzz PROPERTIES TIMEOUT 900 LABELS "hardware;fuzz")
+    # Documentation links are a release-quality gate; broken links are caught
+    # by the build, not by a reader.
+    add_test(NAME doc_links COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-doc-links.ps1"
+        -Root "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(doc_links PROPERTIES TIMEOUT 180 LABELS "policy;documentation")
     add_dependencies(worker_tests hybrid_vmm worker_fixture)
     add_test(NAME workers COMMAND worker_tests)
     set_tests_properties(workers PROPERTIES TIMEOUT 45 LABELS "hardware;process")

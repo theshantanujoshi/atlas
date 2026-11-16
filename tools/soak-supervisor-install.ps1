@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Executable,
+    [ValidateNotNullOrEmpty()][string]$Executable,
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Root,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedSha256,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedSha256,
     [ValidateRange(1, 10080)][int]$TargetMinutes = 1440,
     [string]$TaskName = 'Atlas Soak Supervisor',
     [switch]$Remove
@@ -32,7 +32,6 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
 $Root = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Root)
-$resolvedExecutable = (Resolve-Path -LiteralPath $Executable).Path
 $startupFolder = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
 $hook = Join-Path $startupFolder 'Atlas Soak Supervisor.cmd'
 
@@ -42,6 +41,14 @@ if ($Remove) {
     Write-Host "Removed the logon hook $hook"
     exit 0
 }
+
+if ([string]::IsNullOrWhiteSpace($Executable)) {
+    throw 'Executable is required when installing the soak supervisor.'
+}
+if ([string]::IsNullOrWhiteSpace($ExpectedSha256)) {
+    throw 'ExpectedSha256 is required when installing the soak supervisor.'
+}
+$resolvedExecutable = (Resolve-Path -LiteralPath $Executable).Path
 
 $pwshExe = (Get-Command pwsh -ErrorAction Stop).Source
 $script = Join-Path $repo 'tools/soak-supervisor.ps1'
