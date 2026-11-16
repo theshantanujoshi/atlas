@@ -2,6 +2,15 @@
 
 **Status:** Completed on Day 7 (2026-10-31) alongside the [Day 7 No-Go release decision](results/day-7-t11-release-decision.md) and [go/no-go checklist](release-gate-checklist.md). Risks that materialized into failed release gates are documented below with their remediation status.
 
+**Current update (2026-11-17):** The halt-RIP and GitHub hardening fixes were
+merged in [PR #31](https://github.com/theshantanujoshi/atlas/pull/31). Its
+[CI run](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683)
+passed hosted tests, 31/31 real-WHP tests and package verification on host A.
+R5/REM-3 (24-hour soak and reboot), R4/REM-2 (host B), current-hash R6
+(quiet-host performance), current-artifact R7 (install/rollback) and independent
+evidence review are still open. The dated dispositions below apply to their
+stated candidates; see the [current gate matrix](results/candidate-release-matrix-2026-11-15.md).
+
 | ID | Risk and existing evidence | Severity | Mitigation and measurable close condition | Accountable role / Day 7 final status |
 | --- | --- | --- | --- | --- |
 | R1 | Guest exit, GPA, quota, cancellation, or teardown defects may turn a guest fault into host instability. | High | Independent Day 2 boundary review; regression per finding; real-WHP focused cases and full Release CTest pass; zero open critical/high findings and unresolved fuzz crash/hang. | **Closed** — Regressions passed; [T7 report](results/day-5-t7-fuzz-report.md) recorded 50,000 wire mutations & 33 real-WHP guest mutations with 0 crashes/hangs. |

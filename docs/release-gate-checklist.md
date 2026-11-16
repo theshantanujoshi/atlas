@@ -2,6 +2,16 @@
 
 **Status:** Completed on Day 7 (2026-10-31) against frozen candidate `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`. `Fail` on any mandatory row mandates **no-go**. The formal release decision is **NO-GO**; see the [decision record](results/day-7-t11-release-decision.md).
 
+**Current engineering update (2026-11-17):** The corrected source was merged in
+[PR #31](https://github.com/theshantanujoshi/atlas/pull/31), whose
+[CI run](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683)
+passed 31/31 real-WHP tests and package verification on host A. The
+[current gate matrix](results/candidate-release-matrix-2026-11-15.md) remains
+**NO-GO** because the 24-hour soak and reboot drill, current quiet-host
+benchmark, host B qualification, current-artifact install/rollback drill and
+independent evidence review are open. The dated tables below are preserved as
+records of earlier candidates.
+
 | Gate | Required evidence and decision check | Result / evidence |
 | --- | --- | --- |
 | 1. Scope and ownership | Signed contract version; named release, deployment, incident and rollback owners; two exact approved host rows; trusted local operator, approved payloads/data, exclusions acknowledged | **Fail** — [Release contract v0.1](release-contract.md) approved Row A only. [Host B intake](day-5-t8-host-b-intake.md) collected but unapproved via contract revision. |
