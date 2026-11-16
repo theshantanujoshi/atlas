@@ -1,6 +1,6 @@
 # Atlas documentation
 
-This index lists every maintained document by audience and labels its status.
+This index lists the key maintained documents by audience and labels their status.
 Start with the [project README](../readme.md) for an overview.
 
 | Label | Meaning |
@@ -8,7 +8,7 @@ Start with the [project README](../readme.md) for an overview.
 | **Current** | Describes the implementation or procedure in this revision; kept up to date |
 | **Governed** | Owner-approved release document; changes require the release owner |
 | **Historical** | A dated record of a decision, plan or observation; not updated to match later code |
-| **Evidence** | A dated result tied to a specific commit, executable and host; never edited |
+| **Evidence** | A dated result tied to a specific commit, executable and host; preserved as recorded |
 | **Planned** | Future work; nothing in it is implemented |
 | **Owner-gated** | Preparation exists, but the external action is not performed or authorized |
 
@@ -68,6 +68,7 @@ Start with the [project README](../readme.md) for an overview.
 | Document | Status | Contents |
 |---|---|---|
 | [Release contract](release-contract.md) | Governed | Scope, host matrix, roles and release gates |
+| [Current release gates](release-gate-current.md) | Current | Engineering status of each release gate and the evidence still needed |
 | [Risk register](release-risk-register.md) | Governed | Release risks and owners |
 | [Go/no-go checklist](release-gate-checklist.md) | Governed | Evidence required for the release decision |
 | [Release candidate](release-candidate.md) | Governed | How a candidate is built, frozen and verified |
@@ -103,8 +104,8 @@ delete these files; record new results in new files.
 
 | Record | Status | Contents |
 |---|---|---|
-| [Final audit, 2026-11-12](results/final-release-audit-2026-11-12.md) | Evidence (current tree) | Five-pass audit of the current source: findings, fixes with regression tests, accelerated stress results, item-by-item qualification classification |
-| [Documentation audit, 2026-11-12](results/documentation-audit-2026-11-12.md) | Evidence (current tree) | Documentation and repository-presentation audit: cross-reference results, claims audit, GitHub metadata, owner decisions |
+| [Final audit, 2026-11-12](results/final-release-audit-2026-11-12.md) | Evidence (2026-11-12 tree) | Five-pass audit of that day's source: findings, fixes with regression tests, accelerated stress results, item-by-item qualification classification |
+| [Documentation audit, 2026-11-12](results/documentation-audit-2026-11-12.md) | Evidence (2026-11-12 tree) | Documentation and repository-presentation audit: cross-reference results, claims audit, GitHub metadata, owner decisions |
 | [Host B kit validation, 2026-11-12](results/host-b-kit-validation-2026-11-12/) | Evidence (instrument validation) | The host B qualification instrument run end to end on host A: verdict, host metadata, toolchain, WHP probe, full suite and focused results. It validates the instrument, not host B |
 | [Go/no-go decision record](results/day-7-t11-release-decision.md) | Evidence (owner decision) | The signed Day 7 NO-GO decision and the open remediations |
 | [Benchmark report](results/day-6-t10-host-a-benchmark-report.md) | Evidence (frozen candidate) | 30-sample measurements on the frozen candidate, including two failed performance gates |

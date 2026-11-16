@@ -9,7 +9,7 @@ passed hosted tests, 31/31 real-WHP tests and package verification on host A.
 R5/REM-3 (24-hour soak and reboot), R4/REM-2 (host B), current-hash R6
 (quiet-host performance), current-artifact R7 (install/rollback) and independent
 evidence review are still open. The dated dispositions below apply to their
-stated candidates; see the [current gate matrix](results/candidate-release-matrix-2026-11-15.md).
+stated candidates; see the [current gate matrix](release-gate-current.md).
 
 | ID | Risk and existing evidence | Severity | Mitigation and measurable close condition | Accountable role / Day 7 final status |
 | --- | --- | --- | --- | --- |
