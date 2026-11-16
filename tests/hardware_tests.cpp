@@ -70,7 +70,24 @@ HRESULT WINAPI exit_while_host_stops(WHV_PARTITION_HANDLE, UINT32, void* context
     if (racing_exit == WHvRunVpExitReasonMemoryAccess) {
         exit.MemoryAccess.Gpa = 0x4000;
         exit.MemoryAccess.AccessInfo.AccessType = WHvMemoryAccessRead;
+    } else if (racing_exit == WHvRunVpExitReasonX64Halt) {
+        // The race fixture claims a completed memory payload, so its HLT
+        // must carry the same RIP a real completed payload would report.
+        exit.VpContext.Rip = hybrid::guest_code_gpa + hybrid::make_payload("memory", 0xffffffff).code.size();
     }
+    return S_OK;
+}
+std::uint64_t forged_halt_rip = hybrid::guest_code_gpa;
+HRESULT WINAPI forged_early_halt(WHV_PARTITION_HANDLE partition, UINT32 index, void* context, UINT32) {
+    const WHV_REGISTER_NAME name = WHvX64RegisterRax;
+    WHV_REGISTER_VALUE value{};
+    value.Reg64 = 8;
+    const auto set_result = WHvSetVirtualProcessorRegisters(partition, index, &name, 1, &value);
+    if (set_result != S_OK) { return set_result; }
+    auto& exit = *static_cast<WHV_RUN_VP_EXIT_CONTEXT*>(context);
+    exit = {};
+    exit.ExitReason = WHvRunVpExitReasonX64Halt;
+    exit.VpContext.Rip = forged_halt_rip;
     return S_OK;
 }
 HRESULT WINAPI fail_create(WHV_PARTITION_HANDLE*) { return E_OUTOFMEMORY; }
@@ -263,6 +280,26 @@ void setup_tests() {
 }
 
 void smoke_test() {
+    // The backend's public result must reject an impossible HLT even if a
+    // host-side exit provider supplies the expected register and output.
+    hybrid::WhpApi forged_api;
+    forged_api.run_processor = forged_early_halt;
+    const auto memory_payload = hybrid::make_payload("memory", 7);
+    for (const auto rip : {hybrid::guest_code_gpa,
+                           hybrid::guest_code_gpa + memory_payload.code.size() - 1,
+                           hybrid::guest_code_gpa + memory_payload.code.size() + 1}) {
+        forged_halt_rip = rip;
+        hybrid::Backend forged(hybrid::VmConfig{"forged-halt", "memory"}, forged_api);
+        forged.load(memory_payload);
+        const std::atomic<bool> no_stop{false};
+        const auto forged_result = forged.run(no_stop);
+        require(forged_result.outcome == hybrid::Outcome::failed &&
+                forged_result.exit_reason == WHvRunVpExitReasonX64Halt && forged_result.rax == 8 &&
+                forged_result.diagnostic == "Guest halted at an unexpected RIP",
+                "Backend accepted a halt outside the configured payload's terminal RIP");
+        require(forged.close().empty(), "Forged-halt test leaked guest resources");
+    }
+
     const auto run_start = std::chrono::steady_clock::now();
     hybrid::Backend backend(hybrid::VmConfig{"smoke"});
     backend.load(hybrid::make_payload("smoke"));

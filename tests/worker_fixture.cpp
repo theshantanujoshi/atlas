@@ -2,7 +2,6 @@
 
 #include <cstdlib>
 #include <string>
-
 namespace {
 void write_bytes(HANDLE output, const hybrid::wire::Bytes& bytes) {
     DWORD written = 0;
@@ -60,6 +59,12 @@ int main() {
                     result.rax = mode == L"false-terminal-start" || mode == L"false-terminal-inspect" ? 41 : 42;
                     result.output = "*";
                     result.data_word = current.seed;
+                    // A real worker reports the instruction pointer after the
+                    // halting instruction, inside the guest's only executable
+                    // page. A fixture that claimed any other pointer would be
+                    // describing a guest result the backend cannot produce.
+                    result.rip = hybrid::guest_code_gpa +
+                                 hybrid::make_payload(current.payload, current.seed).code.size();
                     if (mode == L"valid-terminal-restart") { result.execution_ms = completed_runs; }
                     if (mode == L"false-terminal-config") { reply.snapshot.config.payload = "memory"; }
                     if (mode == L"false-terminal-stage") { result.failure_stage = hybrid::FailureStage::run; }

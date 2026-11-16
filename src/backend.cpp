@@ -27,7 +27,7 @@ void check(HRESULT result, const char* operation) {
     if (result != S_OK) { throw ApiError(operation, result); }
 }
 
-constexpr std::array<std::uint64_t, 3> mapping_gpas{0x1000, 0x2000, 0x3000};
+constexpr std::array<std::uint64_t, 3> mapping_gpas{guest_code_gpa, guest_data_gpa, guest_stack_gpa};
 } // namespace
 
 ApiError::ApiError(std::string operation_value, HRESULT result_value)
@@ -166,7 +166,7 @@ std::uint32_t Backend::read_u32(std::uint64_t gpa) const {
 void Backend::write_u32(std::uint64_t gpa, std::uint32_t value) {
     impl_->require_open();
     validate_range(gpa, sizeof(value), impl_->capacity);
-    if (gpa < 0x2000 || gpa > 0x3000 - sizeof(value)) {
+    if (gpa < guest_data_gpa || gpa > guest_stack_gpa - sizeof(value)) {
         throw std::invalid_argument("Host initialization write must fit the guest data page");
     }
     std::memcpy(impl_->memory + gpa, &value, sizeof(value));
@@ -190,8 +190,8 @@ void Backend::load(const Payload& payload) {
         throw std::invalid_argument("Payload code/output exceeds the supported layout");
     }
     std::memset(impl_->memory, 0, static_cast<std::size_t>(impl_->capacity));
-    std::memcpy(impl_->memory + 0x1000, payload.code.data(), payload.code.size());
-    std::memcpy(impl_->memory + 0x2000, &payload.initial_data, sizeof(payload.initial_data));
+    std::memcpy(impl_->memory + guest_code_gpa, payload.code.data(), payload.code.size());
+    std::memcpy(impl_->memory + guest_data_gpa, &payload.initial_data, sizeof(payload.initial_data));
 
     std::vector<WHV_REGISTER_NAME> names;
     std::vector<WHV_REGISTER_VALUE> values;
@@ -294,9 +294,13 @@ RunResult Backend::run(const std::atomic<bool>& stop_requested) {
             WHV_REGISTER_VALUE value{};
             check(WHvGetVirtualProcessorRegisters(impl_->partition, 0, &name, 1, &value), "WHvGetVirtualProcessorRegisters(result)");
             result.rax = value.Reg64;
-            if (result.rax == impl_->payload.expected_rax && result.output == impl_->payload.expected_output) {
+            if (result.rax != impl_->payload.expected_rax || result.output != impl_->payload.expected_output) {
+                result.diagnostic = "Guest halted with an unexpected result or output";
+            } else if (result.rip != guest_code_gpa + impl_->payload.code.size()) {
+                result.diagnostic = "Guest halted at an unexpected RIP";
+            } else {
                 result.outcome = Outcome::halted;
-            } else { result.diagnostic = "Guest halted with an unexpected result or output"; }
+            }
             break;
         }
         if (context.ExitReason == WHvRunVpExitReasonMemoryAccess) {

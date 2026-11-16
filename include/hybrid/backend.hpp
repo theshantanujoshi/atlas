@@ -22,6 +22,14 @@
 
 namespace hybrid {
 
+// Guest physical layout shared by the backend and the supervisor. The code
+// page is the guest's only executable page, the data page carries the
+// payload's data word, and the stack page backs RSP.
+inline constexpr std::uint64_t guest_page_size = 4096;
+inline constexpr std::uint64_t guest_code_gpa = 0x1000;
+inline constexpr std::uint64_t guest_data_gpa = 0x2000;
+inline constexpr std::uint64_t guest_stack_gpa = 0x3000;
+
 class ApiError : public std::runtime_error {
 public:
     ApiError(std::string operation, HRESULT result);
