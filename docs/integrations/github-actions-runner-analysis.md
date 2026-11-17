@@ -5,6 +5,19 @@ Model C is tested locally against a mock GitHub API and in a private
 real-GitHub pilot; public deployment is not qualified. Nothing here is a plan
 to build a runner.
 
+**Separate repository CI boundary.** The existing
+`.github/workflows/windows-release.yml` does use a persistent self-hosted WHP
+runner for real-hardware release tests. Its same-repository pull-request gate
+limits which PRs schedule the job but does not make checked-out PR code trusted.
+That job builds source and runs test scripts from the checkout as normal host
+code. Keep the runner isolated from the GitHub App's service account, key,
+journal and production artifacts; restrict runner group/repository access and
+who may submit or approve same-repository PRs and workflow changes. These
+controls are outside this repository and have not been verified here. The
+owner must decide whether to use an ephemeral/reimaged runner or a protected
+approval boundary before treating this workflow as safe for less-trusted
+contributors. This is a trust exposure, not a demonstrated compromise.
+
 **Question.** If Atlas is to be reachable from GitHub, which of these three
 arrangements should it use?
 
@@ -134,7 +147,9 @@ validates them, resolves a workload identifier against a fixed policy table,
 executes that workload through the Atlas supervisor, and reports the result as
 a Check Run.
 
-No workflow code runs on the host. The event triggers one fixed workload; it
+The GitHub App path runs no workflow code on its Atlas execution host. The
+separate repository CI workflow above has a different trust boundary. The
+event triggers one fixed workload; it
 does not choose the payload. The built-in workload does not test commit files,
 and the suite event does not cover fork pull requests.
 

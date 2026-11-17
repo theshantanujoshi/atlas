@@ -258,6 +258,16 @@ function Invoke-AtlasAdapterVerb {
             # current state is returned instead of a second execution.
             $existing = Send-AtlasSupervisorCommand -Supervisor $Supervisor -Command "inspect $VmName"
             if ([string]$existing.event -ne 'error') {
+                $owner = $script:VmOwners[$VmName]
+                if ($null -eq $owner -or
+                    [string]$owner.workload_id -cne $WorkloadId -or
+                    [string]$owner.policy_fingerprint -cne (Get-AtlasPolicyFingerprint) -or
+                    [string]$existing.name -cne $VmName -or
+                    [string]$existing.payload -cne [string]$workload.Payload -or
+                    [uint64]$existing.ram_bytes -ne ([uint64]$workload.RamKib * 1024) -or
+                    [uint32]$existing.deadline_ms -ne [uint32]$workload.DeadlineMs) {
+                    throw 'An existing Atlas VM does not match the accepted workload and owner.'
+                }
                 return [pscustomobject]@{ ok = $true; existing = $true; snapshot = $existing }
             }
             $created = Send-AtlasSupervisorCommand -Supervisor $Supervisor -Command "create $VmName $($workload.Payload) $($workload.RamKib) $($workload.DeadlineMs)"
@@ -271,6 +281,10 @@ function Invoke-AtlasAdapterVerb {
             $started = Send-AtlasSupervisorCommand -Supervisor $Supervisor -Command "start $VmName"
             if ([string]$started.event -eq 'error') {
                 return [pscustomobject]@{ ok = $false; error = [string]$started.message; stage = 'start' }
+            }
+            $script:VmOwners[$VmName] = [pscustomobject]@{
+                workload_id = $WorkloadId
+                policy_fingerprint = Get-AtlasPolicyFingerprint
             }
             return [pscustomobject]@{ ok = $true; snapshot = $started }
         }
@@ -301,6 +315,7 @@ function Invoke-AtlasAdapterVerb {
             if ([string]$event.event -eq 'error') {
                 return [pscustomobject]@{ ok = $false; error = [string]$event.message; stage = 'cleanup' }
             }
+            $script:VmOwners.Remove($VmName)
             return [pscustomobject]@{ ok = $true; snapshot = $event }
         }
         default { throw "Unknown adapter verb '$Verb'." }

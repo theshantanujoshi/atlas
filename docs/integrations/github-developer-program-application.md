@@ -81,7 +81,7 @@ and may need shortening.
 |---|---|---|
 | Development integration uses the GitHub API | [App guide](github-app.md), [permissions](github-app-permissions.md), [architecture](github.md) | Code and local tests; no public deployment |
 | Real GitHub API use | Private pilot, 2026-11-13, sanitized in the [validation map](github-validation.md#real-github-private-pilot-2026-11-13) | One private repository; historical scope |
-| Current local behavior | 38-case live pipeline; 128-case unit suite in the [testing guide](../testing-guide.md) | Mock GitHub API, real WHP guest |
+| Current local behavior | Live pipeline and 134-case unit suite in the [testing guide](../testing-guide.md) | Mock GitHub API; live pipeline uses a real WHP guest when run |
 | Support contact exists | Readiness checklist, PASS row | Address held outside the repository |
 | Security limits | [Security assessment](github-security.md) | Residual risks remain; no production isolation claim |
 | Program criteria research | [Primary-source research](github-primary-source-research.md) | GitHub documentation checked on 2026-11-12 and 2026-11-14 |

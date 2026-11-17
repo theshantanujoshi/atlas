@@ -1,9 +1,9 @@
 # GitHub integration storage migration design
 
-**Status:** Architecture proposal for GH-7. An offline journal preflight utility
-is implemented and tested; the transactional store is not. The local service
-still uses the append-only job journal. No database package or production store
-has been added.
+**Status:** Architecture proposal for GH-7. Offline journal preflight and
+compaction utilities are implemented with local fixture tests; the transactional
+store is not. The local service still uses the append-only job journal. No
+database package or production store has been added.
 
 Atlas's [restricted release contract](../release-contract.md) excludes
 persistence and network-facing service operation. This proposal belongs only
@@ -27,6 +27,20 @@ IDs. It prints no raw repository names, job results or delivery IDs. It refuses
 to inspect a journal owned by a running service. The tests cover a terminal
 job, a ledger-only delivery, an empty journal and lease refusal. These digests
 provide migration comparison evidence; they do not migrate or compact data.
+
+With the service stopped, the operator can run
+`tools/compact-atlas-github-journal.ps1 -JournalPath <path>`. The tool takes the
+same exclusive lease, validates the journal and legacy delivery ledger, writes
+one current snapshot per job, validates a replay of the staged file, and uses
+same-volume atomic replacement. The original byte-for-byte journal becomes a
+uniquely named `.archive-*.jsonl` file; the legacy ledger stays active. A crash
+before replacement leaves the original authoritative. Archives contain
+repository identities and results, so apply the same ACL and retention controls
+as the live journal. Do not delete them without a separate evidence policy.
+This operation removes historical transition replay, but still loads every
+distinct job and delivery identity at startup. Schedule it during maintenance
+when the live journal becomes large; it does not make total storage or startup
+memory bounded for an unlimited stream of unique deliveries.
 
 ## Recommendation and scope
 
@@ -88,8 +102,10 @@ For a signed, allowed delivery, begin a write transaction. Look up or insert
 the logical job, insert the delivery ID with a uniqueness constraint, decide
 queue admission, and commit. If the delivery already exists, acknowledge it
 without enqueuing. If the job already exists but the delivery is new, attach
-the delivery and do not execute again. A full queue can commit a `REJECTED`
-job and its delivery as the current journal does. Enqueue only after commit.
+the delivery and do not execute again. A full queue currently returns HTTP
+503 before acceptance and does not record the delivery. A future store should
+retain that pre-acceptance behavior unless an explicit contract revision
+changes it. Enqueue only after commit.
 Use a bounded database busy timeout; a busy or failed transaction cannot be
 reported as an accepted delivery. Microsoft's
 [transaction guidance](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/transactions)

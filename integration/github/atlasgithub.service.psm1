@@ -187,8 +187,20 @@ function Test-AtlasWorkloadExpectation {
         [string]$Snapshot.failure_stage -ne $Workload.ExpectFailureStage) {
         $failures.Add("failure_stage=$($Snapshot.failure_stage), expected=$($Workload.ExpectFailureStage)")
     }
-    if ($Workload.ExpectRax -ne 0 -and [int]$Snapshot.rax -ne [int]$Workload.ExpectRax) {
-        $failures.Add("rax=$($Snapshot.rax), expected=$($Workload.ExpectRax)")
+    $raxText = if ($null -ne $Snapshot.PSObject.Properties['rax']) { [string]$Snapshot.rax } else { '' }
+    $observedRax = [uint64]0
+    if (-not [uint64]::TryParse($raxText, [ref]$observedRax) -or
+        $observedRax -ne [uint64]$Workload.ExpectRax) {
+        $failures.Add("rax=$raxText, expected=$($Workload.ExpectRax)")
+    }
+    $outputHex = if ($null -ne $Snapshot.PSObject.Properties['output_hex']) {
+        [string]$Snapshot.output_hex
+    } else { '' }
+    if ($null -eq $Snapshot.PSObject.Properties['output_hex'] -or
+        $outputHex.Length % 2 -ne 0 -or $outputHex -cnotmatch '^[0-9a-fA-F]*$') {
+        $failures.Add('console output was missing or malformed')
+    } elseif ($outputHex.Length / 2 -gt [uint32]$Workload.MaxConsoleBytes) {
+        $failures.Add('console output exceeded the workload policy')
     }
     return [pscustomobject]@{
         matched = ($failures.Count -eq 0)
@@ -523,6 +535,28 @@ function Complete-AtlasRecoveredTerminalGuest {
         -FailureStage $resolved.failure_stage -Diagnostic $resolved.diagnostic -JournalPath $JournalPath)
 }
 
+function Set-AtlasPrecheckFailure {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Job,
+        [Parameter(Mandatory)][string]$JournalPath,
+        [Parameter(Mandatory)][ValidateSet('FAILED', 'REJECTED')][string]$State,
+        [Parameter(Mandatory)][string]$FailureStage,
+        [Parameter(Mandatory)][string]$Diagnostic
+    )
+    # The webhook has already returned 202. Until GitHub has received a
+    # terminal Check Run, this is a recoverable reporting failure, not a
+    # terminal local job with no visible result.
+    $result = [pscustomobject]@{
+        job_state = $State; outcome = 'failed'; vm_lifecycle = 'unknown'
+        guest_result = 'not completed'; resource_policy = 'unknown'
+        cleanup = 'unknown'; failure_stage = $FailureStage
+        diagnostic = $Diagnostic
+    }
+    return (Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'REPORTING_FAILED' `
+        -Result $result -FailureStage $FailureStage -Note $Diagnostic)
+}
+
 function Invoke-AtlasJobExecution {
     <#
     .SYNOPSIS
@@ -564,7 +598,7 @@ function Invoke-AtlasJobExecution {
             $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
                 -PipeSecret $PipeSecret -VmName $vmName -StopFirst
         }
-        $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
+        $Job = Set-AtlasPrecheckFailure -JournalPath $JournalPath -Job $Job -State 'FAILED' `
             -FailureStage 'github_auth' -Diagnostic 'The GitHub App credentials are not configured.'
         return $Job
     }
@@ -582,7 +616,7 @@ function Invoke-AtlasJobExecution {
             $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
                 -PipeSecret $PipeSecret -VmName $vmName -StopFirst
         }
-        $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
+        $Job = Set-AtlasPrecheckFailure -JournalPath $JournalPath -Job $Job -State 'FAILED' `
             -FailureStage 'github_auth' -Diagnostic 'Could not obtain an installation token.'
         return $Job
     }
@@ -599,7 +633,7 @@ function Invoke-AtlasJobExecution {
             $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
                 -PipeSecret $PipeSecret -VmName $vmName -StopFirst
         }
-        $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
+        $Job = Set-AtlasPrecheckFailure -JournalPath $JournalPath -Job $Job -State 'FAILED' `
             -FailureStage 'github_api' -Diagnostic 'The repository identity could not be confirmed with GitHub.'
         return $Job
     }
@@ -609,7 +643,7 @@ function Invoke-AtlasJobExecution {
             $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
                 -PipeSecret $PipeSecret -VmName $vmName -StopFirst
         }
-        $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'REJECTED' `
+        $Job = Set-AtlasPrecheckFailure -JournalPath $JournalPath -Job $Job -State 'REJECTED' `
             -FailureStage 'github_authorization' -Diagnostic 'The repository identity no longer matches GitHub.'
         return $Job
     }
@@ -630,11 +664,11 @@ function Invoke-AtlasJobExecution {
                 -PipeSecret $PipeSecret -VmName $vmName -StopFirst
         }
         if ([string]$authority.reason -eq 'unreachable') {
-            $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
+            $Job = Set-AtlasPrecheckFailure -JournalPath $JournalPath -Job $Job -State 'FAILED' `
                 -FailureStage 'github_api' `
                 -Diagnostic 'The installation could not be confirmed with GitHub.'
         } else {
-            $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'REJECTED' `
+            $Job = Set-AtlasPrecheckFailure -JournalPath $JournalPath -Job $Job -State 'REJECTED' `
                 -FailureStage 'github_authorization' `
                 -Diagnostic 'The installation does not cover this repository.'
         }
@@ -690,7 +724,7 @@ function Invoke-AtlasJobExecution {
             $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
                 -PipeSecret $PipeSecret -VmName $vmName -StopFirst
         }
-        $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
+        $Job = Set-AtlasPrecheckFailure -JournalPath $JournalPath -Job $Job -State 'FAILED' `
             -FailureStage 'github_api' -Diagnostic 'Could not confirm the check run.'
         return $Job
     }
@@ -951,10 +985,6 @@ function Complete-AtlasJobReport {
             -FailureStage 'github_auth' -DiagnosticReference 'GitHub reporting pending')
     }
     if ([string]::IsNullOrWhiteSpace($CheckRunId)) { $CheckRunId = [string]$Job.github_check_run_id }
-    if ([string]::IsNullOrWhiteSpace([string]$CheckRunId)) {
-        return (Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'FAILED' `
-            -FailureStage 'github_api' -Diagnostic 'No check run exists for this job.')
-    }
 
     $conclusion = Get-AtlasCheckConclusion -State ([string]$Result.job_state)
     $summary = Format-AtlasCheckOutput -Job $Job -Result $Result `
@@ -974,6 +1004,38 @@ function Complete-AtlasJobReport {
         if ($null -eq $repository -or [string]$repository.id -cne [string]$Job.repository_id -or
             [string]$repository.full_name -ine [string]$Job.repository_full_name) {
             throw 'The repository identity no longer matches GitHub.'
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$CheckRunId)) {
+            # A job accepted by the webhook may fail before Check creation.
+            # Recover reporting without re-executing the guest. A prior POST
+            # is never repeated when its outcome is uncertain.
+            $jwt = New-AtlasAppJwt -PrivateKeyPath $privateKeyPath -AppId $appId
+            $authority = Test-AtlasRepositoryAuthorized -InstallationId ([string]$Job.installation_id) `
+                -RepositoryFullName ([string]$Job.repository_full_name) -Config $Config -Token $jwt `
+                -CacheSeconds 0
+            if (-not $authority.authorized) { throw 'The App installation cannot report to this repository.' }
+            $attempted = $null -ne $Job.PSObject.Properties['check_create_attempted'] -and
+                [bool]$Job.check_create_attempted
+            $found = Find-AtlasCheckRunByJobId -RepositoryFullName ([string]$Job.repository_full_name) `
+                -CommitSha ([string]$Job.commit_sha) -CheckName ([string]$github.check_name) `
+                -JobId ([string]$Job.job_id) -AppId $appIdValue -Token $token `
+                -ApiBaseUrl ([string]$github.api_base_url) -ApiVersion ([string]$github.api_version) `
+                -UserAgent ([string]$github.user_agent) `
+                -VisibilityAttempts $(if ($attempted) { 5 } else { 1 })
+            if ($null -eq $found -and $attempted) {
+                throw 'A prior Check Run POST has an uncertain outcome; no duplicate was created.'
+            }
+            if ($null -eq $found) {
+                $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'REPORTING_FAILED' `
+                    -MarkCheckCreateAttempt
+                $found = New-AtlasCheckRun -RepositoryFullName ([string]$Job.repository_full_name) `
+                    -CommitSha ([string]$Job.commit_sha) -CheckName ([string]$github.check_name) `
+                    -JobId ([string]$Job.job_id) -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
+                    -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent)
+            }
+            $CheckRunId = [string]$found
+            $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'REPORTING_FAILED' `
+                -CheckRunId $CheckRunId
         }
         # The identifier is durable local state. Confirm that it still names
         # this App's run for this commit, name and job before updating it.
@@ -1065,8 +1127,19 @@ function Invoke-AtlasJobReconciliation {
                 $null = Complete-AtlasJobReport -Job $job -Config $Config -Result $job.result `
                     -FailureStage ([string]$job.failure_stage) -Diagnostic $null -JournalPath $JournalPath
             } else {
-                $null = Update-AtlasJobState -JournalPath $JournalPath -Job $job -To 'SUPERVISOR_LOST' `
-                    -FailureStage 'atlas_adapter' -Note 'The collected result was missing after restart.'
+                $vmName = Get-AtlasVmName -JobKey $job.job_id -Prefix ([string]$atlas.vm_name_prefix)
+                $cleanup = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
+                    -PipeSecret $PipeSecret -VmName $vmName -StopFirst
+                $result = [pscustomobject]@{
+                    job_state = 'SUPERVISOR_LOST'; outcome = 'failed'; vm_lifecycle = 'unknown'
+                    guest_result = 'unknown'; resource_policy = 'unknown'; cleanup = $cleanup
+                    failure_stage = 'atlas_adapter'
+                    diagnostic = 'The collected result was missing after restart.'
+                }
+                $null = Update-AtlasJobState -JournalPath $JournalPath -Job $job -To 'REPORTING_FAILED' `
+                    -Result $result -FailureStage 'atlas_adapter' -Note $result.diagnostic
+                $null = Complete-AtlasJobReport -Job $job -Config $Config -Result $result `
+                    -FailureStage 'atlas_adapter' -Diagnostic $result.diagnostic -JournalPath $JournalPath
             }
             continue
         }
@@ -1155,7 +1228,7 @@ function Start-AtlasJobWorker {
                     -FailureStage 'worker' -Diagnostic $result.diagnostic -JournalPath $JournalPath
             } else {
                 # No guest was started and there may be no remote Check Run.
-                $null = Update-AtlasJobState -JournalPath $JournalPath -Job $job -To 'FAILED' `
+                $null = Set-AtlasPrecheckFailure -JournalPath $JournalPath -Job $job -State 'FAILED' `
                     -FailureStage 'worker' -Diagnostic 'The Atlas job worker stopped unexpectedly.'
             }
         } catch {
@@ -1457,6 +1530,27 @@ function Start-AtlasControlPipe {
                         $state = 'unknown'
                         if ($Jobs.ContainsKey($jobId)) { $state = [string]$Jobs[$jobId].state }
                         $payload = @{ ok = $true; reply = @{ job_id = $jobId; state = $state } } |
+                            ConvertTo-Json -Compress -Depth 6
+                    }
+                    'retry-report' {
+                        $jobId = [string]$request.job_id
+                        if ($jobId -notmatch '^[0-9a-f]{32}$' -or -not $Jobs.ContainsKey($jobId)) {
+                            throw 'The report job identifier is unknown or malformed.'
+                        }
+                        $job = $Jobs[$jobId]
+                        if ([string]$job.state -ne 'REPORT_ABANDONED' -or $null -eq $job.result) {
+                            throw 'Only an abandoned job with a durable result can be retried.'
+                        }
+                        $confirmNoRemoteCheck = $null -ne $request.PSObject.Properties['confirm_no_remote_check'] -and
+                            $request.confirm_no_remote_check -eq $true
+                        $null = Update-AtlasJobState -JournalPath $JournalPath -Job $job `
+                            -To 'REPORTING_FAILED' -ResetRetryCount `
+                            -ClearCheckCreateAttempt:$confirmNoRemoteCheck `
+                            -Note 'operator requested reporting retry'
+                        Write-AtlasLog -Level 'warn' -Event 'operator_report_retry' -Fields @{
+                            job_id = $jobId; confirmed_no_remote_check = $confirmNoRemoteCheck
+                        }
+                        $payload = @{ ok = $true; reply = @{ job_id = $jobId; state = 'REPORTING_FAILED' } } |
                             ConvertTo-Json -Compress -Depth 6
                     }
                     default { throw "Unknown control operation '$operation'." }
