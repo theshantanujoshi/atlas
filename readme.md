@@ -182,7 +182,7 @@ is in [the 10-day stress series](docs/stress-testing-10-day-series.md).
 | Area | State |
 |---|---|
 | Implemented and tested | VM lifecycle, guest memory policy, bounded console I/O, worker supervision and job containment, supervisor–worker protocol and reply validation, structured diagnostics, benchmark harness |
-| Verified on hardware | 14 real-WHP CTests on the reference host (the full 26-test suite passes), plus an accelerated stress run of 295 iterations (600 complete VM lifecycles, 320 start/stop cycles, 60 fault-injection runs, 10 forced supervisor deaths) with zero failures and zero orphans |
+| Verified on hardware | 17 real-WHP CTests on the reference host (the full 31-test suite passes), plus an accelerated stress run of 295 iterations (600 complete VM lifecycles, 320 start/stop cycles, 60 fault-injection runs, 10 forced supervisor deaths) with zero failures and zero orphans |
 | Qualified for release | **Nothing.** The release decision is NO-GO |
 | Experimental | The `loop`, `io-*`, `wrong-result`, `write-code`, `execute-data` and `unmapped-*` payloads are fault and cancellation fixtures, not business workloads |
 | Planned | Future work is listed in the [roadmap](docs/roadmap.md); none of it is implemented |

@@ -1448,5 +1448,17 @@ finally {
     elseif (Test-Path -LiteralPath $WorkRoot) { Remove-Item -Recurse -Force $WorkRoot -ErrorAction SilentlyContinue }
 }
 
+# A run that executed no cases must never report PASS, and an unfiltered run
+# must match the declared registry size so case-count drift fails loudly here
+# instead of silently contradicting the documentation.
+$expectedCases = 38
+if ($script:Passed -eq 0) {
+    Write-Host "FAIL integration pipeline: no cases ran"
+    exit 1
+}
+if ([string]::IsNullOrWhiteSpace($OnlyCase) -and $script:Passed -ne $expectedCases) {
+    Write-Host "FAIL integration pipeline: ran $($script:Passed) cases but the registry declares $expectedCases; update `$expectedCases when adding or removing a case"
+    exit 1
+}
 Write-Host "PASS integration pipeline: $script:Passed cases"
 exit 0

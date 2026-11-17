@@ -31,7 +31,7 @@ through its documented CLI contract ([CLI reference](../cli.md)).
 | `integration/github/config/workloads.json` | The policy table: the only definition of what a GitHub event may run |
 | `integration/github/config/service.example.json` | A configuration with placeholders |
 | `tests/integration/atlasgithub.unit.ps1` | The unit suite: 128 cases, local mock and fake pipe, no supervisor |
-| `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 37 cases, a real service, a real pipe, a real WHP guest |
+| `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 38 cases, a real service, a real pipe, a real WHP guest |
 
 ## 1. The design rule
 
@@ -265,6 +265,13 @@ delay after another failure up to fifteen minutes. Restart reconciliation
 also tries pending reports; the in-memory delay schedule resets on restart.
 Both use the same Check Run ID. Repeated API failure leaves the result pending,
 never success.
+After `jobs.max_report_attempts` attempts (60 by default, bounded 1..100000)
+the job moves to the terminal `REPORT_ABANDONED` state with its durable result
+intact: the service stops retrying, the journal says plainly that GitHub was
+never told, and the Check Run for that commit keeps whatever incomplete state
+GitHub already holds — it is never concluded as success. An operator reading
+the journal therefore sees the difference between "retrying" (`REPORTING_FAILED`)
+and "given up telling GitHub" (`REPORT_ABANDONED`).
 Each reporting pass makes at most one attempt per required GitHub API call,
 with a five-second request timeout; the background manager remains synchronous
 and may spend time in those calls before checking worker runspaces again.
@@ -477,7 +484,7 @@ and never raises them.
 | Control | Value | Where enforced |
 |---|---|---|
 | Concurrent Atlas jobs | `max_concurrent`, 4 by default, at most 8 | Configuration and worker pool |
-| Queue capacity | `max_queue`, 16 by default, at most 64 | Configuration and webhook handler; a full queue rejects the job with the failure stage `queue` |
+| Queue capacity | `max_queue`, 16 by default, at most 64 | Configuration and webhook handler; a full queue journals the job `REJECTED` with failure stage `queue` and answers the webhook **202 Accepted** — no Check Run is ever created, so GitHub keeps waiting on a check that never appears (the same no-Check-Run outcome as the pre-check failure path in §11) |
 | Startup recovery admission | At most `max_queue + max_concurrent` jobs | Startup refuses an oversized recovered backlog before enqueueing it |
 | Per-job timeout | Policy `job_timeout_ms`, greater than the guest deadline and at most 120,000 ms | Policy loader and job worker |
 | Guest RAM | 1 MiB per workload | Policy table, then Atlas's own validation |
