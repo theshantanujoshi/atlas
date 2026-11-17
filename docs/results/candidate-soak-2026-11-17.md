@@ -147,8 +147,27 @@ Release CTest suite are deliberately **deferred until after it finishes**.
 Both exercise real WHP guests and timing-sensitive cancellation cases, and the
 testing guide states those cases assume a quiet host; running them
 concurrently could fail the soak's script timeouts and would invalidate the
-24-hour evidence. The GitHub unit suite (128 cases, mock-only, no WHP) was run
+24-hour evidence. The GitHub unit suite (134 cases, mock-only, no WHP) was run
 during the window instead.
+
+## The PR #35 hardware check is queued, and the runner stays off by owner decision
+
+PR #35 (this branch into `main`, opened 2026-11-16T20:06:05Z) has two checks:
+`Build and host-only tests` **passed** on 2026-11-17, which establishes that
+the current source compiles, and `Real WHP hardware tests` — the full Release
+CTest on real WHP plus packaging, with a 30-minute timeout — is **queued**
+waiting for the self-hosted runner installed at `C:\actions-runner-atlas`
+(manual run mode, no service).
+
+That runner was deliberately **not** started during this soak. Starting it
+would run 17 real-WHP tests, including a harness self-test that launches its
+own one-cycle soak, against a host already running up to eight soak VMs — the
+exact quiet-host contention described above, with the ability to invalidate
+this 24-hour window or redden the check for load reasons rather than code
+reasons. On 2026-11-17 the release owner chose to keep the runner offline
+until this run finishes. The queued job then starts as soon as the runner
+comes up, or can be re-run with `gh run rerun` if the queue expires first.
+No hardware-check result for PR #35 is claimed while it waits.
 
 ## Status
 
