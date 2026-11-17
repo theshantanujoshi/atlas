@@ -2,6 +2,8 @@
 
 This index lists the key maintained documents by audience and labels their status.
 Start with the [project README](../readme.md) for an overview.
+Use the [results index](results/README.md) to distinguish current gate status
+from preserved historical evidence.
 
 | Label | Meaning |
 |---|---|

@@ -13,6 +13,12 @@ or a substitute for the current-artifact install/rollback drill. The local
 executable hash above names the pre-merge tested binary; the CI package's own
 manifest and checksums identify its build.
 
+The audit-remediation edits to the qualification kit, soak
+supervisor, worker and GitHub integration have no new release qualification
+evidence. The dated candidate and CI results below describe earlier code and
+must not be applied to these edits. The soak launch recorded below is not a
+completed soak result.
+
 | Gate | Evidence on this checkout | Current assessment |
 |---|---|---|
 | 1. Scope and ownership | Contract revision 0.2 names hosts A and B. | Host B is approved as a target but remains unqualified; owner decision pending. |

@@ -12,6 +12,10 @@ benchmark, host B qualification, current-artifact install/rollback drill and
 independent evidence review are open. The dated tables below are preserved as
 records of earlier candidates.
 
+This checklist preserves dated candidate decisions. For present gate status,
+use [the current gate matrix](release-gate-current.md); a historical `Pass` in
+the tables below does not qualify later source edits or a different artifact.
+
 | Gate | Required evidence and decision check | Result / evidence |
 | --- | --- | --- |
 | 1. Scope and ownership | Signed contract version; named release, deployment, incident and rollback owners; two exact approved host rows; trusted local operator, approved payloads/data, exclusions acknowledged | **Fail** — [Release contract v0.1](release-contract.md) approved Row A only. [Host B intake](day-5-t8-host-b-intake.md) collected but unapproved via contract revision. |

@@ -1,5 +1,11 @@
 # Atlas restricted release risk register — Day 7 final disposition, version 0.2
 
+This register retains dated remediation records and earlier candidate states.
+For present gate status use [the current gate matrix](release-gate-current.md).
+Statements below that a soak is "in progress" or a reboot is "armed" refer to
+the dated attempt, not current evidence. The uncommitted audit remediation has
+not been release-qualified.
+
 **Status:** Completed on Day 7 (2026-10-31) alongside the [Day 7 No-Go release decision](results/day-7-t11-release-decision.md) and [go/no-go checklist](release-gate-checklist.md). Risks that materialized into failed release gates are documented below with their remediation status.
 
 **Current update (2026-11-17):** The halt-RIP and GitHub hardening fixes were
