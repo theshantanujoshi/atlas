@@ -70,3 +70,11 @@ owner review remain open. The formal decision stays **NO-GO**.
 host power-offs, and no qualifying final result is retained. The matrix above
 now records that failure of evidence. The 24-hour and host-restart gates remain
 open; the 2026-11-15 running-state sentence is historical.
+
+**2026-11-17 update:** A new 1440-minute run on the frozen executable
+`926bfd7f…` started at 2026-11-17T04:48:39Z and is in progress; see its
+[launch record](results/candidate-soak-2026-11-17.md). Gate 4 stays **Fail**
+until it completes: a launch is not a duration measurement, and no host-restart
+drill has been armed or performed. The earlier "in progress" and "armed"
+wording in the dated table above refers to the 2026-11-12 attempt and is not
+the current state.

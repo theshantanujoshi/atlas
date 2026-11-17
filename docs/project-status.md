@@ -94,7 +94,7 @@ release owner's.
 |---|---|---|
 | REM-1 performance | **Closed.** All nine predeclared performance gates pass on the current candidate, including the two that failed on the frozen candidate: 8-VM CPU group wall p95 193.90 ms (limit 250) and 8-VM full lifecycle p95 490.83 ms (limit 500) | [Benchmark record](results/rem1-benchmark-2026-11-12.md) |
 | REM-4 rollback rehearsal | **Closed on host A.** Verified service 70.3 s after detection, against the 15-minute limit | [Rollback record](results/rem4-rollback-2026-11-12.md) |
-| REM-3 24-hour soak and host restart | **Open.** The 2026-11-12 run ended after about 7 hours 9 minutes without a result. The 2026-11-15 run completed 135.38 minutes and passed its lifecycle, fault/recovery and resource gates, but not duration or host restart. A new 24-hour run on the corrected binary started at 16:41 UTC on 2026-11-15; its outcome is pending | [Soak handoff record](results/candidate-soak-2026-11-15.md) |
+| REM-3 24-hour soak and host restart | **Open; a 1440-minute run is in progress.** The 2026-11-15 run completed 135.38 minutes and passed its lifecycle, fault/recovery and resource gates, but not duration or host restart. Two later attempts on the corrected binary were interrupted by host power-offs and left no `result.json`. A fresh 1440-minute run on `926bfd7f…` started 2026-11-17T04:48:39Z; a start is not a pass, and no host-restart drill has run | [2026-11-17 launch record](results/candidate-soak-2026-11-17.md), [earlier handoff](results/candidate-soak-2026-11-15.md) |
 | REM-2 second host | **Unblocked; qualification pending.** The owner approved row B on 2026-11-12 and the contract now holds row A and row B as approved rows. The qualification instrument is prepared and validated on host A; the run on host B has not happened, so gates 1 and 3 stay open | [Host B qualification](host-b-qualification.md) |
 
 **2026-11-15 candidate changes:** An adversarial worker reply exposed a
@@ -133,6 +133,18 @@ host-B, delivery and owner-review gates. The formal release verdict remains
 this checkout, and the current-hash benchmark evidence is not retained here.
 The matrix above records the current evidence limit. No 24-hour or host-restart
 gate is claimed as passed.
+
+**2026-11-17 update:** A fresh 1440-minute run on the frozen executable
+`926bfd7f1cfbaf8a665eef02097e98213b61d843f2d0ce29d3eadb77c7ed00b7` started at
+2026-11-17T04:48:39Z (10:18:39 IST) and is in progress; its
+[launch record](results/candidate-soak-2026-11-17.md) states the command,
+evidence path and observed first cycle. Before launching, a full Release rebuild
+at HEAD `f024334` reproduced the frozen candidate byte for byte, so the binary
+under soak is the binary built from committed source. This is a start, not a
+result: gate 4.1 stays open until the run reaches its deadline, gate 4.5 stays
+open because the harness performs no host reboot, and REM-3 stays open. To
+protect the run from real-WHP contention, the pipeline suite and the full
+Release CTest are deferred until it finishes.
 
 ## Known inconsistencies in the records
 
