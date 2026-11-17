@@ -106,6 +106,61 @@ void fault_tests() {
     }
     SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
 
+    // Partial bytes must not restart the deadline for either the frame header
+    // or its body. A live process handle keeps the reader from taking EOF.
+    {
+        HANDLE read = nullptr, write = nullptr;
+        require(CreatePipe(&read, &write, nullptr, 4096) != FALSE, "Cannot create trickle fixture pipe");
+        detail::Handle reader(read), writer(write);
+        std::jthread trickle([&] {
+            const std::uint8_t byte = 0;
+            for (int index = 0; index < 20; ++index) {
+                DWORD written = 0;
+                if (!WriteFile(writer.get(), &byte, 1, &written, nullptr)) { break; }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        });
+        const auto start = std::chrono::steady_clock::now();
+        bool timed_out = false;
+        try {
+            (void)detail::read_frame_until(reader.get(), GetCurrentProcess(),
+                                           start + std::chrono::milliseconds(50), wire::reply_limit);
+        } catch (const std::runtime_error& error) {
+            timed_out = std::string_view(error.what()).find("timed out") != std::string_view::npos;
+        }
+        require(timed_out, "A trickling worker escaped the frame deadline");
+        require(std::chrono::steady_clock::now() - start < std::chrono::seconds(1),
+                "Trickling worker held the frame reader beyond its bound");
+    }
+    {
+        HANDLE read = nullptr, write = nullptr;
+        require(CreatePipe(&read, &write, nullptr, 4096) != FALSE, "Cannot create body-trickle pipe");
+        detail::Handle reader(read), writer(write);
+        const auto header = wire::encode_header(wire::Command::inspect, 100, wire::reply_limit);
+        DWORD written = 0;
+        require(WriteFile(writer.get(), header.data(), static_cast<DWORD>(header.size()), &written, nullptr) != FALSE &&
+                written == header.size(), "Cannot write complete body-trickle header");
+        std::jthread trickle([&] {
+            const std::uint8_t byte = 0;
+            for (int index = 0; index < 20; ++index) {
+                DWORD count = 0;
+                if (!WriteFile(writer.get(), &byte, 1, &count, nullptr)) { break; }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        });
+        const auto start = std::chrono::steady_clock::now();
+        bool timed_out = false;
+        try {
+            (void)detail::read_frame_until(reader.get(), GetCurrentProcess(),
+                                           start + std::chrono::milliseconds(50), wire::reply_limit);
+        } catch (const std::runtime_error& error) {
+            timed_out = std::string_view(error.what()).find("timed out") != std::string_view::npos;
+        }
+        require(timed_out, "A trickling worker escaped the frame body deadline");
+        require(std::chrono::steady_clock::now() - start < std::chrono::seconds(1),
+                "Trickling worker held the frame body reader beyond its bound");
+    }
+
     struct Fault { const wchar_t* mode; const char* message; };
     for (const auto& fault : {
              Fault{L"malformed", "magic/version"}, Fault{L"oversized", "exceeds"},
