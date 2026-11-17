@@ -30,7 +30,7 @@ through its documented CLI contract ([CLI reference](../cli.md)).
 | `integration/github/atlasgithub.service.psm1` | The job manager, the worker pool, the result mapping, the control pipe |
 | `integration/github/config/workloads.json` | The policy table: the only definition of what a GitHub event may run |
 | `integration/github/config/service.example.json` | A configuration with placeholders |
-| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 116 cases, local mock and fake pipe, no supervisor |
+| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 128 cases, local mock and fake pipe, no supervisor |
 | `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 37 cases, a real service, a real pipe, a real WHP guest |
 
 ## 1. The design rule
