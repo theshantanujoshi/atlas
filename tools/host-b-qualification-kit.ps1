@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$CandidateArchive,
-    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$CandidateCommit,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{40}$')][string]$CandidateCommit,
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$OutputDirectory,
     [string]$Repository = (Split-Path -Parent $PSScriptRoot)
 )
@@ -33,10 +33,24 @@ $ErrorActionPreference = 'Stop'
 
 $Repository = (Resolve-Path -LiteralPath $Repository).Path
 $candidateArchive = (Resolve-Path -LiteralPath $CandidateArchive).Path
+$CandidateCommit = $CandidateCommit.ToLowerInvariant()
+$expectedArchiveName = "atlas-$($CandidateCommit.Substring(0, 12))-windows-x64.zip"
+if ((Split-Path -Leaf $candidateArchive) -cne $expectedArchiveName) {
+    throw "The candidate archive name does not match commit $CandidateCommit."
+}
+$sidecar = "$candidateArchive.sha256"
+$packageManifest = Join-Path (Split-Path -Parent $candidateArchive) `
+    "atlas-$($CandidateCommit.Substring(0, 12))-windows-x64/manifest.json"
+if (-not (Test-Path -LiteralPath $sidecar -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $packageManifest -PathType Leaf)) {
+    throw 'The candidate checksum sidecar or package manifest is missing.'
+}
 $OutputDirectory = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
-if (Test-Path -LiteralPath $OutputDirectory) { Remove-Item -Recurse -Force $OutputDirectory }
-New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
-foreach ($sub in @('source', 'candidate', 'tools')) {
+if (Test-Path -LiteralPath $OutputDirectory) {
+    throw "Kit output already exists; choose a new directory: $OutputDirectory"
+}
+New-Item -ItemType Directory -Path $OutputDirectory -ErrorAction Stop | Out-Null
+foreach ($sub in @('source', 'candidate', 'tools', 'verification')) {
     New-Item -ItemType Directory -Path (Join-Path $OutputDirectory $sub) -Force | Out-Null
 }
 
@@ -49,12 +63,28 @@ try {
 } finally { Pop-Location }
 Write-Host "  $sourceZip"
 
+# Freeze the expected CTest identities from the same committed CMake file as
+# the source archive. Optional tests are required for host qualification too.
+$cmakeText = (& git -C $Repository show "${CandidateCommit}:CMakeLists.txt" | Out-String)
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read the candidate CMake test registry.' }
+$testNames = @([regex]::Matches($cmakeText, 'add_test\(NAME\s+([A-Za-z0-9_]+)') |
+    ForEach-Object { $_.Groups[1].Value })
+if ($testNames.Count -lt 20 -or @($testNames | Sort-Object -Unique).Count -ne $testNames.Count) {
+    throw 'The candidate CMake test registry is missing or ambiguous.'
+}
+$testRegistry = [ordered]@{
+    schema_version = 1
+    candidate_commit = $CandidateCommit
+    required_count = $testNames.Count
+    tests = $testNames
+}
+[System.IO.File]::WriteAllText((Join-Path $OutputDirectory 'verification/ctest-registry.json'),
+    ($testRegistry | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
+
 Write-Host '--- candidate archive ---'
 Copy-Item -LiteralPath $candidateArchive -Destination (Join-Path $OutputDirectory 'candidate')
-$sidecar = "$candidateArchive.sha256"
-if (Test-Path -LiteralPath $sidecar) { Copy-Item -LiteralPath $sidecar -Destination (Join-Path $OutputDirectory 'candidate') }
-$manifest = Join-Path (Split-Path -Parent $candidateArchive) "atlas-$($CandidateCommit.Substring(0, 12))-windows-x64/manifest.json"
-if (Test-Path -LiteralPath $manifest) { Copy-Item -LiteralPath $manifest -Destination (Join-Path $OutputDirectory 'candidate') }
+Copy-Item -LiteralPath $sidecar -Destination (Join-Path $OutputDirectory 'candidate')
+Copy-Item -LiteralPath $packageManifest -Destination (Join-Path $OutputDirectory 'candidate')
 
 Write-Host '--- qualification tooling ---'
 foreach ($tool in @('host-b-qualification.ps1')) {
@@ -66,17 +96,6 @@ if (Test-Path -LiteralPath $readme) {
 } else {
     throw 'The operator README (tools/host-b-qualification-readme.md) is missing.'
 }
-
-Write-Host '--- kit checksums ---'
-$lines = @()
-foreach ($file in (Get-ChildItem -LiteralPath $OutputDirectory -Recurse -File | Sort-Object FullName)) {
-    $relative = [System.IO.Path]::GetRelativePath($OutputDirectory, $file.FullName).Replace('\', '/')
-    if ($relative -eq 'sha256sums.txt') { continue }
-    $lines += "$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLower())  $relative"
-}
-[System.IO.File]::WriteAllText((Join-Path $OutputDirectory 'sha256sums.txt'),
-    (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
-Write-Host "  $($lines.Count) files hashed"
 
 $manifest = [ordered]@{
     schema_version = 1
@@ -90,6 +109,21 @@ $manifest = [ordered]@{
 }
 [System.IO.File]::WriteAllText((Join-Path $OutputDirectory 'kit-manifest.json'),
     ($manifest | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
+
+Write-Host '--- kit checksums ---'
+$lines = @()
+foreach ($file in (Get-ChildItem -LiteralPath $OutputDirectory -Recurse -File | Sort-Object FullName)) {
+    $relative = [System.IO.Path]::GetRelativePath($OutputDirectory, $file.FullName).Replace('\', '/')
+    if ($relative -eq 'sha256sums.txt') { continue }
+    $lines += "$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $relative"
+}
+[System.IO.File]::WriteAllText((Join-Path $OutputDirectory 'sha256sums.txt'),
+    (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+Write-Host "  $($lines.Count) files hashed"
 Write-Host ''
 Write-Host "Kit ready: $OutputDirectory"
-Write-Host 'Copy the folder to host B and run run-qualification.ps1 as described in its README.'
+Write-Host "Trusted candidate commit: $CandidateCommit"
+Write-Host "Trusted kit SHA-256: $((Get-FileHash -LiteralPath (Join-Path $OutputDirectory 'sha256sums.txt') -Algorithm SHA256).Hash.ToLowerInvariant())"
+Write-Host "Trusted verifier SHA-256: $((Get-FileHash -LiteralPath (Join-Path $OutputDirectory 'tools/host-b-qualification.ps1') -Algorithm SHA256).Hash.ToLowerInvariant())"
+Write-Host 'Give both hashes to the host B operator through a trusted channel independent of the kit.'
+Write-Host 'Run tools/host-b-qualification.ps1 as described in readme.md.'

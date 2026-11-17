@@ -1,7 +1,7 @@
 # Atlas host B qualification kit
 
-This kit qualifies **host B — Devaansh's laptop** against the Atlas release
-candidate. It runs the qualification sequence from
+This kit runs technical qualification checks on the proposed **host B — Devaansh's laptop**
+against the Atlas release candidate. It runs the sequence from
 [`docs/day-5-t8-host-b-intake.md`](https://github.com/theshantanujoshi/atlas/blob/main/docs/day-5-t8-host-b-intake.md),
 steps (2) to (5), and produces an evidence bundle that the release owner
 reviews.
@@ -18,7 +18,8 @@ gate.
 | `candidate/atlas-eb4e72a3088c-windows-x64.zip` | The verified release candidate, with its checksum sidecar and manifest |
 | `tools/host-b-qualification.ps1` | The qualification script |
 | `kit-manifest.json` | The candidate commit and the archive hashes |
-| `sha256sums.txt` | The hash of every file in this kit |
+| `sha256sums.txt` | The hash of every other packaged file; its own hash is supplied independently by the release owner |
+| `verification/ctest-registry.json` | Required test names and count derived from the frozen candidate's CMake file |
 
 ## Before you start
 
@@ -27,7 +28,19 @@ gate.
 - **Close other work.** The suite includes a benchmark that asserts eight
   guests really run at the same time. A busy machine makes that fail.
 - **Do not edit anything in the kit.** The script checks every file against
-  `sha256sums.txt` and records the result.
+  `sha256sums.txt` before extraction or execution.
+- **Obtain the candidate commit and two hashes from the release owner through
+  a channel independent of the kit:** the SHA-256 of `sha256sums.txt` and of
+  `tools/host-b-qualification.ps1`. Before running the script, compare the
+  verifier hash locally with `Get-FileHash`:
+
+  ```powershell
+  (Get-FileHash -Algorithm SHA256 .\tools\host-b-qualification.ps1).Hash
+  ```
+
+  Stop if it differs. The verifier cannot establish its own trust if the kit
+  was replaced with a malicious script. Keep the owner-supplied sum-list hash
+  for the command below.
 
 ## Running it
 
@@ -42,12 +55,15 @@ winget install --id Microsoft.PowerShell --exact --source winget
 Then, from the kit folder:
 
 ```powershell
-pwsh -NoProfile -File .\tools\host-b-qualification.ps1 -KitDirectory .
+pwsh -NoProfile -File .\tools\host-b-qualification.ps1 -KitDirectory . `
+  -ExpectedKitSha256 <owner-supplied-sha256sums-hash> `
+  -ExpectedCandidateCommit <owner-approved-40-character-commit>
 ```
 
 The script will:
 
-1. check the kit's own hashes;
+1. require the independent checksum root and verify every kit file and its
+   manifest before extracting or executing anything from the kit;
 2. record the host identity, the toolchain it will use, and whether the machine
    is on battery;
 3. run the WHP partition probe and keep its JSON and exit code;
@@ -65,9 +81,12 @@ Useful switches:
 
 | Switch | Effect |
 |---|---|
-| `-WorkDirectory <path>` | Build somewhere other than `<kit>\work` |
-| `-SkipBuild` | Reuse an existing build instead of rebuilding |
-| `-InstallPowerShell` | Install PowerShell 7 if it is missing |
+| `-WorkDirectory <path>` | Build in a fresh directory other than `<kit>\work` |
+
+The script always builds the source. It never installs PowerShell. It refuses
+existing work and evidence directories so a repeat cannot erase prior evidence.
+`-VerifyKitOnly` stops after integrity and candidate identity checks, without
+creating evidence or qualifying a host; it is useful for a transfer check.
 
 ## What it will not do
 
@@ -90,8 +109,7 @@ is not a deviation — but it is recorded rather than glossed over.
 
 ## What to send back
 
-The whole `evidence` folder, plus `validation-run.log` if you used the
-redirection above. It contains the host metadata, the toolchain record, the WHP
+The whole `evidence` folder. It contains the host metadata, the toolchain record, the WHP
 preflight JSON, the full CTest output and JUnit record, the focused results,
 the candidate drill outputs, a `sha256sums.txt`, and `host-b-verdict.json`.
 

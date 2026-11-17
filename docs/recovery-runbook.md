@@ -1,5 +1,10 @@
 # Atlas restricted-release recovery runbook
 
+An **approved host** is a named row in the release contract. A **qualified
+host** is that exact row after its required tests and owner evidence decision.
+Row B is approved for evaluation and remains unqualified; an arbitrary Windows
+WHP machine does not become row B by passing technical checks.
+
 ## Tabletop preface
 
 For each hypothetical recovery card, answer in your **own words**: (1) what
