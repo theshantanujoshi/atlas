@@ -318,7 +318,7 @@ $summary = [ordered]@{
 [System.IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 8), [System.Text.UTF8Encoding]::new($false))
 
 if (-not $overallPassed -and -not $AllowPartial) {
-    Write-Warning "Soak analysis identified failed gates: $($failedGates -join ', ')"
+    throw "Soak analysis identified failed gates: $($failedGates -join ', ')"
 }
 
 return $summary

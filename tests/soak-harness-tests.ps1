@@ -121,6 +121,11 @@ try {
         [System.IO.File]::WriteAllText((Join-Path $failScratch 'result.json'), ($dummyResult | ConvertTo-Json))
         $failSummary = & $analyzer -EvidenceDirectory $failScratch -ExpectedCandidateSha256 $candidateSha256 -AllowPartial
         if ($failSummary.overall_passed) { throw 'Failed run was incorrectly marked as passing overall' }
+        & pwsh -NoProfile -File $analyzer -EvidenceDirectory $failScratch `
+            -ExpectedCandidateSha256 $candidateSha256 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { throw 'Failed qualification analysis exited successfully' }
+        $persistedSummary = Get-Content -LiteralPath (Join-Path $failScratch 'soak-summary.json') -Raw | ConvertFrom-Json
+        if ($persistedSummary.overall_passed) { throw 'Failed analysis persisted a passing summary' }
     } finally {
         Remove-Item -LiteralPath $failScratch -Recurse -Force -ErrorAction SilentlyContinue
     }
