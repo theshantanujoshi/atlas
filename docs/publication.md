@@ -30,6 +30,15 @@ route that exposes the repository:
 pwsh -NoProfile -File tools/Test-PublicationContent.ps1
 ```
 
+Findings the owner has accepted live in
+[`tools/publication-accepted-findings.txt`](../tools/publication-accepted-findings.txt),
+one `path|kind|masked-value` entry per line. A finding that is not listed
+fails the scan, and an entry that no longer matches any finding fails it as
+stale, so the ledger cannot drift from the tree; `-NoAcceptList` audits the
+raw findings. The scanner runs as the CTest gate `publication_content`
+(label `policy;documentation`), so an unaccepted or stale finding fails the
+build rather than only a manual review.
+
 As of 2026-11-18 it scans 359 text files and reports 19 findings, **all of them
 owner-accepted** (decisions recorded 2026-11-18):
 
@@ -146,7 +155,7 @@ and add the owner-supplied support address at publication time.
 
 | Check | Command | Expected |
 |---|---|---|
-| Publication content | `pwsh -NoProfile -File tools/Test-PublicationContent.ps1` | Every finding reviewed or accepted by the owner |
+| Publication content | `pwsh -NoProfile -File tools/Test-PublicationContent.ps1` (CTest `publication_content`) | Exit 0: every finding absent or listed in `tools/publication-accepted-findings.txt`, with no stale or malformed entries |
 | Documentation links | `pwsh -NoProfile -File tools/check-doc-links.ps1` | All relative links and anchors resolve |
 | Claims review | Read the README, [limitations](limitations.md), [project status](project-status.md) and [readiness](integrations/github-developer-program-readiness.md) | No production, Marketplace, approval, code-quality or isolation claim beyond the evidence |
 | Secrets review | History and binary-artifact review | No credential or personal data; anything found is rotated first |

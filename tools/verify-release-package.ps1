@@ -77,7 +77,8 @@ try {
         'supervisor_death', 'recovery_drill', 'recovery_tabletop',
         'whp_probe_contract', 'benchmark_schema', 'benchmark_acceptance',
         'benchmark_integrity', 'package_verifier', 'github_unit', 'github_pipeline',
-        'adversarial', 'soak_harness', 'soak_installer', 'guest_exit_fuzz', 'doc_links'
+        'adversarial', 'soak_harness', 'soak_installer', 'guest_exit_fuzz', 'doc_links',
+        'publication_content'
     )
     $missingRequired = @($requiredTests | Where-Object { $registryNames -cnotcontains $_ })
     if ($missingRequired.Count -ne 0) {

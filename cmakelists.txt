@@ -124,6 +124,14 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-doc-links.ps1"
         -Root "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(doc_links PROPERTIES TIMEOUT 180 LABELS "policy;documentation")
+    # Publication content is a release gate: a credential, contact address or
+    # host identifier fails the build unless the owner has accepted that exact
+    # finding in the acceptlist, and a stale acceptlist entry fails it too, so
+    # the ledger cannot drift away from the tree.
+    add_test(NAME publication_content COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/Test-PublicationContent.ps1"
+        -Path "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(publication_content PROPERTIES TIMEOUT 180 LABELS "policy;documentation")
     add_dependencies(worker_tests hybrid_vmm worker_fixture)
     add_test(NAME workers COMMAND worker_tests)
     set_tests_properties(workers PROPERTIES TIMEOUT 45 LABELS "hardware;process")
