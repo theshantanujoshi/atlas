@@ -1,5 +1,14 @@
 # Candidate soak handoff — 2026-11-17
 
+> **Status superseded (2026-11-18).** This is a launch record and its Status
+> section below is historical. The run ended after **18 h 55 min 29 s** when
+> the host lost AC power and Windows shut the machine down; it wrote no
+> `result.json` and closed no gate. See the
+> [attempt 3 outcome record](candidate-soak-attempt3-outcome-2026-11-18.md).
+> The PR #35 section below is also historical: the `whp-hardware` check
+> passed on 2026-11-18 after the run ended and PR #35 was merged the same
+> day. The original text is retained unchanged beneath this notice.
+
 ## A 1440-minute run is in progress (third attempt)
 
 This record documents the **start** of a 24-hour soak. It is not a result.
@@ -170,6 +179,13 @@ comes up, or can be re-run with `gh run rerun` if the queue expires first.
 No hardware-check result for PR #35 is claimed while it waits.
 
 ## Status
+
+> **Superseded 2026-11-18.** The run ended after 18 h 55 min 29 s (evidence
+> 2026-11-17T05:59:58Z → 2026-11-18T00:55:27Z) when Kernel-Power Event 524
+> "Critical Battery Trigger Met" at 06:25:18 IST was followed by a host
+> power-off at 06:25:51. No `result.json` was written and no gate is closed.
+> See the [attempt 3 outcome record](candidate-soak-attempt3-outcome-2026-11-18.md).
+> The paragraph below is the status as written at launch and is kept as written.
 
 **Running (third attempt).** No duration, no drill and no gate is claimed. See
 the [current release gate matrix](../release-gate-current.md) for the standing
