@@ -468,9 +468,11 @@ try {
     Test-Case 'an uncertain remote create is not posted twice after restart' {
         $sha = '9999999999999999999999999999999999999999'
         $entry = Wait-For {
-            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'FAILED'
-        } 60 'the uncertain create to fail closed'
-        Assert-True ($entry.job.failure_stage -eq 'github_api') 'the uncertain create lost its failure stage'
+            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'REPORTING_FAILED'
+        } 60 'the uncertain create to remain recoverable'
+        Assert-True ($entry.job.failure_stage -eq 'github_api' -and
+            $entry.job.check_create_attempted -eq $true) `
+            'the uncertain create lost its failure stage or no-repost marker'
         $posts = @(Get-MockRequestList -State $mock -Method 'POST' -PathLike '*/check-runs' |
             Where-Object { $_.body -match $sha })
         Assert-True ($posts.Count -eq 0) 'an uncertain create was posted twice'
@@ -666,10 +668,9 @@ try {
         Assert-True ($null -ne $completed) 'the Check Run was not completed after identity recovery'
     }
 
-    Test-Case 'a GitHub outage before the run fails the job without running it' {
-        # Every call fails, including the token mint and the check-run
-        # creation. The job must reach a durable terminal state, and it must
-        # not hold a check run, because none could be created.
+    Test-Case 'a GitHub outage before the run preserves a reportable failure' {
+        # Every call fails, including token mint and Check Run creation. The
+        # accepted job must keep a durable result for reporting after recovery.
         $sha = '6666666666666666666666666666666666666666'
         $body = New-WebhookPayload $sha
         $mock.failure_mode = 'error'
@@ -683,13 +684,22 @@ try {
             $journal = Join-Path $WorkRoot 'jobs.jsonl'
             if (-not (Test-Path -LiteralPath $journal)) { return $null }
             $found = @(Get-Content -LiteralPath $journal | ForEach-Object { $_ | ConvertFrom-Json } |
-                Where-Object { $_.job.commit_sha -eq $sha -and $_.to -eq 'FAILED' })
+                Where-Object { $_.job.commit_sha -eq $sha -and $_.to -eq 'REPORTING_FAILED' })
             if ($found.Count -ge 1) { $found[-1] } else { $null }
-        } 120 'the job to fail' 'the job did not reach a durable failed state'
-        Assert-True ($entry.job.failure_stage -eq 'github_api') "the failure stage was $($entry.job.failure_stage)"
+        } 120 'the job to retain its failure' 'the job did not reach a durable reportable state'
+        Assert-True ($entry.job.failure_stage -eq 'github_api' -and
+            $entry.job.result.job_state -eq 'FAILED') 'the durable infrastructure failure was lost'
         Assert-True ([string]::IsNullOrEmpty([string]$entry.job.github_check_run_id)) 'the job holds a check run that could not be created'
         $mock.failure_mode = $null
         $mock.failure_count = 0
+        $reported = Wait-For {
+            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'FAILED'
+        } 90 'the recovered failure report to complete'
+        Assert-True (-not [string]::IsNullOrWhiteSpace([string]$reported.job.github_check_run_id)) `
+            'the recovered failure was not bound to a Check Run'
+        $patches = @(Get-MockRequestList -State $mock -Method 'PATCH' -PathLike '*/check-runs/*' |
+            Where-Object { $_.body -match '"conclusion":"failure"' })
+        Assert-True ($patches.Count -ge 1) 'GitHub did not receive a terminal failure'
     }
 
     # ------------------------------------------------- installation authority
@@ -700,8 +710,8 @@ try {
             $response = Send-Webhook -Port $servicePort -Body (New-WebhookPayload $sha) -Secret $WebhookSecret
             Assert-True ($response -like 'HTTP/1.1 202*') 'the delivery was not accepted'
             $entry = Wait-For {
-                Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'REJECTED'
-            } 120 'the mismatched repository to be rejected'
+                Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'REPORTING_FAILED'
+            } 120 'the mismatched repository to retain a reportable rejection'
             Assert-True ($entry.job.failure_stage -eq 'github_authorization') `
                 'the repository mismatch lost its authorization stage'
             Assert-True ([string]::IsNullOrWhiteSpace([string]$entry.job.github_check_run_id)) `
@@ -710,6 +720,11 @@ try {
                 -PathLike '/repos/atlas-example/atlas-example')
             Assert-True ($lookup.Count -ge 1) 'the repository ID was not checked with GitHub'
         } finally { $mock.repository_id = 555111 }
+        $reported = Wait-For {
+            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'REJECTED'
+        } 90 'the authorization failure to reach GitHub after identity recovery'
+        Assert-True (-not [string]::IsNullOrWhiteSpace([string]$reported.job.github_check_run_id)) `
+            'the rejected job lacked a completed Check Run'
     }
 
     Test-Case 'a delivery whose installation does not cover the repository is rejected' {
@@ -721,10 +736,15 @@ try {
         $response = Send-Webhook -Port $servicePort -Body $body -Secret $WebhookSecret
         Assert-True ($response -like 'HTTP/1.1 202*') 'the delivery was not accepted'
         $entry = Wait-For {
-            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'REJECTED'
-        } 120 'the job to be rejected' 'the job was not rejected'
+            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'REPORTING_FAILED'
+        } 120 'the job to retain a reportable rejection' 'the job lost its failure result'
         Assert-True ($entry.job.failure_stage -eq 'github_authorization') "the failure stage was $($entry.job.failure_stage)"
         $mock.installation_id = 987654
+        $reported = Wait-For {
+            Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'REJECTED'
+        } 90 'the installation failure to reach GitHub after authority recovery'
+        Assert-True (-not [string]::IsNullOrWhiteSpace([string]$reported.job.github_check_run_id)) `
+            'the rejected job lacked a completed Check Run'
     }
 
     Test-Case 'a delivery whose installation does cover the repository runs' {
@@ -1448,5 +1468,17 @@ finally {
     elseif (Test-Path -LiteralPath $WorkRoot) { Remove-Item -Recurse -Force $WorkRoot -ErrorAction SilentlyContinue }
 }
 
+# A run that executed no cases must never report PASS, and an unfiltered run
+# must match the declared registry size so case-count drift fails loudly here
+# instead of silently contradicting the documentation.
+$expectedCases = 38
+if ($script:Passed -eq 0) {
+    Write-Host "FAIL integration pipeline: no cases ran"
+    exit 1
+}
+if ([string]::IsNullOrWhiteSpace($OnlyCase) -and $script:Passed -ne $expectedCases) {
+    Write-Host "FAIL integration pipeline: ran $($script:Passed) cases but the registry declares $expectedCases; update `$expectedCases when adding or removing a case"
+    exit 1
+}
 Write-Host "PASS integration pipeline: $script:Passed cases"
 exit 0

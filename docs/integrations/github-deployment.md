@@ -28,6 +28,11 @@ atlasgithub.service.ps1 ── named pipe ──► atlasgithub.atlasadapter.ps1
 
 The receiver is deliberately HTTP/1.1 and loopback-only. It is not an
 internet-facing TLS server and must not be bound to a public address.
+It processes one connection at a time. Even with the service's request size
+and 10-second read limits, slow connections can delay later signed deliveries.
+The public proxy must bound concurrent upstream connections, per-client request
+rate, header/body read time and queue time. No public saturation test has been
+performed; do not present proxy configuration alone as proof of availability.
 
 ## Host prerequisites
 
@@ -106,6 +111,8 @@ The proxy must:
 - allow at least 1 MiB and no more than a small headroom above it, so the
   service can enforce its own 1 MiB limit;
 - use a short connect timeout and a response timeout of about 30 seconds;
+- impose a short client header/body read deadline and per-source connection and
+  request-rate limits so slow clients cannot monopolize the single upstream;
 - avoid caching and avoid logging bodies, signatures or secret headers.
 
 ### Caddy example
@@ -245,11 +252,39 @@ local adapter and control pipes.
 - `jobs.max_concurrent` is capped at 8 and `jobs.max_queue` at 64. The service
   refuses a recovered backlog above `max_queue + max_concurrent`.
 - One service per journal; the journal file lock prevents a second owner.
-- The journal is append-only and **unbounded**. The GH-7 transactional store and
-  retention policy are not implemented. Monitor disk space; do not delete or
-  rewrite the journal while the service is running.
+- The live journal is append-only between maintenance windows. With the service
+  stopped, `tools/compact-atlas-github-journal.ps1 -JournalPath <path>` archives
+  the byte-for-byte original and retains one current snapshot per job. The
+  legacy delivery ledger remains active. Identity growth, archive storage and
+  startup memory are still unbounded for unlimited unique deliveries; GH-7
+  remains open. Monitor disk space and never rewrite either file while the
+  service is running.
 - Installation tokens are cached in memory and refreshed before expiry. A
   restart discards the cache.
+
+## Pending Check Run reports
+
+An HTTP 202 means the job was durably accepted, not that GitHub has received a
+terminal Check Run. Inspect the journal for `REPORTING_FAILED` and
+`REPORT_ABANDONED`. The former retries with a cap; the latter retains the
+result for operator action. Restore GitHub credentials, installation access and
+API availability before requesting a retry. From a local PowerShell session
+with access to the control-pipe secret:
+
+```powershell
+Import-Module C:\Atlas\integration\github\atlasgithub.atlas.psm1
+Invoke-AtlasPipeRequest -PipeName '<configured-control-pipe>' `
+  -Secret $env:ATLAS_GITHUB_PIPE_SECRET `
+  -Request @{ op = 'retry-report'; job_id = '<32-character-job-id>' }
+```
+
+If a Check Run POST may have succeeded but its ID was not journalled, the
+service searches for that exact App, job, commit and check name. It does not
+repeat the POST merely because search returned no match. An operator may set
+`confirm_no_remote_check = $true` on `retry-report` only after independently
+checking GitHub that no matching run exists; otherwise a duplicate is possible.
+Record that decision and preserve the journal. No automated remote absence
+proof or production reporting recovery has been validated.
 
 ## Rollback
 

@@ -12,6 +12,10 @@ benchmark, host B qualification, current-artifact install/rollback drill and
 independent evidence review are open. The dated tables below are preserved as
 records of earlier candidates.
 
+This checklist preserves dated candidate decisions. For present gate status,
+use [the current gate matrix](release-gate-current.md); a historical `Pass` in
+the tables below does not qualify later source edits or a different artifact.
+
 | Gate | Required evidence and decision check | Result / evidence |
 | --- | --- | --- |
 | 1. Scope and ownership | Signed contract version; named release, deployment, incident and rollback owners; two exact approved host rows; trusted local operator, approved payloads/data, exclusions acknowledged | **Fail** — [Release contract v0.1](release-contract.md) approved Row A only. [Host B intake](day-5-t8-host-b-intake.md) collected but unapproved via contract revision. |
@@ -70,3 +74,14 @@ owner review remain open. The formal decision stays **NO-GO**.
 host power-offs, and no qualifying final result is retained. The matrix above
 now records that failure of evidence. The 24-hour and host-restart gates remain
 open; the 2026-11-15 running-state sentence is historical.
+
+**2026-11-17 update:** Two 1440-minute attempts on the frozen executable
+`926bfd7f…` started today at 04:48:39Z and 05:08:16Z were killed after about
+eleven minutes each by the agent session's turn-scoped process teardown; a
+third attempt started at 2026-11-17T05:59:58Z as a managed background command
+and is in progress; see its [launch record](results/candidate-soak-2026-11-17.md).
+Gate 4 stays **Fail**
+until it completes: a launch is not a duration measurement, and no host-restart
+drill has been armed or performed. The earlier "in progress" and "armed"
+wording in the dated table above refers to the 2026-11-12 attempt and is not
+the current state.

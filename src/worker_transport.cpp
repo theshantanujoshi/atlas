@@ -140,6 +140,9 @@ bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> byte
         nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE));
     std::size_t position = 0;
     while (position < bytes.size()) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            throw std::runtime_error("Worker control transaction timed out");
+        }
         DWORD available = 0;
         if (!PeekNamedPipe(input, nullptr, 0, nullptr, &available, nullptr)) {
             if (position == 0 && clean_eof && GetLastError() == ERROR_BROKEN_PIPE) { return false; }
@@ -157,6 +160,9 @@ bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> byte
                 throw std::runtime_error("Truncated or closed worker pipe");
             }
             position += count;
+            if (std::chrono::steady_clock::now() >= deadline) {
+                throw std::runtime_error("Worker control transaction timed out");
+            }
             continue;
         }
         const auto process_state = WaitForSingleObject(process, 0);
@@ -168,13 +174,10 @@ bool read_exact_until(HANDLE input, HANDLE process, std::span<std::uint8_t> byte
             if (position == 0 && clean_eof) { return false; }
             throw std::runtime_error("Truncated or closed worker pipe");
         }
-        if (std::chrono::steady_clock::now() >= deadline) {
-            throw std::runtime_error("Worker control transaction timed out");
-        }
         LARGE_INTEGER due_time{};
         due_time.QuadPart = -10'000; // Relative one millisecond in 100 ns units.
         if (poll_timer && SetWaitableTimer(poll_timer.get(), &due_time, 0, nullptr, nullptr, FALSE)) {
-            if (WaitForSingleObject(poll_timer.get(), INFINITE) == WAIT_OBJECT_0) { continue; }
+            if (WaitForSingleObject(poll_timer.get(), 2) == WAIT_OBJECT_0) { continue; }
             poll_timer.reset();
         }
         Sleep(1);

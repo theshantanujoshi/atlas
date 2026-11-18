@@ -19,6 +19,7 @@ $script:MaxRamKib = 16384
 $script:MinDeadlineMs = 1
 $script:MaxDeadlineMs = 60000
 $script:MaxJobTimeoutMs = 120000
+$script:MaxConsoleBytes = 65536
 
 $script:Policy = $null
 $script:PolicyFingerprint = $null
@@ -66,6 +67,12 @@ function Import-AtlasPolicy {
         if ($script:ApprovedPayloads -notcontains [string]$workload.payload) {
             throw "Workload '$id' names payload '$($workload.payload)', which is not an approved positive workload."
         }
+        foreach ($field in @('ram_kib', 'deadline_ms')) {
+            if ($null -eq $workload.PSObject.Properties[$field] -or
+                [string]$workload.$field -cnotmatch '^[1-9][0-9]{0,5}$') {
+                throw "Workload '$id' has an invalid $field value."
+            }
+        }
         $ram = [int]$workload.ram_kib
         if ($ram -lt $script:MinRamKib -or $ram -gt $script:MaxRamKib -or ($ram % 4) -ne 0) {
             throw "Workload '$id' requests $ram KiB, outside Atlas's range."
@@ -82,8 +89,32 @@ function Import-AtlasPolicy {
         if ($jobTimeout -le $deadline -or $jobTimeout -gt $script:MaxJobTimeoutMs) {
             throw "Workload '$id' requests a $jobTimeout ms outer job timeout; it must exceed the guest deadline and be at most $($script:MaxJobTimeoutMs) ms."
         }
-        if ([string]::IsNullOrWhiteSpace([string]$workload.expect.outcome)) {
+        if ($null -eq $workload.PSObject.Properties['expect'] -or $null -eq $workload.expect -or
+            $null -eq $workload.expect.PSObject.Properties['outcome'] -or
+            $null -eq $workload.expect.PSObject.Properties['failure_stage'] -or
+            [string]::IsNullOrWhiteSpace([string]$workload.expect.outcome)) {
             throw "Workload '$id' declares no expected outcome."
+        }
+        if ([string]$workload.expect.outcome -cne 'halted' -or
+            [string]$workload.expect.failure_stage -cne 'none') {
+            throw "Workload '$id' must expect a clean halt from an approved positive payload."
+        }
+        foreach ($field in @('seed', 'max_console_bytes')) {
+            if ($null -eq $workload.PSObject.Properties[$field] -or
+                [string]$workload.$field -cnotmatch '^(0|[1-9][0-9]{0,9})$') {
+                throw "Workload '$id' has an invalid $field value."
+            }
+        }
+        if ($null -eq $workload.PSObject.Properties['expect'] -or
+            $null -eq $workload.expect.PSObject.Properties['rax'] -or
+            [string]$workload.expect.rax -cnotmatch '^(0|[1-9][0-9]{0,9})$') {
+            throw "Workload '$id' must declare a numeric expected RAX value."
+        }
+        # The adapter's documented create command has no seed argument.
+        if ([uint64]$workload.seed -ne 0 -or
+            [uint64]$workload.expect.rax -gt [uint32]::MaxValue -or
+            [uint64]$workload.max_console_bytes -gt $script:MaxConsoleBytes) {
+            throw "Workload '$id' requires an unsupported seed or exceeds the expected RAX or console bound."
         }
     }
 
@@ -134,12 +165,12 @@ function Resolve-AtlasWorkload {
         Payload = [string]$workload.payload
         RamKib = [int]$workload.ram_kib
         DeadlineMs = [int]$workload.deadline_ms
-        Seed = [int]$workload.seed
+        Seed = [uint32]$workload.seed
         ExpectOutcome = [string]$workload.expect.outcome
         ExpectFailureStage = [string]$workload.expect.failure_stage
-        ExpectRax = [int]$workload.expect.rax
+        ExpectRax = [uint32]$workload.expect.rax
         JobTimeoutMs = [int]$workload.job_timeout_ms
-        MaxConsoleBytes = [int]$workload.max_console_bytes
+        MaxConsoleBytes = [uint32]$workload.max_console_bytes
     }
 }
 

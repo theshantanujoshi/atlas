@@ -583,6 +583,97 @@ function Get-AtlasInstallationToken {
     return $token
 }
 
+function Invoke-AtlasBoundedHttpRequest {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Method,
+        [Parameter(Mandatory)][string]$Uri,
+        [Parameter(Mandatory)][hashtable]$Headers,
+        [AllowNull()]$Body,
+        [Parameter(Mandatory)][int]$TimeoutSeconds
+    )
+
+    $handler = [System.Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect = $false
+    $handler.UseCookies = $false
+    $client = [System.Net.Http.HttpClient]::new($handler, $true)
+    $request = $null
+    $response = $null
+    $cancellation = [System.Threading.CancellationTokenSource]::new()
+    $stream = $null
+    $buffered = $null
+    try {
+        $cancellation.CancelAfter([TimeSpan]::FromSeconds($TimeoutSeconds))
+        $request = [System.Net.Http.HttpRequestMessage]::new(
+            [System.Net.Http.HttpMethod]::new($Method), [Uri]$Uri)
+        foreach ($name in $Headers.Keys) {
+            if (-not $request.Headers.TryAddWithoutValidation([string]$name, [string]$Headers[$name])) {
+                throw 'A GitHub API request header was invalid.'
+            }
+        }
+        if ($null -ne $Body) {
+            $json = $Body | ConvertTo-Json -Compress -Depth 8
+            $request.Content = [System.Net.Http.StringContent]::new(
+                $json, [System.Text.Encoding]::UTF8, 'application/json')
+        }
+
+        # ResponseHeadersRead keeps HttpClient from buffering an untrusted
+        # response before the size limit has been enforced.
+        $response = $client.SendAsync($request,
+            [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead,
+            $cancellation.Token).GetAwaiter().GetResult()
+        $status = [int]$response.StatusCode
+        $responseHeaders = @{}
+        foreach ($header in $response.Headers) {
+            $responseHeaders[$header.Key] = [string]::Join(',', [string[]]@($header.Value))
+        }
+        if ($null -ne $response.Content) {
+            foreach ($header in $response.Content.Headers) {
+                $responseHeaders[$header.Key] = [string]::Join(',', [string[]]@($header.Value))
+            }
+            if ($response.Content.Headers.ContentLength -gt $script:MaxApiResponseBytes) {
+                return [pscustomobject]@{
+                    StatusCode = 0; Body = ''; Headers = $responseHeaders
+                    TransportError = 'The GitHub API response exceeded the size limit.'
+                }
+            }
+            $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+            $buffered = [System.IO.MemoryStream]::new()
+            $buffer = [byte[]]::new(8192)
+            while ($true) {
+                $remaining = $script:MaxApiResponseBytes - [int]$buffered.Length
+                # Read at most one byte beyond the limit before refusing the
+                # response. Chunked or dishonest length headers cannot bypass it.
+                $readSize = [Math]::Min($buffer.Length, $remaining + 1)
+                $count = $stream.ReadAsync($buffer, 0, $readSize,
+                    $cancellation.Token).GetAwaiter().GetResult()
+                if ($count -eq 0) { break }
+                if ($count -gt $remaining) {
+                    return [pscustomobject]@{
+                        StatusCode = 0; Body = ''; Headers = $responseHeaders
+                        TransportError = 'The GitHub API response exceeded the size limit.'
+                    }
+                }
+                $buffered.Write($buffer, 0, $count)
+            }
+            $content = [System.Text.Encoding]::UTF8.GetString($buffered.ToArray())
+        } else {
+            $content = ''
+        }
+        return [pscustomobject]@{
+            StatusCode = $status; Body = $content; Headers = $responseHeaders
+            TransportError = $null
+        }
+    } finally {
+        if ($null -ne $buffered) { $buffered.Dispose() }
+        if ($null -ne $stream) { $stream.Dispose() }
+        if ($null -ne $response) { $response.Dispose() }
+        if ($null -ne $request) { $request.Dispose() }
+        $client.Dispose()
+        $cancellation.Dispose()
+    }
+}
+
 function Invoke-AtlasRestMethod {
     <#
     .SYNOPSIS
@@ -628,23 +719,12 @@ function Invoke-AtlasRestMethod {
         $content = ''
         $responseHeaders = @{}
         try {
-            $parameters = @{
-                Uri = $Uri
-                Method = $Method
-                Headers = $Headers
-                TimeoutSec = $TimeoutSeconds
-                SkipHttpErrorCheck = $true
-                ErrorAction = 'Stop'
-                MaximumRedirection = 0
-            }
-            if ($null -ne $Body) {
-                $parameters['Body'] = ($Body | ConvertTo-Json -Compress -Depth 8)
-                $parameters['ContentType'] = 'application/json'
-            }
-            $response = Invoke-WebRequest @parameters
+            $response = Invoke-AtlasBoundedHttpRequest -Method $Method -Uri $Uri `
+                -Headers $Headers -Body $Body -TimeoutSeconds $TimeoutSeconds
+            if (-not [string]::IsNullOrEmpty([string]$response.TransportError)) { return $response }
             $status = [int]$response.StatusCode
-            $content = [string]$response.Content
-            foreach ($header in $response.Headers.Keys) { $responseHeaders[$header] = $response.Headers[$header] }
+            $content = [string]$response.Body
+            $responseHeaders = $response.Headers
         }
         catch {
             $webResponse = $null
@@ -669,18 +749,6 @@ function Invoke-AtlasRestMethod {
                 Start-Sleep -Milliseconds ([int]($delay * 1000))
                 $delay = [Math]::Min($delay * 2, 30)
                 continue
-            }
-        }
-
-        # A response that is larger than any GitHub payload this integration
-        # consumes is not parsed: an unbounded response would be an
-        # out-of-memory lever for a compromised or misconfigured endpoint.
-        if ($content.Length -gt $script:MaxApiResponseBytes) {
-            return [pscustomobject]@{
-                StatusCode = $status
-                Body = ''
-                Headers = $responseHeaders
-                TransportError = 'The GitHub API response exceeded the size limit.'
             }
         }
 

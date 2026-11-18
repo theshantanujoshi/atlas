@@ -76,9 +76,20 @@ from each guest's 1–60,000 ms worker watchdog, and the supervisor fails a VM
 failure can still affect availability; process-level CTest timeouts and failure
 snapshots make tested cases visible.
 
+`Vm::stop_and_join` itself has no safe in-process timeout if WHP fails to
+return from a vCPU operation. The production supervisor uses one worker process
+per VM and can terminate its job/process after a bounded protocol wait; direct
+in-process `Vm` callers do not have that escalation boundary. A failed WHP
+partition deletion retains backing RAM until the worker exits to avoid freeing
+memory still mapped by WHP. The current worker exits after reporting that
+cleanup failure, but this change still needs real-WHP failure-path validation.
+
 The GitHub-hosted Windows build job does not establish WHP availability. The
 complete hardware suite is intentionally assigned to a labeled Windows x64
 self-hosted runner; absence of such a runner leaves the hardware gate pending.
+That runner executes checked-out repository build and test code as host code;
+same-repository pull requests are not an isolation boundary. See the
+[runner trust assessment](integrations/github-actions-runner-analysis.md).
 
 The GitHub integration in `integration/github/` is implemented and tested
 locally against a mock of the GitHub REST API. A private real-GitHub pilot on

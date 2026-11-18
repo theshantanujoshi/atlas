@@ -28,11 +28,12 @@ evidence rather than hidden.
 Phases, kept in <Root>/supervisor-state.json so that the sequence survives the
 reboot:
 
-  soak           run the continuous soak, then arm the restart drill
-  restart-armed  the soak is finished; record pre-restart state and reboot
+  soak           run the continuous soak
+  soak-complete  soak passed; only the same invocation may check and reboot
   restart-verify the machine is back; verify the host, record the drill,
                  patch the missing-evidence list, and run the analyzer
-  complete       the analyzer verdict is recorded; nothing further to do
+  qualified      the analyzer passed every release soak gate
+  failed         a soak, restart, or analyzer gate failed; never reboot
 
 Install it to run at logon with tools/soak-supervisor-install.ps1.
 #>
@@ -79,8 +80,51 @@ function Read-State {
 }
 function Write-State($State) { Write-JsonFile -Path $statePath -Value $State }
 function UtcNow { [DateTimeOffset]::UtcNow.ToString('o') }
+function Set-FailedState([string]$Reason) {
+    $state.phase = 'failed'
+    if ($state -is [System.Collections.IDictionary]) {
+        $state['failure_reason'] = $Reason
+    } else {
+        $state | Add-Member -NotePropertyName failure_reason -NotePropertyValue $Reason -Force
+    }
+    Write-State $state
+}
+function Assert-SoakReadyForRestart {
+    if ([int]$state.soak_exit_code -ne 0) { throw 'The soak harness did not exit successfully.' }
+    $resultPath = Join-Path $soakDirectory 'result.json'
+    $summaryPath = Join-Path $soakDirectory 'soak-summary.json'
+    if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $summaryPath -PathType Leaf)) {
+        throw 'The soak result or analyzer summary is missing.'
+    }
+    $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+    $summary = Get-Content -LiteralPath $summaryPath -Raw | ConvertFrom-Json
+    $duration = ([DateTimeOffset]::Parse([string]$result.completed_at_utc) -
+        [DateTimeOffset]::Parse([string]$result.started_at_utc)).TotalMinutes
+    if ($result.status -ne 'incomplete' -or
+        [string]$result.executable_sha256 -cne $expectedSha256 -or
+        [string]$summary.executable_sha256 -cne $expectedSha256 -or
+        [string]$summary.run_id -cne [string]$result.run_id -or
+        $duration -lt [Math]::Max(1440, $TargetMinutes) -or
+        @($result.missing_required_evidence).Count -ne 1 -or
+        @($result.missing_required_evidence)[0] -ne 'host-restart') {
+        throw 'The continuous soak does not meet the release duration, identity, or evidence preconditions.'
+    }
+    $preRestartGates = @(
+        'gate_4_1_duration_24h', 'gate_4_2_lifecycle_batches',
+        'gate_4_3_fault_cancel_drills', 'gate_4_4_recovery_drills',
+        'gate_4_6_resource_growth_limits'
+    )
+    foreach ($gate in $preRestartGates) {
+        if ($null -eq $summary.gates.PSObject.Properties[$gate] -or
+            $summary.gates.$gate.passed -ne $true) {
+            throw "The pre-restart soak gate did not pass: $gate"
+        }
+    }
+}
 
 $state = Read-State
+$justCompletedSoak = $false
 if ($null -eq $state) {
     $state = [ordered]@{
         phase = 'soak'
@@ -100,6 +144,7 @@ if ($null -eq $state) {
 Write-Host ("[{0}] phase={1}" -f (UtcNow), $state.phase)
 
 if ($state.phase -eq 'soak') {
+    try {
     if (Test-Path -LiteralPath $soakDirectory) {
         throw "Soak evidence directory already exists: $soakDirectory"
     }
@@ -112,20 +157,45 @@ if ($state.phase -eq 'soak') {
     $soakExit = $LASTEXITCODE
     $state.soak_completed_utc = UtcNow
     $state.soak_exit_code = $soakExit
-    $state.phase = 'restart-armed'
+    $state.phase = if ($soakExit -eq 0) { 'soak-complete' } else { 'failed' }
     Write-State $state
-    Write-Host ("soak finished with exit {0}; host-restart drill armed" -f $soakExit)
-    if ($soakExit -ne 0) { throw 'The soak harness failed; the host-restart drill is not armed.' }
-    # Fall through: the drill is armed and runs immediately.
+    if ($soakExit -ne 0) {
+        Set-FailedState 'The soak harness failed.'
+        throw 'The soak harness failed; the host-restart drill is not armed.'
+    }
+    $justCompletedSoak = $true
+    Write-Host 'soak finished; checking release gates before the host-restart drill'
+    } catch {
+        Set-FailedState $_.Exception.Message
+        throw
+    }
 }
 
 if ($state.phase -eq 'restart-armed') {
+    # A state written by an older supervisor is never authority for a reboot.
+    Set-FailedState 'Legacy restart-armed state requires owner review.'
+    throw 'Legacy restart-armed state cannot trigger a host reboot.'
+}
+if ($state.phase -eq 'soak-complete' -and -not $justCompletedSoak) {
+    Set-FailedState 'The supervisor stopped before completing the host-restart preflight.'
+    throw 'Interrupted soak-complete state cannot trigger a host reboot.'
+}
+if ($state.phase -eq 'soak-complete' -and $justCompletedSoak) {
+    try { Assert-SoakReadyForRestart }
+    catch {
+        Set-FailedState $_.Exception.Message
+        throw
+    }
+    try {
     Write-Host '--- host-restart drill: recording the pre-restart state ---'
     $os = Get-CimInstance Win32_OperatingSystem
     $preflightOut = Join-Path $Root 'host-restart-preflight.json'
     & $PowerShellExecutable -NoProfile -File (Join-Path $repo 'tools/probe-whp.ps1') -ProbePartition |
         Set-Content -LiteralPath $preflightOut -Encoding utf8NoBOM
     $preflightExit = $LASTEXITCODE
+    if ($preflightExit -ne 0) {
+        throw 'The pre-restart WHP probe failed; reboot is not permitted.'
+    }
     $pre = [ordered]@{
         at_utc = UtcNow
         machine = $env:COMPUTERNAME
@@ -142,14 +212,23 @@ if ($state.phase -eq 'restart-armed') {
     $state.phase = 'restart-verify'
     $state.drill = [ordered]@{ pre_restart = $pre }
     Write-State $state
+    } catch {
+        Set-FailedState $_.Exception.Message
+        throw
+    }
     Write-Host '--- rebooting now; the logon task resumes the drill after the restart ---'
     Start-Sleep -Seconds 5
     & shutdown.exe /r /f /t 0
+    if ($LASTEXITCODE -ne 0) {
+        Set-FailedState 'The host reboot command failed.'
+        throw 'The host reboot command failed.'
+    }
     Write-Host 'The reboot command was issued.'
     exit 0
 }
 
 if ($state.phase -eq 'restart-verify') {
+    try {
     Write-Host '--- host-restart drill: verifying the host after the restart ---'
     $os = Get-CimInstance Win32_OperatingSystem
     $postflightOut = Join-Path $Root 'host-restart-postflight.json'
@@ -241,13 +320,24 @@ if ($state.phase -eq 'restart-verify') {
         failed_gates = $(if ($null -ne $summary) { @($summary.failed_gates) } else { @() })
         summary = 'soak/soak-summary.json'
     }
-    $state.phase = 'complete'
+    $qualificationPassed = $analyzerExit -eq 0 -and $null -ne $summary -and
+        $summary.overall_passed -eq $true -and $drillPassed
+    $state.phase = if ($qualificationPassed) { 'qualified' } else { 'failed' }
+    if ($state -is [System.Collections.IDictionary]) {
+        $state['analysis_completed'] = $true
+    } else {
+        $state | Add-Member -NotePropertyName analysis_completed -NotePropertyValue $true -Force
+    }
     Write-State $state
     Write-Host ''
     Write-Host ("REM-3 analyzer: overall_passed={0} failed_gates={1}" -f `
         $state.analyzer.overall_passed, ($state.analyzer.failed_gates -join ', '))
-    exit 0
+    exit $(if ($qualificationPassed) { 0 } else { 1 })
+    } catch {
+        Set-FailedState $_.Exception.Message
+        throw
+    }
 }
 
-Write-Host ("Nothing to do; the evidence is already complete (phase={0})." -f $state.phase)
-exit 0
+Write-Host ("Nothing to do; the soak supervisor is in phase={0}." -f $state.phase)
+exit $(if ($state.phase -eq 'qualified') { 0 } else { 1 })

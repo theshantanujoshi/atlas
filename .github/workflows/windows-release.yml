@@ -80,6 +80,10 @@ jobs:
 
   whp-hardware:
     name: Real WHP hardware tests
+    # This job executes checked-out repository code on a persistent runner.
+    # The same-repository PR condition is not a host security boundary; runner
+    # group membership and contributor/workflow approval are owner controls.
+    # Do not attach secrets or a production Atlas service identity to this host.
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository

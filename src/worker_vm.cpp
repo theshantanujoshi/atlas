@@ -124,7 +124,11 @@ struct WorkerVm::Impl {
         snapshot.result.outcome = Outcome::failed;
         if (!preserve_original) { snapshot.result.failure_stage = stage; }
         snapshot.result.diagnostic = message.substr(0, 4000);
-        if (!child->terminate()) { snapshot.result.diagnostic += "; worker termination failed"; }
+        if (!child->terminate()) {
+            snapshot.result.diagnostic += "; worker termination unresolved: " +
+                detail::cleanup_diagnostic(child->last_cleanup);
+            snapshot.result.diagnostic.resize(4000);
+        }
         emit_diagnostic("vm_failure", snapshot.config.name, failure_stage_name(stage),
                         "failed", snapshot.result.diagnostic);
     }

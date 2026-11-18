@@ -252,6 +252,17 @@ try {
                 continue
             }
 
+            # Capacity is a pre-acceptance decision. A 503 is deliberately not
+            # journalled or deduplicated, so an operator can redeliver it after
+            # capacity returns. A 202 must never hide a local queue rejection.
+            if ($queue.Count -ge [int]$configuration.jobs.max_queue) {
+                Write-AtlasLog -Level 'warn' -Event 'webhook_capacity_unavailable' -Fields @{
+                    delivery_id = $jobRequest.delivery_id; repository_id = $jobRequest.repository_id
+                }
+                Write-AtlasHttpResponse -Stream $stream -StatusCode 503 -Reason 'Service Unavailable'
+                continue
+            }
+
             $job = New-AtlasJob -JobKey $jobKey -InstallationId $jobRequest.installation_id `
                 -RepositoryId $jobRequest.repository_id -RepositoryFullName $jobRequest.repository_full_name `
                 -CommitSha $jobRequest.commit_sha -WorkloadId $jobRequest.workload_id `
@@ -264,16 +275,6 @@ try {
             # fail; otherwise a redelivery could append another first record.
             $jobs[$jobKey] = $job
             $null = $deliveries.Add($jobRequest.delivery_id)
-
-            if ($queue.Count -ge [int]$configuration.jobs.max_queue) {
-                # The queue is full. The job is recorded as rejected rather
-                # than queued without bound.
-                $job = Update-AtlasJobState -JournalPath $journalPath -Job $job -To 'REJECTED' `
-                    -FailureStage 'queue' -Diagnostic 'The integration queue is full.'
-                Write-AtlasLog -Level 'warn' -Event 'job_rejected_queue_full' -Fields @{ job_id = $jobKey }
-                Write-AtlasHttpResponse -Stream $stream -StatusCode 202 -Reason 'Accepted'
-                continue
-            }
 
             $job = Update-AtlasJobState -JournalPath $journalPath -Job $job -To 'QUEUED'
             $queue.Enqueue([pscustomobject]@{ job = $job; cancelled = $false })

@@ -13,7 +13,7 @@ a host B result.
 | Intake evidence | [day-5-t8-host-b-intake.md](day-5-t8-host-b-intake.md) and its retained raw outputs |
 | Candidate under test | commit `eb4e72a3088ccae4182fca12183134848bf9032f`, archive SHA-256 `74aae445c78b616b05da2328e3046dcc901e8c212894dcd116de77fec2a06556` |
 | Qualification instrument | [`tools/host-b-qualification-kit.ps1`](../tools/host-b-qualification-kit.ps1) and [`tools/host-b-qualification.ps1`](../tools/host-b-qualification.ps1) |
-| Kit validation | [host-b-kit-validation-2026-11-12/](results/host-b-kit-validation-2026-11-12/) — the instrument was run end to end on host A and returned `passed` |
+| Historical kit validation | [host-b-kit-validation-2026-11-12/](results/host-b-kit-validation-2026-11-12/) — an earlier instrument ran end to end on host A and returned `passed`; this does not validate the current integrity changes or qualify host B |
 
 ## Why an instrument rather than instructions
 
@@ -47,7 +47,11 @@ running the suite.
    closed:
 
    ```powershell
-   pwsh -NoProfile -File .\tools\host-b-qualification.ps1 -KitDirectory .
+   # First compare the verifier's hash with the owner's independently supplied value.
+   (Get-FileHash -Algorithm SHA256 .\tools\host-b-qualification.ps1).Hash
+   pwsh -NoProfile -File .\tools\host-b-qualification.ps1 -KitDirectory . `
+     -ExpectedKitSha256 <owner-supplied-sha256sums-hash> `
+     -ExpectedCandidateCommit <owner-approved-40-character-commit>
    ```
 
 4. Send back the `evidence` folder.
@@ -59,13 +63,13 @@ as `readme.md`) says the same thing to the operator.
 
 | Step | What it establishes |
 |---|---|
-| Kit integrity | Every kit file matches its recorded SHA-256 |
+| Kit integrity | The operator first checks the verifier against an independently supplied hash; the verifier requires the owner's independently supplied `sha256sums.txt` hash and candidate commit, then checks every packaged file, including the manifest and test registry, before extraction or execution. Without those independent values, the kit is not authenticated. |
 | Host identity | Windows edition and build, CPU, memory, WHP feature state, power source, process count |
 | Toolchain | The Visual Studio installation, generator, CMake and PowerShell actually used, and that it differs from the candidate's |
 | WHP probe | `tools/probe-whp.ps1 -ProbePartition` with its JSON and exit code — partition and vCPU setup and cleanup |
 | Candidate identity | The candidate archive hash, both executables' hashes, the licence's presence, and the full package verifier |
 | Build | The candidate's source, configured and built in Release from the kit's git archive |
-| Release suite | The **complete** Release CTest suite on real WHP, with the full output and a JUnit record, and the focused lifecycle, isolation, negative-I/O, worker-failure and supervisor-death results from that same build |
+| Release suite | The Release CTest suite on real WHP; JUnit names and count must exactly match the registry derived from the frozen candidate CMake file, including the optional Python test. A missing prerequisite or test fails qualification. |
 | Candidate drills | The negative-guest campaign, the recovery drill and the smoke check run against the **frozen candidate executable** |
 | Verdict | A bundle with `sha256sums.txt` and `host-b-verdict.json` |
 
@@ -89,8 +93,9 @@ intake anticipated exactly this.
 
 ## Acceptance
 
-The qualification closes the two-host gate when all of the following hold, and the
-release owner reviews and approves or rejects host B explicitly:
+The instrument reports technical checks only. It sets `qualified_host_b=false`;
+the two-host gate closes only after the owner confirms that the recorded
+machine is the approved row B host and approves its evidence:
 
 1. every instrument step is `ok` and the verdict is `passed`;
 2. the complete Release suite passed on real WHP with zero failures, errors and
@@ -101,7 +106,9 @@ release owner reviews and approves or rejects host B explicitly:
 4. the candidate archive, its executables and its licence verified against the
    recorded hashes;
 5. the evidence bundle's `sha256sums.txt` matches its files;
-6. the owner has approved host B in the [release contract](release-contract.md).
+6. the owner confirms that the recorded machine matches approved row B in the
+   [release contract](release-contract.md), reviews the evidence, and records a
+   separate qualification decision for that row.
 
 **One host running twice does not satisfy the two-host gate.** Until step 6
 happens, gates 1 and 3 of the checklist stay open.

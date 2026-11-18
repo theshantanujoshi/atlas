@@ -74,8 +74,8 @@ return code, so a pass always means the test ran.
 | `benchmark_integrity` | policy;benchmark | 15 | `tests/benchmark-integrity-tests.ps1` | Mutated CSV and forged summaries are rejected by the acceptance check |
 | `benchmark_summary` | policy;benchmark | 30 | `tests/test_summarize_benchmark.py` | Summarizer regression cases (missing first output, conflicting batch wall time) |
 | `package_verifier` | policy;package | 60 | `tests/package-verifier-tests.ps1` | `verify-release-package.ps1` accepts a valid package and rejects duplicate, hidden failed/error/skipped cases |
-| `github_unit` | policy;integration | 120 | `tests/integration/atlasgithub.unit.ps1` | 116 GitHub integration unit cases: signatures, policy, job journal, state machine, API client, adapter protocol and recovery logic against a local mock; no supervisor or WHP |
-| `github_pipeline` | hardware;integration | 420 | `tests/integration/atlasgithub.pipeline.ps1 -SupervisorPath <exe>` | 37 live cases: real service, named pipe, supervisor, worker and WHP guest, with a mock GitHub API; signed delivery through Check Run, duplicates, outages, cancellation and process-loss recovery |
+| `github_unit` | policy;integration | 120 | `tests/integration/atlasgithub.unit.ps1` | 134 GitHub integration unit cases: signatures, policy, job journal, state machine, API client, adapter protocol and recovery logic against a local mock; no supervisor or WHP |
+| `github_pipeline` | hardware;integration | 420 | `tests/integration/atlasgithub.pipeline.ps1 -SupervisorPath <exe>` | 38 live cases: real service, named pipe, supervisor, worker and WHP guest, with a mock GitHub API; signed delivery through Check Run, duplicates, outages, cancellation and process-loss recovery |
 
 With Python available, fourteen tests carry the `policy` label and run without WHP; seventeen require it.
 `tests/fixtures/two-ready-vms.txt` is input for the `cli` test. The fake worker
@@ -202,7 +202,7 @@ output.
 | `tests/soak-harness-tests.ps1 -Executable <exe>` and `tests/soak-acceptance.ps1 -EvidenceDirectory <dir>` | Harness self-test and acceptance check | The self-test runs a one-cycle soak against the candidate |
 | `tools/check-doc-links.ps1 [-Root <repo>] [-IncludeArchived]` | Validates every relative Markdown link and anchor | Not a CTest; run it before a pull request that changes documentation |
 | `tools/host-b-qualification-kit.ps1 -CandidateArchive <zip> -CandidateCommit <sha> -OutputDirectory <dir>` | Assembles the host B qualification kit: the candidate's source archive, the verified candidate, the qualification script and an operator README | Run on the release machine; the kit then travels to host B |
-| `tools/host-b-qualification.ps1 -KitDirectory <dir> [-WorkDirectory <dir>] [-SkipBuild] [-InstallPowerShell]` | Runs the host B qualification on host B: host identity, toolchain, WHP probe, candidate identity, build, the complete Release suite on real WHP, focused hardware cases, candidate drills, evidence bundle and a verdict | Not a CTest; see the [host B qualification guide](host-b-qualification.md) |
+| `tools/host-b-qualification.ps1 -KitDirectory <dir> -ExpectedKitSha256 <owner-supplied-hash> -ExpectedCandidateCommit <owner-approved-commit> [-WorkDirectory <fresh-dir>]` | Verifies the independently rooted kit and candidate identity, then runs host B technical checks: identity, toolchain, WHP probe, fresh build, exact frozen-candidate Release suite on real WHP, focused hardware cases, candidate drills and evidence verdict. Requires separate owner host-identity approval. `-VerifyKitOnly` checks transfer integrity without qualifying a host. | Not a CTest; see the [host B qualification guide](host-b-qualification.md) |
 | `hybrid_benchmark.exe` with `tools/summarize-benchmark.py` | Benchmark measurement and summary | See the [benchmarking guide](benchmarking.md) |
 
 ## Evidence retention

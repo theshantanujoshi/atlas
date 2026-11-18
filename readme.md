@@ -16,8 +16,10 @@ a simulator.
 > seven-day restricted-release qualification ended in an evidence-based **NO-GO**
 > decision, and that decision is unchanged. The formal 24-hour soak qualification
 > was not completed, so that gate is not independently demonstrated. See
-> [Project status](#project-status) and the
-> [final audit (2026-11-12)](docs/results/final-release-audit-2026-11-12.md).
+> [current release gates](docs/release-gate-current.md) for the present
+> engineering assessment. Dated audit and test records describe the exact
+> earlier code and artifacts they name; the audit remediation has
+> no new release qualification evidence.
 
 ## Why it exists
 
@@ -78,7 +80,7 @@ GitHub Actions or other external workloads inside guests.
 | Operating-system boot | Guests start at a fixed entry point with no firmware or bootloader |
 | Storage, networking, device passthrough | The only device is scalar byte output on port `0xE9` |
 | Multiple vCPUs, snapshots, live migration, persistence | One vCPU per VM; state exists only for the supervisor's lifetime |
-| Remote or multi-user management | A local CLI with a single trusted operator; there is no listener or authentication |
+| Remote or multi-user management in the base supervisor | The supervisor has a local CLI with a single trusted operator; the separate, development-only GitHub integration has a bounded webhook listener and its own trust model |
 | A security sandbox | Workers run with the operator's full Windows token; jobs control lifetime, not privilege |
 
 The authoritative list, with the reasoning behind each limit, is in
@@ -182,7 +184,7 @@ is in [the 10-day stress series](docs/stress-testing-10-day-series.md).
 | Area | State |
 |---|---|
 | Implemented and tested | VM lifecycle, guest memory policy, bounded console I/O, worker supervision and job containment, supervisor–worker protocol and reply validation, structured diagnostics, benchmark harness |
-| Verified on hardware | 14 real-WHP CTests on the reference host (the full 26-test suite passes), plus an accelerated stress run of 295 iterations (600 complete VM lifecycles, 320 start/stop cycles, 60 fault-injection runs, 10 forced supervisor deaths) with zero failures and zero orphans |
+| Verified on hardware | 17 real-WHP CTests on the reference host (the full 31-test suite passes), plus an accelerated stress run of 295 iterations (600 complete VM lifecycles, 320 start/stop cycles, 60 fault-injection runs, 10 forced supervisor deaths) with zero failures and zero orphans |
 | Qualified for release | **Nothing.** The release decision is NO-GO |
 | Experimental | The `loop`, `io-*`, `wrong-result`, `write-code`, `execute-data` and `unmapped-*` payloads are fault and cancellation fixtures, not business workloads |
 | Planned | Future work is listed in the [roadmap](docs/roadmap.md); none of it is implemented |

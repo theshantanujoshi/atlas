@@ -38,6 +38,11 @@ int hybrid::worker_main() {
             reply.snapshot.result.diagnostic.resize((std::min)(reply.snapshot.result.diagnostic.size(), std::size_t(4096)));
             const auto body = wire::encode_reply(reply);
             detail::write_frame(output, command, body, wire::reply_limit);
+            // A failed WHP partition deletion can retain mapped guest RAM for
+            // safety. Leave this worker after publishing the failure so that
+            // process teardown releases the partition and retained RAM.
+            if (reply.snapshot.state == VmState::failed &&
+                reply.snapshot.result.failure_stage == FailureStage::cleanup) { return 1; }
             if (command == wire::Command::shutdown) { return reply.accepted ? 0 : 1; }
         }
         return 0;

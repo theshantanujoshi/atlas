@@ -27,20 +27,20 @@ $script:TerminalStates = @(
 $script:Transitions = @{
     'RECEIVED'         = @('VALIDATED', 'REJECTED')
     'VALIDATED'        = @('QUEUED', 'REJECTED')
-    'QUEUED'           = @('CHECK_CREATING', 'STARTING', 'RUNNING', 'CANCELLED', 'REJECTED', 'FAILED')
-    'CHECK_CREATING'   = @('STARTING', 'FAILED')
+    'QUEUED'           = @('CHECK_CREATING', 'STARTING', 'RUNNING', 'CANCELLED', 'REJECTED', 'FAILED', 'REPORTING_FAILED')
+    'CHECK_CREATING'   = @('STARTING', 'FAILED', 'REPORTING_FAILED')
     'STARTING'         = @('RUNNING', 'COLLECTING_RESULT', 'QUEUED', 'FAILED', 'TIMED_OUT', 'CANCELLED', 'SUPERVISOR_LOST')
     'RUNNING'          = @('COLLECTING_RESULT', 'QUEUED', 'FAILED', 'TIMED_OUT', 'CANCELLED', 'WORKER_LOST', 'SUPERVISOR_LOST')
     'COLLECTING_RESULT' = @('COMPLETED', 'FAILED', 'TIMED_OUT', 'REPORTING_FAILED', 'WORKER_LOST', 'SUPERVISOR_LOST')
     'COMPLETED'        = @('REPORTING_FAILED')
-    'REPORTING_FAILED' = @('COMPLETED', 'FAILED', 'TIMED_OUT', 'CANCELLED', 'WORKER_LOST', 'SUPERVISOR_LOST', 'REPORT_ABANDONED')
+    'REPORTING_FAILED' = @('REPORTING_FAILED', 'COMPLETED', 'REJECTED', 'FAILED', 'TIMED_OUT', 'CANCELLED', 'WORKER_LOST', 'SUPERVISOR_LOST', 'REPORT_ABANDONED')
     'REJECTED'         = @()
     'FAILED'           = @()
     'TIMED_OUT'        = @()
     'CANCELLED'        = @()
     'WORKER_LOST'      = @()
     'SUPERVISOR_LOST'  = @()
-    'REPORT_ABANDONED' = @()
+    'REPORT_ABANDONED' = @('REPORTING_FAILED')
 }
 
 function Get-AtlasJobStates {
@@ -153,6 +153,7 @@ function New-AtlasJob {
         result = $null
         failure_stage = $null
         github_check_run_id = $null
+        check_create_attempted = $false
         retry_count = 0
         cancel_requested = $false
         diagnostic_reference = $null
@@ -312,6 +313,7 @@ function Copy-AtlasJobRecord {
     foreach ($property in $Job.PSObject.Properties) {
         $values[$property.Name] = $property.Value
     }
+    if (-not $values.Contains('check_create_attempted')) { $values['check_create_attempted'] = $false }
     return [pscustomobject]$values
 }
 
@@ -323,7 +325,11 @@ function Set-AtlasJobRecord {
     )
 
     foreach ($property in $Source.PSObject.Properties) {
-        $Target.PSObject.Properties[$property.Name].Value = $property.Value
+        if ($null -eq $Target.PSObject.Properties[$property.Name]) {
+            $Target | Add-Member -NotePropertyName $property.Name -NotePropertyValue $property.Value
+        } else {
+            $Target.PSObject.Properties[$property.Name].Value = $property.Value
+        }
     }
 }
 
@@ -449,6 +455,18 @@ function Read-AtlasJournal {
                 if (-not $job.PSObject.Properties['policy_fingerprint']) {
                     $job | Add-Member -NotePropertyName policy_fingerprint -NotePropertyValue $null
                 }
+                if (-not $job.PSObject.Properties['check_create_attempted']) {
+                    # Older journals predate this explicit marker. A recovered
+                    # CHECK_CREATING (or later) record without an ID may follow
+                    # a successful POST whose response was lost. Never infer
+                    # that it is safe to create another remote Check Run.
+                    $storedCheckId = if ($job.PSObject.Properties['github_check_run_id']) {
+                        [string]$job.github_check_run_id
+                    } else { '' }
+                    $mayHavePosted = [string]$job.state -notin @('RECEIVED', 'VALIDATED', 'QUEUED') -and
+                        [string]::IsNullOrWhiteSpace($storedCheckId)
+                    $job | Add-Member -NotePropertyName check_create_attempted -NotePropertyValue $mayHavePosted
+                }
                 # A journal written before durable cancellation existed has no
                 # cancellation flag. A missing flag means "not cancelled".
                 if (-not $job.PSObject.Properties['cancel_requested']) {
@@ -528,7 +546,10 @@ function Update-AtlasJobState {
         [AllowNull()]$FailureStage,
         [AllowNull()]$CheckRunId,
         [AllowNull()]$DiagnosticReference,
-        [AllowNull()]$Note
+        [AllowNull()]$Note,
+        [switch]$MarkCheckCreateAttempt,
+        [switch]$ClearCheckCreateAttempt,
+        [switch]$ResetRetryCount
     )
 
     # The listener can add a delivery while a worker advances this same job.
@@ -537,7 +558,9 @@ function Update-AtlasJobState {
     [System.Threading.Monitor]::Enter($Job)
     try {
         $from = [string]$Job.state
-        if ($from -eq $To) { return $Job }
+        if ($from -eq $To -and -not $MarkCheckCreateAttempt -and -not $ClearCheckCreateAttempt -and
+            -not $ResetRetryCount -and
+            $null -eq $CheckRunId) { return $Job }
         if (-not (Test-AtlasJobTransition -From $from -To $To)) {
             throw "Illegal job transition from '$from' to '$To'."
         }
@@ -546,6 +569,15 @@ function Update-AtlasJobState {
         if ($null -ne $Result) { $next.result = $Result }
         if ($null -ne $FailureStage) { $next.failure_stage = $FailureStage }
         if ($null -ne $CheckRunId) { $next.github_check_run_id = $CheckRunId }
+        if ($To -eq 'CHECK_CREATING' -or $MarkCheckCreateAttempt) { $next.check_create_attempted = $true }
+        if ($ClearCheckCreateAttempt) {
+            if ($from -ne 'REPORT_ABANDONED' -or $To -ne 'REPORTING_FAILED' -or
+                -not [string]::IsNullOrWhiteSpace([string]$Job.github_check_run_id)) {
+                throw 'An uncertain Check Run create can only be cleared by manual reporting recovery.'
+            }
+            $next.check_create_attempted = $false
+        }
+        if ($ResetRetryCount) { $next.retry_count = 0 }
         if ($null -ne $DiagnosticReference) { $next.diagnostic_reference = $DiagnosticReference }
         switch ($To) {
             'QUEUED' { $next.queued_at = [DateTimeOffset]::UtcNow.ToString('o') }

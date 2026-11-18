@@ -1,6 +1,7 @@
 # Atlas GitHub integration — architecture and trust model
 
-**Status.** Implemented and tested. Every section below is labelled
+**Status.** Implemented with local test coverage; the current uncommitted
+remediation changes have not completed a real GitHub or WHP pipeline run. Every section below is labelled
 **implemented**, **tested**, **prototyped**, **planned** or **not supported**.
 A label describes what the repository actually contains, not what is intended.
 
@@ -30,8 +31,8 @@ through its documented CLI contract ([CLI reference](../cli.md)).
 | `integration/github/atlasgithub.service.psm1` | The job manager, the worker pool, the result mapping, the control pipe |
 | `integration/github/config/workloads.json` | The policy table: the only definition of what a GitHub event may run |
 | `integration/github/config/service.example.json` | A configuration with placeholders |
-| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 116 cases, local mock and fake pipe, no supervisor |
-| `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 37 cases, a real service, a real pipe, a real WHP guest |
+| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 134 cases in the latest local run, with mock API and fake pipe, no supervisor |
+| `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 38 cases, a real service, a real pipe, a real WHP guest |
 
 ## 1. The design rule
 
@@ -126,12 +127,27 @@ TLS-terminating reverse proxy:
 - accepts only `Content-Length` bodies (no chunked transfer encoding);
 - requires `POST`, `X-GitHub-Event`, `X-GitHub-Delivery`, `X-Hub-Signature-256`;
 - computes HMAC-SHA256 over the **raw** body bytes and compares in constant time;
-- answers `202` for an accepted delivery, `400` for invalid input and `503` if a
-  later step fails after durable acceptance, then stops ingress for recovery;
+- answers `202` only after a workload job is durable and queued (or for a duplicate/ignored event), `400` for invalid input, `409` for a conflicting logical job identity, and `503` when capacity or local persistence is unavailable; a capacity rejection is not journalled;
 - never executes a workload inside the request.
 
 The service never blocks on a workload: the handler validates, creates the job,
 enqueues it and returns. Execution happens on the worker pool's own runspaces.
+The listener processes one HTTP connection at a time with a 10-second head and
+10-second body read limit. A slow-connection flood can still delay legitimate
+deliveries; a reviewed reverse proxy with connection and rate limits is required
+for public ingress. GitHub delivery redelivery after a non-2xx response is an
+operator action to verify; this service does not presume automatic retries.
+
+An accepted workload that fails before Check Run creation keeps a durable
+failure result in `REPORTING_FAILED`. Recovery attempts to create or locate its
+Check Run and publish a terminal failure without re-executing the guest. Before
+a non-idempotent Check Run POST, it journals a create-attempt marker. If the POST
+outcome is uncertain, it searches GitHub and does not blindly create a second
+run. After bounded reporting retries, `REPORT_ABANDONED` retains the result and
+requires an operator retry through the authenticated local `retry-report`
+control verb. Clearing an uncertain create marker requires independent operator
+confirmation that no remote run exists. A 202 therefore means durable local
+acceptance, not a guarantee that GitHub has already received a terminal result.
 
 **Tested.** A tampered body, the wrong secret, a missing or malformed
 signature header, an event outside the allowlist, a body larger than the
@@ -265,14 +281,27 @@ delay after another failure up to fifteen minutes. Restart reconciliation
 also tries pending reports; the in-memory delay schedule resets on restart.
 Both use the same Check Run ID. Repeated API failure leaves the result pending,
 never success.
+After `jobs.max_report_attempts` attempts (60 by default, bounded 1..100000)
+the job moves to `REPORT_ABANDONED` with its durable result intact: the service
+stops retrying, the journal says plainly that GitHub was
+never told, and the Check Run for that commit keeps whatever incomplete state
+GitHub already holds - it is never concluded as success. An operator reading
+the journal therefore sees the difference between "retrying" (`REPORTING_FAILED`)
+and "given up telling GitHub" (`REPORT_ABANDONED`). `REPORT_ABANDONED` is
+automatic-retry terminal, not unrecoverable: the authenticated local
+`retry-report` control verb may return it to `REPORTING_FAILED` for one more
+reporting pass, and no path from either state concludes as success.
 Each reporting pass makes at most one attempt per required GitHub API call,
 with a five-second request timeout; the background manager remains synchronous
 and may spend time in those calls before checking worker runspaces again.
 
 Any transition not in the table is rejected. `CHECK_CREATING` is journalled
-before the non-idempotent GitHub POST. On restart, Atlas searches for a
-matching queued run; if none is visible, it fails the job without posting
-again. A job in `STARTING` or `RUNNING` is reconciled against the adapter's
+before the non-idempotent GitHub POST, and the create-attempt marker is set
+with it. On restart, a job with an uncertain create searches GitHub for a
+matching run and does not post a second one; the job stays recoverable in
+`REPORTING_FAILED` rather than being failed blind, and clearing the marker
+requires operator confirmation that no remote run exists. A job in `STARTING`
+or `RUNNING` is reconciled against the adapter's
 `inspect` verb. There is no ambiguous guest-running state.
 
 **Failure stages.** A job's `failure_stage` names where it failed. A failure
@@ -286,7 +315,7 @@ came from the integration itself uses one of the integration's own stages:
 | `github_api` | A GitHub API call failed, or the installation could not be confirmed |
 | `github_authorization` | The installation does not cover the repository |
 | `atlas_adapter` | The Atlas adapter did not answer, or refused the workload |
-| `queue` | The queue was full, so the job was rejected rather than queued without bound |
+| `queue` | Historical only: the queue was full and the job was rejected. Since the capacity change above, a full queue answers 503 before any job exists, so no new journal record carries this stage; it remains in the accepted vocabulary for journals written earlier |
 | `guest_result` | The guest finished, but its result did not match the policy's expectation |
 
 **One property that the state machine had to be written to preserve.** A
@@ -477,7 +506,7 @@ and never raises them.
 | Control | Value | Where enforced |
 |---|---|---|
 | Concurrent Atlas jobs | `max_concurrent`, 4 by default, at most 8 | Configuration and worker pool |
-| Queue capacity | `max_queue`, 16 by default, at most 64 | Configuration and webhook handler; a full queue rejects the job with the failure stage `queue` |
+| Queue capacity | `max_queue`, 16 by default, at most 64 | Configuration and webhook handler; a full queue answers **503 Service Unavailable** *before* any job is created or journalled, so the delivery is not deduplicated and GitHub or an operator may redeliver it once capacity returns - no job and no Check Run exist for the rejected delivery |
 | Startup recovery admission | At most `max_queue + max_concurrent` jobs | Startup refuses an oversized recovered backlog before enqueueing it |
 | Per-job timeout | Policy `job_timeout_ms`, greater than the guest deadline and at most 120,000 ms | Policy loader and job worker |
 | Guest RAM | 1 MiB per workload | Policy table, then Atlas's own validation |

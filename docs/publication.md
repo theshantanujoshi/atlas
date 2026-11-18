@@ -30,21 +30,27 @@ route that exposes the repository:
 pwsh -NoProfile -File tools/Test-PublicationContent.ps1
 ```
 
-At the time of writing it scans 315 text files and reports 16 findings:
+As of 2026-11-17 it scans 357 text files and reports 19 findings:
 
-- **Host identifier.** The approved host name appears in dated evidence under
-  `docs/results/`, in `tasks/todo.md`, and in supporting JSON/XML records. The
-  evidence policy says dated records are never edited, so publishing them
-  unchanged would disclose the host name. The scanner masks the value in its
-  output; do not copy it into a public document.
-- **Synthetic security identifiers.** Two test cases in
-  `tests/integration/atlasgithub.unit.ps1` use a made-up Windows SID. It is not
-  a real account identifier, but it is reported for review.
-- **No credentials or personal contact addresses found.** The scanner found no
-  private key, GitHub token, AWS key, personal email address or user-profile
-  path in the scanned text. It ignores GitHub noreply attribution addresses.
-  This is a pattern scan, not a proof that history or binary artifacts are
-  clean.
+- **Host identifier (14 findings).** The approved host name appears in dated
+  evidence under `docs/results/`, in `tasks/todo.md`, and in supporting
+  JSON/XML records. The evidence policy says dated records are never edited, so
+  publishing them unchanged would disclose the host name. The scanner masks the
+  value in its output; do not copy it into a public document.
+- **Personal contact address (1 finding).** `publication/landing.md` carries a
+  real personal email address on its support line. Publication.md previously
+  described that line as a placeholder; it is not one. Redacting it to a
+  placeholder or keeping it as the published contact is an owner decision —
+  see the pre-publication checklist below.
+- **Synthetic identifiers (4 findings).** Two test cases in
+  `tests/integration/atlasgithub.unit.ps1` use a made-up Windows SID, and two
+  more assert rejection of a URL carrying `user:secret@` userinfo, which the
+  pattern reads as an address. None is a real account or contact; they are
+  reported for review and accepted as synthetic.
+- **No credentials found.** The scanner found no private key, GitHub token or
+  AWS key in the scanned text. It ignores GitHub noreply attribution
+  addresses. This is a pattern scan, not a proof that history or binary
+  artifacts are clean.
 
 The scanner does not inspect ZIP contents, git history, issue/PR text, package
 metadata or compiled binaries. `docs/results/day-5-t7-guest-raw.zip` and
@@ -117,7 +123,10 @@ when the owner does not want to publish the documentation set. It does not
 satisfy a request for public technical documentation.
 
 A draft is in [`publication/landing.md`](../publication/landing.md). It is not
-published and contains a support-address placeholder.
+published. Its support line currently holds a real personal email address, not
+the placeholder this document previously claimed; keeping it as the published
+contact or replacing it with a placeholder is an owner decision recorded in
+the scanner findings above.
 
 ## Pre-publication checks
 

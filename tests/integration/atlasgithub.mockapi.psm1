@@ -105,6 +105,8 @@ function Start-AtlasMockGitHubApi {
                 $status = 200
                 $payload = '{}'
                 $extraHeaders = ''
+                $declaredLength = $null
+                $omitLength = $false
                 $failureApplies = ($null -ne $State.failure_mode -and $State.failure_count -gt 0)
                 if ($failureApplies -and -not [string]::IsNullOrWhiteSpace([string]$State.failure_method)) {
                     $failureApplies = ($requestLine[0] -eq $State.failure_method)
@@ -116,6 +118,22 @@ function Start-AtlasMockGitHubApi {
                     $State.failure_count--
                     $status = $State.failure_status
                     $payload = '{"message":"mock failure"}'
+                } elseif ($requestLine[1] -eq '/oversize-announced') {
+                    # Announce more than the client limit without sending the
+                    # body. A bounded client rejects from headers immediately;
+                    # a buffering client waits for an impossible full body.
+                    $payload = ''
+                    $declaredLength = 2097152
+                } elseif ($requestLine[1] -eq '/oversize-not-found') {
+                    # Even a 404 cannot mean absence when its body violates
+                    # the transport bound.
+                    $status = 404
+                    $payload = ''
+                    $declaredLength = 2097152
+                } elseif ($requestLine[1] -eq '/oversize-streamed') {
+                    # Exercise the read limit when no Content-Length exists.
+                    $payload = 'x' * 1048577
+                    $omitLength = $true
                 } elseif ($requestLine[1] -eq '/redirect-test') {
                     # A redirect must never be followed: the Authorization
                     # header would travel to the new origin. The test asserts
@@ -212,7 +230,9 @@ function Start-AtlasMockGitHubApi {
                         $payload = $run | ConvertTo-Json -Compress -Depth 6
                     }
                 }
-                $response = "HTTP/1.1 $status OK`r`nContent-Type: application/json`r`n$($extraHeaders)Content-Length: $($payload.Length)`r`nConnection: close`r`n`r`n$payload"
+                $contentLength = if ($null -eq $declaredLength) { $payload.Length } else { $declaredLength }
+                $lengthHeader = if ($omitLength) { '' } else { "Content-Length: $contentLength`r`n" }
+                $response = "HTTP/1.1 $status OK`r`nContent-Type: application/json`r`n$($extraHeaders)$($lengthHeader)Connection: close`r`n`r`n$payload"
                 $bytes = [System.Text.Encoding]::UTF8.GetBytes($response)
                 $stream.Write($bytes, 0, $bytes.Length)
                 $stream.Flush()
