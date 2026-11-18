@@ -108,8 +108,9 @@ webhook bodies, host names, personal email addresses or unredacted logs.
 5. Submit through the form linked from the program page.
 6. Record the submission date, confirmation, any request for more information,
    and the decision in a dated note. Do not record credentials.
-7. If GitHub asks for a public URL, decide whether to publish the landing page
-   or documentation first; see [publication readiness](../publication.md).
+7. If GitHub asks for a public URL, decide whether to publish a landing page
+   or documentation first; no draft exists, so writing one would be a new
+   owner-approved step. See [publication readiness](../publication.md).
 
 ## After submission
 

@@ -30,18 +30,22 @@ route that exposes the repository:
 pwsh -NoProfile -File tools/Test-PublicationContent.ps1
 ```
 
-As of 2026-11-17 it scans 357 text files and reports 19 findings:
+As of 2026-11-18 it scans 359 text files and reports 19 findings, **all of them
+owner-accepted** (decisions recorded 2026-11-18):
 
-- **Host identifier (14 findings).** The approved host name appears in dated
+- **Host identifier (15 findings).** The approved host name appears in dated
   evidence under `docs/results/`, in `tasks/todo.md`, and in supporting
-  JSON/XML records. The evidence policy says dated records are never edited, so
+  JSON/XML records, including the attempt-3 outcome record's quotation of the
+  Windows event log. The evidence policy says dated records are never edited, so
   publishing them unchanged would disclose the host name. The scanner masks the
   value in its output; do not copy it into a public document.
-- **Personal contact address (1 finding).** `publication/landing.md` carries a
-  real personal email address on its support line. Publication.md previously
-  described that line as a placeholder; it is not one. Redacting it to a
-  placeholder or keeping it as the published contact is an owner decision —
-  see the pre-publication checklist below.
+  **Owner decision (2026-11-18): keep the host names as they are**; accepted
+  for any future publication route.
+- **Personal contact address (resolved 2026-11-18).** The finding was a real
+  personal email address on `publication/landing.md`'s support line. The owner
+  decided to delete that unpublished draft, so the address is no longer present
+  anywhere in the scanned tree. No replacement contact is recorded; a future
+  publication would add the owner-supplied address at that time.
 - **Synthetic identifiers (4 findings).** Two test cases in
   `tests/integration/atlasgithub.unit.ps1` use a made-up Windows SID, and two
   more assert rejection of a URL carrying `user:secret@` userinfo, which the
@@ -62,6 +66,10 @@ Two further review items are not pattern findings:
 - Personal names appear in the release ledger, the release contract's host row,
   evidence records and commit attribution. Publishing the repository exposes
   them; the owner should decide whether that is acceptable.
+  **Owner decision (2026-11-18): keep them.** The host identifier findings
+  (15) stay as they are - dated evidence is never edited - and Devaansh
+  Pathak's name is preserved as a contributor credit. Accepted by the owner
+  for any future publication route.
 - `.agents/`, `docs/superpowers/` and `tasks/` contain internal agent guidance,
   plans and the task ledger. They are not public-facing documentation and should
   be excluded from a curated export or reviewed before a repository visibility
@@ -79,7 +87,11 @@ caches and search indexes may retain content after a visibility change.
 
 Before changing visibility:
 
-1. Resolve or explicitly accept every scanner finding. If the host identifier
+1. Resolve or explicitly accept every scanner finding. **All 19 current
+   findings are owner-accepted (2026-11-18):** the 15 host-identifier findings
+   stay by the evidence policy, the 4 synthetic identifiers are not real
+   accounts, and the personal contact address finding was resolved by deleting
+   the landing draft. If the host identifier
    may not be published, do not choose this route without an owner exception to
    the evidence policy or a plan to exclude those records.
 2. Review history for credentials and personal data:
@@ -122,11 +134,13 @@ publishing it). This is enough for a public App homepage or program application
 when the owner does not want to publish the documentation set. It does not
 satisfy a request for public technical documentation.
 
-A draft is in [`publication/landing.md`](../publication/landing.md). It is not
-published. Its support line currently holds a real personal email address, not
-the placeholder this document previously claimed; keeping it as the published
-contact or replacing it with a placeholder is an owner decision recorded in
-the scanner findings above.
+**No draft exists (owner decision, 2026-11-18).** The Route C draft that lived
+in `publication/landing.md` was deleted: it was never published or reachable by
+anyone, and under the current keep-work-local direction neither a public App
+registration nor a Developer Program application is pending. The personal
+contact address it carried is therefore no longer in the tree. If Route C is
+ever taken, write the page fresh, run it past the pre-publication checks below,
+and add the owner-supplied support address at publication time.
 
 ## Pre-publication checks
 
