@@ -31,8 +31,8 @@ return code, so a pass always means the test ran.
   configuring with `BUILD_TESTING=ON` (the default) stops with an error when
   `pwsh` 7 or newer is not found.
 - Python 3 for `benchmark_summary`. If CMake cannot find an interpreter it
-  prints a warning and does not register that test (the suite then has 30
-  tests instead of 31).
+  prints a warning and does not register that test (the suite then has 31
+  tests instead of 32).
 - For `hardware` tests: a Windows x64 host with Windows Hypervisor Platform
   enabled and functional. Run `pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition`
   first; it must exit 0. The probe creates and deletes an empty partition and
@@ -54,6 +54,7 @@ return code, so a pass always means the test ran.
 | `soak_installer` | policy;soak | 60 | `tests/soak-supervisor-install-tests.ps1 -Installer tools/soak-supervisor-install.ps1` | Removal needs no executable and leaves no logon hook; installation without `-Executable` or `-ExpectedSha256` is rejected; a rejected installation creates no logon hook |
 | `guest_exit_fuzz` | hardware;fuzz | 900 | `tests/guest-exit-fuzz-tests.ps1 …` | The negative guest-exit matrix: every fault fixture fails at `run` with its own diagnostic, never with a timeout and never with an orphan worker (wraps `tools/fuzz-guest-exits.ps1` at 64/1024/16384 KiB) |
 | `doc_links` | policy;documentation | 180 | `tools/check-doc-links.ps1 -Root <repo>` | Every relative Markdown link and anchor in the repository resolves |
+| `publication_content` | policy;documentation | 180 | `tools/Test-PublicationContent.ps1 -Path <repo>` | No credential, contact or host-identifier finding unless the owner has accepted that exact `path|kind|masked-value` in `tools/publication-accepted-findings.txt`; a stale, duplicate or malformed acceptlist entry also fails |
 | `workers` | hardware;process | 45 | `worker_tests` | Distinct worker processes and partitions; restart; concurrent wait/stop; deadline; benchmark checksum; resource metrics; idle reconfiguration |
 | `worker_faults` | hardware;process | 60 | `worker_tests faults` | Malformed, oversized, truncated, mismatched, rejected, silent and exiting workers; malformed requests to the real worker; launch-failure handle leaks; abrupt worker death beside a surviving VM; repeated create/shutdown |
 | `worker_terminal_replies` | policy;process | 15 | `worker_tests terminal-replies` | Supervisor rejection of false or inconsistent terminal replies from `worker_fixture.exe` |

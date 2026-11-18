@@ -1,0 +1,41 @@
+# Owner-accepted publication findings - tools/publication-accepted-findings.txt
+#
+# Each non-comment line accepts one finding of the publication scanner
+# (tools/Test-PublicationContent.ps1) for the CTest gate publication_content:
+#
+#     relative\path.ext|kind|masked-value
+#
+# One entry covers every occurrence of that exact key in that file, so line
+# numbers may shift without invalidating it. A finding that is not listed here
+# fails the scan; an entry that no longer matches any finding is stale and
+# fails the scan too, so this file always describes what actually exists.
+# To accept a new finding: run the scanner, copy the reported path, kind and
+# masked value into a new line, and have the owner approve it in review.
+#
+# Accepted by the release owner on 2026-11-18:
+# - Host identifier findings (15): the approved host name stays in dated
+#   evidence under docs/results/, in tasks/todo.md and in supporting
+#   JSON/XML records; the evidence policy says dated records are never edited.
+# - Synthetic identifiers (4 findings, 2 entries below): a made-up Windows SID
+#   and a user:secret@ userinfo URL in unit tests; neither is a real account
+#   or contact address.
+# The former personal contact address finding was resolved by deleting the
+# unpublished publication/landing.md draft; no entry exists for it.
+
+docs\results\candidate-soak-attempt3-outcome-2026-11-18.md|machine-name|LAPT...8T
+docs\results\day-3-t5-agent-tabletop.json|machine-name|LAPT...8T
+docs\results\day-3-t5-devaansh-owner-submitted-tabletop-review.md|machine-name|LAPT...8T
+docs\results\day-3-t5-operator-tabletop.json|machine-name|LAPT...8T
+docs\results\day-5-t7-fuzz-report.md|machine-name|LAPT...8T
+docs\results\day-6-t10-host-a-benchmark-report.md|machine-name|LAPT...8T
+docs\results\day-6-t9-soak-report.md|machine-name|LAPT...8T
+docs\results\day-6-t10-host-a-2026-10-31\metadata-before.json|machine-name|LAPT...8T
+docs\results\host-b-kit-validation-2026-11-12\ctest-results.xml|machine-name|LAPT...8T
+docs\results\host-b-kit-validation-2026-11-12\host-b-verdict.json|machine-name|LAPT...8T
+docs\results\host-b-kit-validation-2026-11-12\host-metadata.json|machine-name|LAPT...8T
+docs\results\rem1-benchmark-2026-11-12\benchmark-start.json|machine-name|LAPT...8T
+docs\results\rem4-rollback-2026-11-12\ctest-results.xml|machine-name|LAPT...8T
+docs\results\rem4-rollback-2026-11-12\rollback-drill.json|machine-name|LAPT...8T
+tasks\todo.md|machine-name|LAPT...8T
+tests\integration\atlasgithub.unit.ps1|windows-sid|S-1-...01
+tests\integration\atlasgithub.unit.ps1|email-address|secr...om

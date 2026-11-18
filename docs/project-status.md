@@ -161,7 +161,7 @@ dated records or governed documents:
   (267 ms and 185 ms).
 - The ledger and the Day 7 archive report cite a 24/24 test run that has no
   retained log; the decision record cites 23/23. The latest retained full-suite
-  logs show 19/19. The current suite registers 31 tests (30 without Python),
+  logs show 19/19. The current suite registers 32 tests (31 without Python),
   including the two additive GitHub integration suites described in
   [the testing guide](testing-guide.md).
 - The soak and T10 reports each say their task "remains open"; the ledger later

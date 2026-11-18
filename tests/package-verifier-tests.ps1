@@ -21,7 +21,8 @@ $requiredRegistryTests = @(
     'supervisor_death', 'recovery_drill', 'recovery_tabletop',
     'whp_probe_contract', 'benchmark_schema', 'benchmark_acceptance',
     'benchmark_integrity', 'package_verifier', 'github_unit', 'github_pipeline',
-    'adversarial', 'soak_harness', 'soak_installer', 'guest_exit_fuzz', 'doc_links'
+    'adversarial', 'soak_harness', 'soak_installer', 'guest_exit_fuzz', 'doc_links',
+    'publication_content'
 )
 $requiredPayload = @(
     'bin/hybrid_vmm.exe', 'bin/hybrid_benchmark.exe',
@@ -165,7 +166,7 @@ $thin = Invoke-Verification (New-Archive -Name 'thin-registry' -SecondCase 'wire
 if ($thin.exit -eq 0 -or $thin.output -notmatch 'release-critical') {
     throw "A package whose registry omits a release-critical test was accepted: $($thin.output)"
 }
-foreach ($newGate in @('adversarial', 'soak_harness', 'soak_installer', 'guest_exit_fuzz', 'doc_links')) {
+foreach ($newGate in @('adversarial', 'soak_harness', 'soak_installer', 'guest_exit_fuzz', 'doc_links', 'publication_content')) {
     $omitted = @($requiredRegistryTests | Where-Object { $_ -ne $newGate })
     $result = Invoke-Verification (New-Archive -Name "without-$newGate" -SecondCase 'wire' -RegistryTests $omitted)
     if ($result.exit -eq 0 -or $result.output -notmatch 'release-critical') {
