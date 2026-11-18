@@ -85,3 +85,18 @@ until it completes: a launch is not a duration measurement, and no host-restart
 drill has been armed or performed. The earlier "in progress" and "armed"
 wording in the dated table above refers to the 2026-11-12 attempt and is not
 the current state.
+
+**2026-11-18 update:** That third attempt **ended after 18 h 55 min 29 s**
+(2026-11-17T05:59:58Z to 2026-11-18T00:55:27Z) when the host lost AC power and
+Windows shut down; it wrote no `result.json`, so it closed no gate. See the
+[outcome record](results/candidate-soak-attempt3-outcome-2026-11-18.md). The
+attempt set the longest run on this candidate (1,488 batches, 0 harness
+failures) but is 5 h 4 min 31 s short of the 1440-minute requirement, and the
+in-progress wording above is now historical. **The release owner then decided
+not to re-attempt the 24-hour soak locally** - the host's power supply has cut
+short every attempt - so gate 4 stays **Fail** and REM-3 is *owner-deferred*,
+not in progress. Closing gate 4 would require an environment that can hold a
+continuous 24-hour window (or an explicit contract change), not another
+attempt here. Separately, PR #35 was merged on 2026-11-18 after its
+`whp-hardware` check passed on this host; that is correctness evidence for the
+merge, not reliability evidence for gate 4.
