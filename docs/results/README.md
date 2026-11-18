@@ -8,6 +8,7 @@ source, executable, host and date it names.
 
 | Evidence | Scope |
 |---|---|
+| [2026-11-18 final campaign report](final-report-2026-11-18.md) | The campaign's §1–§24 release-qualification report at merged HEAD `91c84a6`: verdict **NO-GO**, driven by qualification evidence and environmental gates, not by engineering correctness. Supersedes `final-report-2026-11-16.md` for repository state, test results, soak results and the contract matrix; the 11-16 report is retained unmodified. |
 | [2026-11-18 attempt 3 soak outcome](candidate-soak-attempt3-outcome-2026-11-18.md) | Outcome of the third current-hash soak attempt: 18 h 55 min 29 s, 1,488 batches, 0 harness failures, ended by host power loss with no `result.json`; closes no gate. Records the owner's 2026-11-18 decision not to re-attempt the 24-hour soak locally. |
 | [2026-11-17 soak record](candidate-soak-2026-11-17.md) | Launch record for an attempted current-hash soak; superseded by the attempt 3 outcome record above. No completed 24-hour result or reboot drill is claimed here. |
 | [2026-11-15 corrected candidate CTest](candidate-ctest-2026-11-15-realhalt.log) | Retained host-A Release suite for the named earlier executable. |

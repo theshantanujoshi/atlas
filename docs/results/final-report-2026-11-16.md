@@ -1,5 +1,13 @@
 # ATLAS FULL-SYSTEM SOAK & ADVERSARIAL AUDIT
 
+> **Superseded 2026-11-18.** This report was written while a soak was still
+> in progress. Its §15 (soak results), §18 (contract matrix) and §23 (verdict)
+> are superseded by [`final-report-2026-11-18.md`](final-report-2026-11-18.md),
+> which reflects the attempt 3 outcome (18 h 55 min 29 s, ended by host power
+> loss), the owner's 2026-11-18 decision not to re-attempt the 24-hour soak on
+> this host, and PRs #35/#36 merged with post-merge validation. The text below
+> is retained unmodified as dated evidence for the exact time it names.
+
 Campaign report — 2026-11-16. Snapshot time for all live figures:
 **2026-11-16 08:55 UTC (14:25 IST)**. Every duration below is an actually
 observed duration; no duration is estimated or projected unless explicitly
