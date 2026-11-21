@@ -315,9 +315,9 @@ function Test-AtlasRepositoryAuthorized {
     the installation that the delivery named must be the installation that
     GitHub reports for that repository.
 
-    The answer is cached briefly, because a delivery is not a rare event and
-    the check must not be on the request path. The window is short enough
-    that removing the App from a repository takes effect within a minute.
+    Normal delivery admission can cache this answer briefly so the external
+    request path does not need a second API call. Recovery and Check Run
+    reporting pass CacheSeconds=0 and always ask GitHub again.
 
     The check fails closed. It reports one of three outcomes:
 
@@ -657,7 +657,7 @@ function Invoke-AtlasJobExecution {
     $appJwt = New-AtlasAppJwt -PrivateKeyPath $privateKeyPath -AppId $appId
     $authority = Test-AtlasRepositoryAuthorized -InstallationId ([string]$Job.installation_id) `
         -RepositoryFullName ([string]$Job.repository_full_name) -Config $Config -Token $appJwt `
-        -CacheSeconds (Get-AtlasInstallationCacheSeconds -Config $Config)
+        -CacheSeconds $(if ($reattaching) { 0 } else { Get-AtlasInstallationCacheSeconds -Config $Config })
     if (-not $authority.authorized) {
         if ($guestMayExist) {
             $null = Remove-AtlasGuestForResult -PipeName ([string]$atlas.pipe_name) `
@@ -1005,15 +1005,20 @@ function Complete-AtlasJobReport {
             [string]$repository.full_name -ine [string]$Job.repository_full_name) {
             throw 'The repository identity no longer matches GitHub.'
         }
+        # Installation access can be revoked while a guest is running or
+        # while its durable result waits for GitHub. Recheck the grant before
+        # every report, including retries for an existing Check Run.
+        $jwt = New-AtlasAppJwt -PrivateKeyPath $privateKeyPath -AppId $appId
+        $authority = Test-AtlasRepositoryAuthorized -InstallationId ([string]$Job.installation_id) `
+            -RepositoryFullName ([string]$Job.repository_full_name) -Config $Config -Token $jwt `
+            -CacheSeconds 0
+        if (-not $authority.authorized) {
+            throw 'The App installation no longer covers this repository.'
+        }
         if ([string]::IsNullOrWhiteSpace([string]$CheckRunId)) {
             # A job accepted by the webhook may fail before Check creation.
             # Recover reporting without re-executing the guest. A prior POST
             # is never repeated when its outcome is uncertain.
-            $jwt = New-AtlasAppJwt -PrivateKeyPath $privateKeyPath -AppId $appId
-            $authority = Test-AtlasRepositoryAuthorized -InstallationId ([string]$Job.installation_id) `
-                -RepositoryFullName ([string]$Job.repository_full_name) -Config $Config -Token $jwt `
-                -CacheSeconds 0
-            if (-not $authority.authorized) { throw 'The App installation cannot report to this repository.' }
             $attempted = $null -ne $Job.PSObject.Properties['check_create_attempted'] -and
                 [bool]$Job.check_create_attempted
             $found = Find-AtlasCheckRunByJobId -RepositoryFullName ([string]$Job.repository_full_name) `
@@ -1335,7 +1340,7 @@ function Get-AtlasReportAttemptLimit {
     param([Parameter(Mandatory)][object]$Config)
 
     return (Get-AtlasJobSettingValue -Config $Config -Name 'max_report_attempts' -Default 60 `
-        -Minimum 1 -Maximum 100000)
+        -Minimum 1 -Maximum 60)
 }
 
 function Get-AtlasInstallationCacheSeconds {

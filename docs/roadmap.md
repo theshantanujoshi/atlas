@@ -1,9 +1,12 @@
 # Roadmap and future work
 
-**Status: Planned. Nothing on this page is implemented.** This page records
-directions that have been proposed for Atlas. It is not a commitment, a schedule
-or a release plan, and it must not be read as a description of current
-capabilities. For what Atlas does today, see the [README](../readme.md),
+**Status: Future work and release gaps.** Atlas is being developed toward a
+GitHub App integration backed by its constrained WHP guest runtime. The
+integration has a development implementation and a limited private pilot; it is
+not publicly deployed or production-qualified. This page records remaining
+directions and gaps. It is not a commitment, a schedule or a release plan, and
+it must not be read as a description of current capabilities. For what Atlas
+does today, see the [README](../readme.md),
 [architecture](../architecture.md) and [limitations](limitations.md). Every item
 below would need its own design review, functional, isolation and performance
 evidence, and an owner decision under the [release contract](release-contract.md)
@@ -26,7 +29,7 @@ These milestones are carried forward from [limitations](limitations.md):
 - A security review of any new device or host service.
 - Possibly concurrent worker startup.
 
-## GitHub integration
+## GitHub integration: intended product direction
 
 **Status: Development implementation, locally tested and exercised in a private
 real-GitHub pilot on 2026-11-13; public deployment is not qualified.** The

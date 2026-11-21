@@ -139,9 +139,9 @@ affects only itself; see the [architecture](architecture.md) and
 **Objectives addressed.** VM lifecycle management, single-vCPU real-mode
 execution, guest physical memory mapping with per-page permissions, a single
 bounded console device, a local management CLI, functional, isolation and fault
-tests, and benchmarks against a native baseline. The coverage of each objective
-as of the prototype's completion is recorded in the
-[historical snapshot](docs/project-status.md#historical-snapshot-2026-10-24).
+tests, and benchmarks against a native baseline. Current scope and qualification
+evidence are summarized in the [project status](docs/project-status.md) and the
+[latest campaign report](docs/results/final-report-2026-11-18.md).
 
 **Non-goals.** A new privileged hypervisor, operating-system boot, arbitrary guest
 images, storage or network devices, multiple vCPUs, persistence, snapshots, live
@@ -155,3 +155,13 @@ hypervisor as trusted dependencies; built-in guest programs only. See the
 future host services but not implemented; I/O measurement covers only the
 console. Results are qualified on one host. See [limitations](docs/limitations.md),
 [project status](docs/project-status.md) and the [roadmap](docs/roadmap.md).
+
+**Product direction (added 2026-11-21).** Atlas is being developed toward a
+GitHub App integration that runs a fixed, allowlisted Atlas guest workload on an
+approved Windows WHP host when a check suite is requested, then reports a
+commit-bound Check Run. The existing VMM is the constrained execution engine
+for that integration. The check measures Atlas host/workload execution; it does
+not test the commit's source code. The integration is implemented for
+development and has a limited private-pilot record, but public deployment and
+production qualification remain open. See the [integration design](docs/integrations/github.md),
+[current status](docs/project-status.md) and [release gates](docs/release-gate-current.md).

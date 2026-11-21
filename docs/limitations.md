@@ -91,8 +91,8 @@ That runner executes checked-out repository build and test code as host code;
 same-repository pull requests are not an isolation boundary. See the
 [runner trust assessment](integrations/github-actions-runner-analysis.md).
 
-The GitHub integration in `integration/github/` is implemented and tested
-locally against a mock of the GitHub REST API. A private real-GitHub pilot on
+Atlas's intended GitHub App product integration in `integration/github/` is
+implemented and tested locally against a mock of the GitHub REST API. A private real-GitHub pilot on
 2026-11-13 exercised an installed App, a signed `check_suite.requested`
 delivery, App JWT installation lookup, installation-token exchange, duplicate
 and tampered deliveries, repository authorization, the Check Run lifecycle and
@@ -100,7 +100,7 @@ cancellation. Those results cover one private repository through an ephemeral
 HTTPS tunnel. The integration has **not** been qualified for public
 deployment: a reviewed TLS ingress, separate service and adapter accounts,
 GitHub Enterprise, fork pull requests, concurrent load and journal retention
-remain open. It is also an additive component outside the release contract's
+remain open. It remains outside the core VMM release contract's
 qualification scope: it does not qualify the candidate, it does not close a
 release gate, and the Day 7 decision is unchanged by it. See
 [the integration architecture](integrations/github.md), the

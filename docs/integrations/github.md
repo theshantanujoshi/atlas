@@ -1,9 +1,19 @@
 # Atlas GitHub integration — architecture and trust model
 
-**Status.** Implemented with local test coverage; the current uncommitted
-remediation changes have not completed a real GitHub or WHP pipeline run. Every section below is labelled
+**Status as of 2026-11-21.** Implemented with local test coverage. The latest
+recorded full suite is in the [2026-11-18 campaign report](../results/final-report-2026-11-18.md);
+it is mock GitHub evidence, not current real-GitHub validation. A private pilot
+ran on 2026-11-13 against earlier code. Public deployment and a repeat pilot
+remain unqualified. Every section below is labelled
 **implemented**, **tested**, **prototyped**, **planned** or **not supported**.
 A label describes what the repository actually contains, not what is intended.
+
+**Product direction.** This GitHub App integration is the intended product path
+for Atlas, backed by its constrained WHP guest runtime. The VMM is the execution
+engine; the App turns an approved guest run into a commit-bound Check Run. It
+does not build or test the commit's source. The current implementation and
+private pilot remain development evidence, not public or production
+qualification.
 
 **Scope.** A GitHub App that receives `check_suite.requested` events, validates them,
 resolves a *known* Atlas workload from a strict policy table, executes it through
@@ -31,7 +41,7 @@ through its documented CLI contract ([CLI reference](../cli.md)).
 | `integration/github/atlasgithub.service.psm1` | The job manager, the worker pool, the result mapping, the control pipe |
 | `integration/github/config/workloads.json` | The policy table: the only definition of what a GitHub event may run |
 | `integration/github/config/service.example.json` | A configuration with placeholders |
-| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 134 cases in the latest local run, with mock API and fake pipe, no supervisor |
+| `tests/integration/atlasgithub.unit.ps1` | The unit suite: 135 cases in the current local run, with mock API and fake pipe, no supervisor |
 | `tests/integration/atlasgithub.pipeline.ps1` | The pipeline suite: 38 cases, a real service, a real pipe, a real WHP guest |
 
 ## 1. The design rule
@@ -281,7 +291,7 @@ delay after another failure up to fifteen minutes. Restart reconciliation
 also tries pending reports; the in-memory delay schedule resets on restart.
 Both use the same Check Run ID. Repeated API failure leaves the result pending,
 never success.
-After `jobs.max_report_attempts` attempts (60 by default, bounded 1..100000)
+After `jobs.max_report_attempts` attempts (60 by default, bounded 1..60)
 the job moves to `REPORT_ABANDONED` with its durable result intact: the service
 stops retrying, the journal says plainly that GitHub was
 never told, and the Check Run for that commit keeps whatever incomplete state
@@ -416,6 +426,7 @@ read from an environment variable that the configuration names:
 | `jobs.max_concurrent` | How many jobs may execute at once |
 | `jobs.max_queue` | How many jobs may wait |
 | `jobs.installation_cache_seconds` | How long a repository-installation answer is reused |
+| `jobs.max_report_attempts` | Maximum reporting attempts before preserving the result as `REPORT_ABANDONED`; default and maximum are 60 |
 
 **Rotating a secret.** The procedure has three steps, and both ends are
 restarted at each step:

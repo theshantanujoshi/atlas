@@ -2,9 +2,9 @@
 
 This page describes Atlas's trust boundaries, the protections the code
 implements, the assumptions it depends on, and the risks that remain. It covers
-the core supervisor and worker implementation. The optional GitHub App
-integration in `integration/github/` is a separate additive component with its
-own credentials, webhook listener and named pipes; its trust model and residual
+the core supervisor and worker implementation. Atlas's intended GitHub App
+product direction uses the separate integration in `integration/github/`, with
+its own credentials, webhook listener and named pipes; its trust model and residual
 risks are assessed in [GitHub integration security](integrations/github-security.md)
 and are not covered by the core claims below. Atlas is a prototype: it makes no
 claim of production isolation, of resistance to a malicious host user, or of

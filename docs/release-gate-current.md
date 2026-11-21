@@ -1,35 +1,51 @@
-# Current restricted release gate matrix — updated 2026-11-17
+# Current restricted release gate matrix — updated 2026-11-21
 
-This is an engineering status record, not a release-owner decision. The formal
-release verdict remains **NO-GO**. The corrected executable is SHA-256
-`926bfd7f1cfbaf8a665eef02097e98213b61d843f2d0ce29d3eadb77c7ed00b7`.
-The halt correction and GitHub hardening were merged in
-[PR #31](https://github.com/theshantanujoshi/atlas/pull/31) as commit
-`c31c2b6` (candidate source head `273022c`). The
-[PR CI run](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683)
-passed hosted tests, all 31 real-WHP tests, package creation and package
-verification on host A. Its package is a CI artifact, not an approved release
-or a substitute for the current-artifact install/rollback drill. The local
-executable hash above names the pre-merge tested binary; the CI package's own
-manifest and checksums identify its build.
+**Formal decision: NO-GO.** Atlas remains an unreleased, undeployed prototype.
+This engineering status is not a release-owner decision. The release contract
+revision 0.2 remains the authority for required evidence and supported hosts.
 
-The audit-remediation edits to the qualification kit, soak
-supervisor, worker and GitHub integration have no new release qualification
-evidence. The dated candidate and CI results below describe earlier code and
-must not be applied to these edits. The soak launch recorded below is not a
-completed soak result.
+The [2026-11-18 campaign report](results/final-report-2026-11-18.md) is the
+latest retained qualification record. This checkout adds a fresh local
+installation-reauthorization check for GitHub recovery and bounds reporting
+attempts to 60. The real GitHub pilot predates these changes. None of the
+validation in this checkout qualifies public deployment or changes the NO-GO
+decision.
 
-| Gate | Evidence on this checkout | Current assessment |
+| Gate | Current evidence | Assessment |
 |---|---|---|
-| 1. Scope and ownership | Contract revision 0.2 names hosts A and B. | Host B is approved as a target but remains unqualified; owner decision pending. |
-| 2. Security | Halt-RIP and GitHub boundary regressions have fixes and local tests. | Independent security review pending. |
-| 3. Correctness | Host A [local Release CTest 31/31](results/candidate-ctest-2026-11-15-realhalt.log) and [PR CI 31/31](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683), including real WHP. | Host B full suite missing. |
-| 4. Reliability | The earlier [135.38-minute run](results/candidate-soak-2026-11-15.md) passed its scoped lifecycle, drill and resource checks on an older executable. The third 1440-minute attempt on this executable reached **18 h 55 min 29 s** with 1,488 passing batches and zero harness failures, then ended on host power without a `result.json` ([outcome record](results/candidate-soak-attempt3-outcome-2026-11-18.md)). | **Fail.** No completed 24-hour run exists, so gate 4.1 is not closed, and no analyzer verdict covers 4.2-4.4 or 4.6. The host-restart drill (4.5) was never performed. On 2026-11-18 the release owner decided **not to re-attempt the 24-hour soak locally**, so this gate stays Fail unless the owner re-opens it on an environment that can hold a continuous 24-hour window. |
-| 5. Performance | Previous candidate has 30-sample evidence. | Current-hash quiet-host and host B benchmark evidence is not retained here. |
-| 6. Delivery and rollback | Prior host-A rollback rehearsal took 70.3 seconds. PR CI created and verified a package from the merged source. | Current-artifact install/rollback rehearsal is pending; the CI package is not an approved release. |
-| 7. Evidence integrity | The local executable hash, retained test logs and CI package manifest identify their respective builds. | Interrupted-run streams and independent evidence review remain missing. |
+| 1. Scope and ownership | Contract revision 0.2 names row A and row B. Row B is approved as a matrix row but has not been tested. | **Open.** Row B qualification is mandatory. |
+| 2. Security | Release tests exercise guest boundaries, malformed wire input, worker lifetime, GitHub policy, identity binding, report handling and journal recovery. The integration remains a same-account development service. | **Open.** Independent security review is unsigned; deployment boundaries are unqualified. |
+| 3. Correctness | Current workspace Release build passed; 32/32 Release CTest cases passed on host A, including real-WHP and GitHub pipeline tests. The focused GitHub unit suite passed 135/135 cases. | **Open.** Host B has no full-suite evidence. Current validation is local workspace evidence, not release qualification. |
+| 4. Reliability | The latest soak attempt lasted 18 h 55 min 29 s, with 1,488 passing batches and no `result.json`; see the [outcome record](results/candidate-soak-attempt3-outcome-2026-11-18.md). | **Fail.** No continuous 24-hour run or analyzer verdict exists. The release owner deferred another local attempt on 2026-11-18. Host restart was not tested. |
+| 5. Performance | The campaign report retains host-A measurements for startup, CPU, memory/capacity and console. | **Partial.** No host-B measurement or current artifact performance qualification is claimed. |
+| 6. Delivery and rollback | A prior host-A rollback rehearsal took 70.3 seconds. PR CI created and verified a candidate package. | **Open.** No current-artifact install/rollback rehearsal or owner-authorized clean-checkout package exists. |
+| 7. Evidence integrity | Dated logs and reports identify their tested source, executable, host and scope. | **Open.** Current qualification evidence is incomplete and independent evidence review remains unsigned. |
 
-The 2026-11-15 full-suite result does not qualify the subsequent source edits by
-itself; the PR CI run supplies a fresh full suite for the merged source. No
-interrupted soak is counted as a completed 24-hour run. Preserve each candidate
-hash and rerun affected gates before a release decision.
+## GitHub integration
+
+The service accepts signed `check_suite.requested` deliveries and selects the
+fixed `atlas-ci-v1` workload. It does not check out or test commit contents.
+The current code rechecks repository ID/name, installation authority and Check
+Run identity during recovery and before reporting. A current unit regression
+primes a valid installation cache entry, changes the repository's installation,
+and verifies that recovery refuses the stale grant before using the guest.
+
+The private pilot ran on 2026-11-13 against earlier code. Local tests use a mock
+GitHub API; they do not qualify a public TLS ingress, real GitHub behavior after
+later hardening, or service operation under separate identities. Historical
+journal growth remains unbounded, and webhook ingress handles one connection at
+a time. See the [security assessment](integrations/github-security.md) and
+[deployment runbook](integrations/github-deployment.md).
+
+## What remains environmentally or operationally blocked
+
+- A continuous 24-hour soak and host-restart drill need an environment that can
+  sustain the contract's run and a separately authorized restart exercise.
+- Row B qualification requires access to the named second host.
+- Public TLS ingress, split-account service/adapter operation and current-source
+  real GitHub validation require external infrastructure and owner credentials.
+- Independent security and evidence review require human reviewers.
+
+The release owner must decide whether to re-open the soak gate on another
+reliable host, revise the contract, authorize any external GitHub deployment,
+and make a new release decision. Missing evidence remains a NO-GO.

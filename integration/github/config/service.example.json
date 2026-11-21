@@ -32,9 +32,7 @@
     "journal_path": "build/atlas-github-jobs.jsonl",
     "max_concurrent": 4,
     "max_queue": 16,
-    "installation_cache_seconds": 60
-  },
-  "logging": {
-    "level": "info"
+    "installation_cache_seconds": 60,
+    "max_report_attempts": 60
   }
 }

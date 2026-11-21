@@ -1,6 +1,11 @@
 # GitHub integration security and residual risk
 
-**Status:** Code and local tests exist; a private real-GitHub pilot completed on 2026-11-13 against earlier code. The current uncommitted remediation has no new real-GitHub validation. Public deployment, a reviewed TLS ingress and GH-7 storage hardening remain unverified. Atlas's [base security model](../security-model.md) and [release contract](../release-contract.md) remain authoritative.
+**Status as of 2026-11-21:** Code and local tests exist. The private real-GitHub
+pilot completed on 2026-11-13 against earlier code; current source has no repeat
+real-GitHub validation. Public deployment, reviewed TLS ingress, split-account
+operation and GH-7 journal retention remain unverified. Atlas's [base security
+model](../security-model.md) and [release contract](../release-contract.md)
+remain authoritative.
 
 GitHub webhook bodies, repository metadata and commit identities are untrusted until the raw-body HMAC is verified. The service accepts only `check_suite.requested`, a full SHA and a well-formed repository identity. The event selects the fixed `atlas-ci-v1` policy entry. No event field becomes an executable path, command, guest program, RAM size or deadline. The Atlas adapter resolves the workload again from its local policy table. The service queues work and responds before execution. See [GitHub webhook validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) and [best practices](https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks).
 The repository-name parser also rejects `.` and `..` as entire path components before inserting the name into a GitHub REST path. A signed webhook unit regression found that the previous character-only pattern accepted those components; the corrected parser and the local pipeline passed on 2026-11-14.
@@ -16,6 +21,19 @@ one-megabyte byte limit. It rejects an over-limit `Content-Length` before
 reading the body and stops after the first byte beyond the limit when no length
 is declared. An oversized response is returned with status zero as a transport
 failure, never as a parsed GitHub result or a usable `404` absence.
+
+The 2026-11-18 campaign report lists F9 (recovery skipping identity and
+installation re-authorization), F7 (unbounded reporting retries) and F12
+(unvalidated request-size limits) as residuals. Review of the current source
+found those statements stale: `Invoke-AtlasJobExecution` rechecks repository
+ID, repository name, installation authority and Check Run identity before
+reattaching, request-size settings are range-validated, and report attempts are
+bounded to 60. A regression now verifies recovery refuses an installation ID
+that no longer owns the repository, before touching the guest. This local test
+does not replace real GitHub or deployment validation. F6 (unbounded historical
+journal growth) and F13 (single-connection webhook ingress) remain open
+availability and operations risks; see the deployment runbook and GH-7 storage
+proposal.
 
 ## Boundaries and limits
 
@@ -37,7 +55,8 @@ The local control pipe previously accepted arbitrary unknown cancellation IDs in
 
 ## Adversarial audit result
 
-Configuration now limits `max_concurrent` to 8 and `max_queue` to 64. Startup
+Configuration limits `max_concurrent` to 8, `max_queue` to 64 and report
+attempts to 60. Startup
 refuses a recovered backlog larger than `max_queue + max_concurrent` before
 enqueuing it, and a reconciliation error stops startup instead of accepting
 new webhooks with stale jobs. The journal still loads every historical job into

@@ -1,10 +1,16 @@
-# Proposal: Atlas GitHub App pilot
+# Atlas GitHub App: product scope and pilot
 
 **Date:** 2026-11-12  
-**Status:** Development implementation; local mock testing and a private real-GitHub pilot completed on 2026-11-13; public deployment pending.  
+**Status as of 2026-11-21:** Development implementation with local mock tests; a private real-GitHub pilot completed on 2026-11-13 against earlier code. Current-source real GitHub validation and public deployment remain unqualified.
 **Recommendation:** Review the private-pilot evidence and complete deployment hardening before public use. No production or Developer Program approval is claimed.
 
 ## What Atlas offers
+
+**Product direction.** Atlas is being developed as a GitHub App integration
+backed by a constrained Windows WHP guest runtime. The integration is the
+intended product path; the VMM is its execution engine. The current service and
+adapter are a development implementation, and the limited private pilot is
+historical evidence rather than production qualification.
 
 Atlas is a Windows x64 C++20 hybrid VMM using Windows Hypervisor Platform. It runs fixed, constrained x86 guest payloads under a local supervisor and worker lifecycle. It is not a general-purpose hypervisor, VM hosting platform, arbitrary command service, or GitHub Actions runner. The [release contract](../release-contract.md) excludes remote management, untrusted operators and production isolation claims.
 
