@@ -1,7 +1,10 @@
 # Atlas documentation
 
 This index lists the key maintained documents by audience and labels their status.
-Start with the [project README](../readme.md) for an overview.
+Start with the [project README](../readme.md) for an overview. Atlas's intended
+product direction is a GitHub App integration backed by its constrained WHP
+guest runtime; its current integration is still in development and not
+production-qualified.
 Use the [results index](results/README.md) to distinguish current gate status
 from preserved historical evidence.
 
@@ -46,8 +49,8 @@ from preserved historical evidence.
 | [Testing guide](testing-guide.md) | Current | Test layers, CTest registry, labels, CI, real-WHP runner, evidence retention |
 | [Wire protocol](wire-protocol.md) | Current | Supervisor–worker frame format and validation rules |
 | [Benchmarking](benchmarking.md) | Current | Workloads, metrics, statistics and thresholds |
-| [Roadmap](roadmap.md) | Planned | Future work, including the GitHub integration's remaining qualification |
-| [GitHub integration](integrations/github.md) | Implemented; private pilot; public deployment unqualified | Architecture, trust model, policy, operations and known limits |
+| [Roadmap](roadmap.md) | Future work and release gaps | Remaining work for Atlas's intended GitHub App product direction and runtime |
+| [GitHub integration](integrations/github.md) | Intended product direction; implemented for development; private pilot; public deployment unqualified | Architecture, trust model, policy, operations and known limits |
 | [GitHub App guide](integrations/github-app.md) | Implemented; private pilot | Registration, authentication and pilot acceptance |
 | [GitHub App permissions](integrations/github-app-permissions.md) | Current | Metadata read and Checks write matrix, with exact API operations |
 | [GitHub development pilot](integrations/github-development.md) | Executed | Preflight, acceptance matrix, sanitized pilot record and stop conditions |

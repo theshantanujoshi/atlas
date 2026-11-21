@@ -307,6 +307,27 @@ Test-Case 'integration configuration bounds workers and queued jobs' {
         $config.jobs.max_queue = 65
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
         Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'an unbounded queue was accepted'
+        $config.jobs.max_queue = 64
+        $config.jobs.max_report_attempts = 61
+        $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
+        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'an excessive reporting retry limit was accepted'
+        $config.jobs.max_report_attempts = 60
+        $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
+        Assert-True ((Get-AtlasGitHubConfig -Path $path).jobs.max_report_attempts -eq 60) `
+            'the documented maximum reporting retry limit was rejected'
+        foreach ($sizeCase in @(
+            @{ property = 'max_head_bytes'; value = 4095 },
+            @{ property = 'max_head_bytes'; value = 1048577 },
+            @{ property = 'max_body_bytes'; value = 1023 },
+            @{ property = 'max_body_bytes'; value = 16777217 }
+        )) {
+            $config = Get-Content -LiteralPath (Join-Path $IntegrationRoot 'config/service.example.json') -Raw | ConvertFrom-Json
+            $property = [string]$sizeCase.property
+            $config.webhook.$property = $sizeCase.value
+            $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
+            Assert-Throws { Get-AtlasGitHubConfig -Path $path } `
+                "the invalid $($sizeCase.property) bound $($sizeCase.value) was accepted"
+        }
     } finally {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
@@ -2502,6 +2523,77 @@ Test-Case 'a recovered job re-verifies the repository before touching its guest'
         Assert-True ($completions.Count -eq 0) 'a result was reported for an unauthorized job'
         $posts = Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs'
         Assert-True ($posts.Count -eq 0) 'another Check Run was created during recovery'
+    } finally {
+        $fake.Server.Dispose()
+        $null = $fake.Handle.AsyncWaitHandle.WaitOne(5000)
+        try { $null = $fake.Shell.EndInvoke($fake.Handle) } catch { }
+        $fake.Shell.Dispose()
+        Stop-AtlasMockGitHubApi -State $mock
+        Remove-Journal $journal
+        Remove-Item -LiteralPath $keyPath -Force
+        Remove-Item -LiteralPath 'env:ATLAS_REATTACH_APP_ID' -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath 'env:ATLAS_REATTACH_KEY' -ErrorAction SilentlyContinue
+    }
+}
+
+Test-Case 'a recovered job refuses a revoked or replaced installation before touching its guest' {
+    $null = Import-AtlasPolicy -Path (Join-Path $IntegrationRoot 'config/workloads.json')
+    $fingerprint = Get-AtlasPolicyFingerprint
+    $mock = Start-AtlasMockGitHubApi -Port (Get-FreePort)
+    $mock.repository_full_name = 'o/r'
+    # Prime the short authorization cache with the installation currently
+    # bound to this repository, then simulate its replacement before recovery.
+    # Reattachment must bypass that cache and ask GitHub again.
+    $mock.installation_id = 998654
+    $authConfig = [pscustomobject]@{
+        github = [pscustomobject]@{
+            api_base_url = $mock.base_url; api_version = '2022-11-28'; user_agent = 'Atlas'
+        }
+    }
+    $primed = Test-AtlasRepositoryAuthorized -InstallationId '998654' -RepositoryFullName 'o/r' `
+        -Config $authConfig -Token 'a.b.c' -CacheSeconds 60
+    Assert-True $primed.authorized 'the initial installation authority was not cached'
+    $mock.installation_id = 998655
+    $pipeName = "atlas-github-unit-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $fake = Start-ReattachPipeServer -PipeName $pipeName -PolicyFingerprint $fingerprint -MaxConnections 2
+    $journal = New-JournalPath
+    $keyPath = Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-app-$([guid]::NewGuid().ToString('N')).pem")
+    $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+    [System.IO.File]::WriteAllText($keyPath, $rsa.ExportRSAPrivateKeyPem())
+    $rsa.Dispose()
+    $env:ATLAS_REATTACH_APP_ID = '123456'
+    $env:ATLAS_REATTACH_KEY = $keyPath
+    try {
+        $workload = Resolve-AtlasWorkload -WorkloadId 'atlas-ci-v1'
+        $job = New-AtlasJob -JobKey ('e' * 32) -InstallationId '998654' -RepositoryId '555111' `
+            -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
+            -PolicyVersion 'v1' -PolicyFingerprint $fingerprint -EventType 'check_suite' -DeliveryId 'e1e1e1e1'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'STARTING' -CheckRunId '4242'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING'
+        $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'QUEUED'
+        $config = [pscustomobject]@{
+            github = [pscustomobject]@{
+                app_id_env = 'ATLAS_REATTACH_APP_ID'; private_key_path_env = 'ATLAS_REATTACH_KEY'
+                api_base_url = $mock.base_url; api_version = '2022-11-28'
+                user_agent = 'Atlas'; check_name = 'Atlas'
+            }
+            atlas = [pscustomobject]@{ pipe_name = $pipeName; vm_name_prefix = 'gh' }
+            jobs = [pscustomobject]@{ installation_cache_seconds = 60 }
+        }
+        $result = Invoke-AtlasJobExecution -Job $job -Config $config -Workload $workload `
+            -PipeSecret 'a-secret' -JournalPath $journal
+        Assert-True ($result.state -eq 'REPORTING_FAILED' -and $result.result.job_state -eq 'REJECTED') `
+            "the installation mismatch lost its recoverable failure: '$($result.state)'"
+        Assert-True ($result.failure_stage -eq 'github_authorization') 'the authorization stage was lost'
+        $verbs = @($fake.Requests.ToArray())
+        Assert-True (@($verbs | Where-Object { $_ -eq 'submit' -or $_ -eq 'inspect' -or $_ -eq 'health' }).Count -eq 0) `
+            "the guest was touched before installation authorization: $($verbs -join ',')"
+        Assert-True ($verbs -contains 'cancel' -and $verbs -contains 'delete') `
+            'the recovered guest was not released after the installation mismatch'
+        $completions = Get-AtlasMockRequest -State $mock -Method 'PATCH' -PathLike '*/check-runs/*'
+        Assert-True ($completions.Count -eq 0) 'a result was reported after installation authorization failed'
     } finally {
         $fake.Server.Dispose()
         $null = $fake.Handle.AsyncWaitHandle.WaitOne(5000)

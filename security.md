@@ -5,9 +5,9 @@ report, how to report it, and what the project can realistically do about it. It
 is deliberately short: the interesting security content lives in
 [docs/security-model.md](docs/security-model.md), which documents the trust
 boundaries, the protections the code actually implements, the assumptions it
-relies on, and the residual risks. The optional GitHub App integration in
-`integration/github/` is an additive component: its trust model, credentials,
-webhook listener and residual risks are assessed in
+relies on, and the residual risks. Atlas's intended GitHub App product direction
+uses the separate integration in `integration/github/`; its trust model,
+credentials, webhook listener and residual risks are assessed in
 [docs/integrations/github-security.md](docs/integrations/github-security.md).
 That assessment does not qualify it for public deployment.
 
@@ -63,7 +63,7 @@ synthetic inputs only.
 - A supervisor–worker protocol violation that the supervisor fails to detect.
 - Anything that lets a worker outlive the supervisor when it should have been
   terminated by its job.
-- The optional GitHub App integration's webhook validation, fixed-workload
+- The GitHub App product integration's webhook validation, fixed-workload
   policy, local adapter pipe or Check Run reporting, within the limits recorded
   in [the GitHub security assessment](docs/integrations/github-security.md).
 

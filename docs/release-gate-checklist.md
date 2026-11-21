@@ -2,15 +2,11 @@
 
 **Status:** Completed on Day 7 (2026-10-31) against frozen candidate `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`. `Fail` on any mandatory row mandates **no-go**. The formal release decision is **NO-GO**; see the [decision record](results/day-7-t11-release-decision.md).
 
-**Current engineering update (2026-11-17):** The corrected source was merged in
-[PR #31](https://github.com/theshantanujoshi/atlas/pull/31), whose
-[CI run](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683)
-passed 31/31 real-WHP tests and package verification on host A. The
-[current gate matrix](release-gate-current.md) remains
-**NO-GO** because the 24-hour soak and reboot drill, current quiet-host
-benchmark, host B qualification, current-artifact install/rollback drill and
-independent evidence review are open. The dated tables below are preserved as
-records of earlier candidates.
+**Current engineering update (2026-11-21):** The formal decision remains
+**NO-GO**. The [current gate matrix](release-gate-current.md) records the
+owner-deferred 24-hour soak, unrun host-restart drill, unqualified host B,
+current-artifact install/rollback and independent evidence review. The dated
+tables below are preserved as records of earlier candidates.
 
 This checklist preserves dated candidate decisions. For present gate status,
 use [the current gate matrix](release-gate-current.md); a historical `Pass` in

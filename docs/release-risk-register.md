@@ -3,12 +3,13 @@
 This register retains dated remediation records and earlier candidate states.
 For present gate status use [the current gate matrix](release-gate-current.md).
 Statements below that a soak is "in progress" or a reboot is "armed" refer to
-the dated attempt, not current evidence. The uncommitted audit remediation has
-not been release-qualified.
+the dated attempt, not current evidence. This workspace contains additional
+GitHub integration hardening with local test evidence, but it has not
+completed a new release qualification.
 
 **Status:** Completed on Day 7 (2026-10-31) alongside the [Day 7 No-Go release decision](results/day-7-t11-release-decision.md) and [go/no-go checklist](release-gate-checklist.md). Risks that materialized into failed release gates are documented below with their remediation status.
 
-**Current update (2026-11-17):** The halt-RIP and GitHub hardening fixes were
+**Current update (2026-11-21):** The halt-RIP and GitHub hardening fixes were
 merged in [PR #31](https://github.com/theshantanujoshi/atlas/pull/31). Its
 [CI run](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683)
 passed hosted tests, 31/31 real-WHP tests and package verification on host A.
@@ -16,6 +17,15 @@ R5/REM-3 (24-hour soak and reboot), R4/REM-2 (host B), current-hash R6
 (quiet-host performance), current-artifact R7 (install/rollback) and independent
 evidence review are still open. The dated dispositions below apply to their
 stated candidates; see the [current gate matrix](release-gate-current.md).
+
+The 2026-11-18 campaign report records later source-level fixes and validation.
+The 24-hour soak remains owner-deferred after the host-power interruption; row
+B, host restart, current-artifact rollback and independent review remain open.
+The current integration code rechecks installation identity on recovery and
+reporting; the campaign report's F9 residual description is stale for this
+code. On 2026-11-21 the current workspace passed a Release build, 32/32 Release
+CTest cases, and 135/135 GitHub unit cases. Journal retention growth and
+sequential webhook ingress remain open.
 
 | ID | Risk and existing evidence | Severity | Mitigation and measurable close condition | Accountable role / Day 7 final status |
 | --- | --- | --- | --- | --- |

@@ -17,9 +17,26 @@ a simulator.
 > decision, and that decision is unchanged. The formal 24-hour soak qualification
 > was not completed, so that gate is not independently demonstrated. See
 > [current release gates](docs/release-gate-current.md) for the present
-> engineering assessment. Dated audit and test records describe the exact
-> earlier code and artifacts they name; the audit remediation has
-> no new release qualification evidence.
+> engineering assessment. The GitHub App product direction and its current
+> development status are described below; neither the private pilot nor local
+> tests qualify a public or production deployment.
+
+## Product direction
+
+Atlas is being developed toward a GitHub App integration backed by a constrained
+Windows WHP guest runtime. When GitHub requests a check suite, the intended
+product runs a fixed, allowlisted Atlas workload on an approved Windows host and
+reports a commit-bound Check Run. This is Atlas's product direction; the VMM is
+the execution engine behind that integration, not a separate production
+hypervisor offering.
+
+The check reports whether Atlas's fixed guest workload ran successfully. It
+does **not** build or test the repository's source code, execute GitHub Actions,
+or run arbitrary repository content. The integration exists as a development
+implementation with local mock coverage and a limited private pilot. Public
+deployment and production qualification remain open; see the
+[GitHub integration status](docs/integrations/github.md) and
+[release gates](docs/release-gate-current.md).
 
 ## Why it exists
 
@@ -60,11 +77,11 @@ The supported workflow is: `create` → `configure` → `start` → `wait` → `
 The full command reference, including every output field and exit code, is in the
 [CLI reference](docs/cli.md).
 
-The development-only [GitHub App and Checks integration](docs/integrations/github.md)
-can run a fixed Atlas guest when GitHub requests a check suite. Local tests use
-a mock GitHub API; a limited private App pilot also exercised GitHub webhooks
-and Checks. Its result is a host workload signal, not a test of the commit's
-source code. Public deployment remains unqualified. See the
+The [GitHub App and Checks integration](docs/integrations/github.md) is the
+intended product path: it runs a fixed Atlas guest when GitHub requests a check
+suite. Local tests use a mock GitHub API; a limited private App pilot also
+exercised webhooks and Checks. Its result is a host workload signal, not a test
+of the commit's source code. Public deployment remains unqualified. See the
 [Developer Program readiness assessment](docs/integrations/github-developer-program-readiness.md).
 
 ## What it does not do
@@ -80,7 +97,7 @@ GitHub Actions or other external workloads inside guests.
 | Operating-system boot | Guests start at a fixed entry point with no firmware or bootloader |
 | Storage, networking, device passthrough | The only device is scalar byte output on port `0xE9` |
 | Multiple vCPUs, snapshots, live migration, persistence | One vCPU per VM; state exists only for the supervisor's lifetime |
-| Remote or multi-user management in the base supervisor | The supervisor has a local CLI with a single trusted operator; the separate, development-only GitHub integration has a bounded webhook listener and its own trust model |
+| Remote or multi-user management in the base supervisor | The supervisor has a local CLI with a single trusted operator; Atlas's intended GitHub App integration is a separate development component with its own bounded webhook listener and trust model |
 | A security sandbox | Workers run with the operator's full Windows token; jobs control lifetime, not privilege |
 
 The authoritative list, with the reasoning behind each limit, is in

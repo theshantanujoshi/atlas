@@ -272,8 +272,8 @@ function Get-AtlasGitHubConfig {
     if ([int]$config.jobs.installation_cache_seconds -lt 0 -or [int]$config.jobs.installation_cache_seconds -gt 3600) {
         throw "The 'jobs.installation_cache_seconds' value must be between zero and 3600."
     }
-    if ([int]$config.jobs.max_report_attempts -lt 1 -or [int]$config.jobs.max_report_attempts -gt 100000) {
-        throw "The 'jobs.max_report_attempts' value must be between one and 100000."
+    if ([int]$config.jobs.max_report_attempts -lt 1 -or [int]$config.jobs.max_report_attempts -gt 60) {
+        throw "The 'jobs.max_report_attempts' value must be between one and 60."
     }
     if ([int]$config.jobs.max_concurrent -lt 1) {
         throw "The 'jobs.max_concurrent' value must be at least one."
