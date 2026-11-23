@@ -160,9 +160,9 @@ refuses to reuse one that already exists. The job's time limit is 30 minutes.
 
 | Artifact | Job | Contents |
 |---|---|---|
-| `atlas-hosted-build-<run>-<attempt>` | `hosted-build` (always) | Release executables, artifact manifest, policy JUnit XML, `LastTest.log`, `readme.md`, `architecture.md`, `problem_statement.md`, `skill_usage.md`, `tasks/plan.md`, `tasks/todo.md` and `docs/**/*.md` |
+| `atlas-hosted-build-<run>-<attempt>` | `hosted-build` (always) | Release executables, artifact manifest, policy JUnit XML, `LastTest.log`, `readme.md`, `architecture.md`, `problem_statement.md`, `AGENTS.md`, `skill_usage.md`, `tasks/plan.md`, `tasks/todo.md` and `docs/**/*.md` |
 | `atlas-candidate-<sha>-<run>-<attempt>` | `whp-hardware` (on success) | Candidate ZIP and `.sha256` |
-| `atlas-whp-<run>-<attempt>` | `whp-hardware` (always) | WHP preflight JSON, complete-suite JUnit XML, `LastTest.log`, hardware manifest, `readme.md`, `architecture.md`, `problem_statement.md`, `skill_usage.md`, `tasks/plan.md`, `tasks/todo.md` and `docs/**/*.md` |
+| `atlas-whp-<run>-<attempt>` | `whp-hardware` (always) | WHP preflight JSON, complete-suite JUnit XML, `LastTest.log`, hardware manifest, `readme.md`, `architecture.md`, `problem_statement.md`, `AGENTS.md`, `skill_usage.md`, `tasks/plan.md`, `tasks/todo.md` and `docs/**/*.md` |
 
 The workflow sets no `retention-days`, so the repository's artifact retention
 setting applies (GitHub's default is 90 days). Artifacts expire; evidence that a

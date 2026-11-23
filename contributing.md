@@ -2,8 +2,7 @@
 
 Atlas is a Windows x64 C++20 virtual-machine monitor prototype built on the
 Windows Hypervisor Platform (WHP). This guide covers how to set up, change, test
-and submit work. Agent-assisted contributions also follow the
-[operating protocol](operating_protocol.md) and [skill usage guide](skill_usage.md).
+and submit work. Agent-assisted contributions follow [`AGENTS.md`](AGENTS.md).
 
 ## Ground rules
 

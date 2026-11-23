@@ -66,7 +66,7 @@ from preserved historical evidence.
 | [GitHub deployment runbook](integrations/github-deployment.md) | Owner-gated runbook | Public host, TLS reverse proxy, supervision, verification and limits |
 | [Developer Program application packet](integrations/github-developer-program-application.md) | Owner-gated draft | Criteria mapping, draft answers, evidence index and claims to avoid |
 | [GitHub primary-source research](integrations/github-primary-source-research.md) | Assessment | GitHub documentation checked on 2026-11-12 and 2026-11-14 |
-| [Operating protocol](../operating_protocol.md) and [skill usage](../skill_usage.md) | Current | Rules for agent-assisted work in this repository |
+| [Agent guidelines](../AGENTS.md) | Current | Rules and verified commands for agent-assisted work in this repository |
 
 ## Release governance
 

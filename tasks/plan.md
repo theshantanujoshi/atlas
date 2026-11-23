@@ -12,7 +12,7 @@ prototype will become a general-purpose or multi-tenant hypervisor.
 The [problem statement](../problem_statement.md) calls for architecture, guest
 lifecycle, CPU/memory/I/O, isolation, management, repeatable tests, fair
 performance measurements, and documented limitations. The
-[skill usage guide](../skill_usage.md) calls for source-grounded decisions,
+[agent guidelines](../AGENTS.md) call for source-grounded decisions,
 incremental work, security review, and verification before completion. The
 current [architecture](../architecture.md), [acceptance audit](../docs/results/acceptance-audit.md),
 and [limitations](../docs/limitations.md) show a passing prototype on one

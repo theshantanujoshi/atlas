@@ -73,6 +73,7 @@ jobs:
             readme.md
             architecture.md
             problem_statement.md
+            AGENTS.md
             skill_usage.md
             tasks/plan.md
             tasks/todo.md
@@ -232,6 +233,7 @@ jobs:
             readme.md
             architecture.md
             problem_statement.md
+            AGENTS.md
             skill_usage.md
             tasks/plan.md
             tasks/todo.md

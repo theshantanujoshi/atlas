@@ -238,8 +238,7 @@ reason.
 Contributions are welcome; see [contributing.md](contributing.md) for the
 environment, code standards, testing obligations, evidence rules and the pull
 request checklist. Agent-assisted work follows
-[operating_protocol.md](operating_protocol.md) and
-[skill_usage.md](skill_usage.md). Before opening a pull request, run the link
+[`AGENTS.md`](AGENTS.md). Before opening a pull request, run the link
 check so that cross-references resolve:
 
 ```powershell
