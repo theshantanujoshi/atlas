@@ -4,67 +4,62 @@
 
 Atlas is a virtual-machine monitor (VMM) prototype for Windows x64, written in
 C++20 on the [Windows Hypervisor Platform](https://learn.microsoft.com/en-us/virtualization/api/hypervisor-platform/hypervisor-platform)
-(WHP). Microsoft's hypervisor provides the privileged virtualization; Atlas
-implements the layer above it: VM lifecycle, guest memory policy, guest setup and
-exit handling, a bounded console device, one supervised worker process per VM, a
-private supervisor–worker protocol, structured diagnostics and measurement.
+(WHP). Microsoft's hypervisor provides privileged virtualization; Atlas
+implements the user-mode layer above it: VM lifecycle, guest memory policy,
+guest setup and exit handling, a bounded console device, one supervised worker
+process per VM, a private supervisor–worker protocol, structured diagnostics,
+and repeatable measurement.
 
 Atlas executes **real guest instructions on the processor** through WHP. It is not
 a simulator.
 
-> **Release status.** Atlas is a prototype and is **not released or deployed**. The
-> seven-day restricted-release qualification ended in an evidence-based **NO-GO**
-> decision, and that decision is unchanged. The formal 24-hour soak qualification
-> was not completed, so that gate is not independently demonstrated. See
-> [current release gates](docs/release-gate-current.md) for the present
-> engineering assessment. The GitHub App product direction and its current
-> development status are described below; neither the private pilot nor local
-> tests qualify a public or production deployment.
+> **Release status (as of 2026-11-23).** Atlas is an unreleased prototype and is
+> **not deployed**. The seven-day restricted-release qualification ended in an
+> evidence-based **NO-GO** decision, and that decision is unchanged. The formal
+> 24-hour soak qualification was not completed (longest attempt reached
+> 18 h 55 min 29 s before host power loss) and was owner-deferred on
+> 2026-11-18. See [current release gates](docs/release-gate-current.md) and
+> [project status](docs/project-status.md).
 
 ## Product direction
 
-Atlas is being developed toward a GitHub App integration backed by a constrained
-Windows WHP guest runtime. When GitHub requests a check suite, the intended
-product runs a fixed, allowlisted Atlas workload on an approved Windows host and
-reports a commit-bound Check Run. This is Atlas's product direction; the VMM is
-the execution engine behind that integration, not a separate production
+Atlas is being developed toward a GitHub App integration backed by its
+constrained Windows WHP guest runtime. When GitHub requests a check suite, the
+intended product runs a fixed, allowlisted Atlas workload (`atlas-ci-v1`) on an
+approved Windows host and reports a commit-bound Check Run. The VMM is the
+constrained execution engine behind that integration, not a general-purpose
 hypervisor offering.
 
 The check reports whether Atlas's fixed guest workload ran successfully. It
-does **not** build or test the repository's source code, execute GitHub Actions,
-or run arbitrary repository content. The integration exists as a development
-implementation with local mock coverage and a limited private pilot. Public
-deployment and production qualification remain open; see the
-[GitHub integration status](docs/integrations/github.md) and
-[release gates](docs/release-gate-current.md).
+does **not** fetch, build, or test the repository's source code, execute GitHub
+Actions, or run arbitrary repository content. The integration in
+`integration/github/` is a development implementation with local mock suites and
+a historical private pilot (2026-11-13); public deployment and production
+qualification remain open. See the
+[GitHub integration guide](docs/integrations/github.md) and
+[Developer Program readiness](docs/integrations/github-program-and-actions.md#1-developer-program-readiness).
 
 ## Why it exists
 
 Atlas explores a *hybrid* design: hardware-level virtualization supplied by an
-existing privileged hypervisor, combined with host-side management, devices and
-supervision written as ordinary user-mode code. The engineering problem, the
-original brief and how Atlas scoped it are in the
-[problem statement](problem_statement.md); the design history is in
+existing privileged hypervisor, combined with host-side management, devices, and
+supervision written as ordinary user-mode code. The original brief and scope are
+in [problem_statement.md](problem_statement.md); design history is in
 [ADR 0001 (WHP)](docs/adr/0001-whp.md) and
 [ADR 0002 (worker processes)](docs/adr/0002-worker-processes.md).
 
-The interesting part is not the hypervisor — Windows already has one — but the
-layer above it: what a small, auditable, user-mode virtualization stack actually
-has to get right. Guest memory policy, exit dispatch, cancellation, process
-lifetime, cleanup ordering, and the discipline of never turning a failure into
-a success. Atlas is written to make those properties explicit and testable.
-
 ## What it does
 
-A supervisor process accepts CLI commands, admits up to eight VMs, and runs each
-VM in its own worker process. Each worker owns one WHP partition with one vCPU
-and three mapped 4 KiB guest pages, executes a built-in guest program, and
-returns a validated result. Every reply is checked; a malformed or late reply, a
-guest fault, a deadline overrun or a worker death marks the VM `failed` rather
-than reporting success.
+A supervisor process (`hybrid_vmm.exe`) accepts CLI commands, admits up to eight
+VMs (128 MiB aggregate RAM), and runs each VM in its own worker process inside a
+kill-on-close Windows Job Object. Each worker owns one WHP partition with one
+vCPU and three mapped 4 KiB guest pages, runs a built-in guest program, and
+returns a validated result. Every reply is checked; malformed or late replies,
+guest faults, deadline overruns, or worker crashes fail closed rather than
+reporting success.
 
 ```text
-Operator or script
+Operator or script (or local Atlas GitHub adapter)
       │  CLI commands (stdin or --script), JSON events on stdout
       ▼
 hybrid_vmm.exe  — supervisor: CLI, VM registry, admission, diagnostics
@@ -73,75 +68,67 @@ hybrid_vmm.exe  — supervisor: CLI, VM registry, admission, diagnostics
       └─ …up to 8 VMs, each worker in its own kill-on-close Windows job
 ```
 
-The supported workflow is: `create` → `configure` → `start` → `wait` → `delete`.
-The full command reference, including every output field and exit code, is in the
-[CLI reference](docs/cli.md).
-
-The [GitHub App and Checks integration](docs/integrations/github.md) is the
-intended product path: it runs a fixed Atlas guest when GitHub requests a check
-suite. Local tests use a mock GitHub API; a limited private App pilot also
-exercised webhooks and Checks. Its result is a host workload signal, not a test
-of the commit's source code. Public deployment remains unqualified. See the
-[Developer Program readiness assessment](docs/integrations/github-program-and-actions.md#1-developer-program-readiness).
+The supported lifecycle workflow is `create` → `configure` → `start` → `wait` →
+`delete`; see the [CLI reference](docs/cli.md) for syntax, JSON fields, and exit
+codes.
 
 ## What it does not do
 
-Atlas is deliberately narrow. It is **not** a production hypervisor, a
-Hyper-V replacement, an operating-system launcher, a general-purpose VM platform,
-a container runtime, an arbitrary guest-execution platform, or a way to run
-GitHub Actions or other external workloads inside guests.
+Atlas is deliberately narrow. It is **not** a production hypervisor, a Hyper-V
+replacement, an operating-system launcher, a general-purpose VM platform, a
+container runtime, an arbitrary guest-execution service, or a GitHub Actions
+runner.
 
 | Not supported | Why it matters |
 |---|---|
-| Arbitrary guest images or code | Only 16 built-in 16-bit real-mode programs can run; there is no guest loader |
-| Operating-system boot | Guests start at a fixed entry point with no firmware or bootloader |
+| Arbitrary guest images or code | Only 16 built-in 16-bit real-mode programs exist in `src/payload.cpp`; there is no guest loader |
+| Operating-system boot | Guests start at a fixed real-mode entry point with no firmware or bootloader |
 | Storage, networking, device passthrough | The only device is scalar byte output on port `0xE9` |
 | Multiple vCPUs, snapshots, live migration, persistence | One vCPU per VM; state exists only for the supervisor's lifetime |
-| Remote or multi-user management in the base supervisor | The supervisor has a local CLI with a single trusted operator; Atlas's intended GitHub App integration is a separate development component with its own bounded webhook listener and trust model |
-| A security sandbox | Workers run with the operator's full Windows token; jobs control lifetime, not privilege |
+| Multi-tenant or remote management in the core CLI | The supervisor uses a local CLI with a trusted operator; the additive GitHub integration has a loopback receiver behind a planned TLS proxy |
+| A security sandbox | Workers run with the operator's Windows token; jobs control lifetime, not privilege |
 
-The authoritative list, with the reasoning behind each limit, is in
-[limitations](docs/limitations.md); the trust boundaries and what they do *not*
-protect are in the [security model](docs/security-model.md).
+See [limitations](docs/limitations.md) and the
+[security model](docs/security-model.md) for the authoritative boundary list.
 
 ## Key properties
 
-| Property | Where it comes from |
+| Property | Source of truth |
 |---|---|
 | Windows x64, C++20, MSVC, CMake | [`cmakelists.txt`](cmakelists.txt) |
-| Hypervisor-backed execution on real silicon | WHP `WHvRunVirtualProcessor`; `whp_smoke` computes 42 in the guest |
-| Process-per-VM supervision | Each VM gets its own worker in its own Windows job (`worker_launch`, `supervisor_death`) |
+| Hypervisor-backed execution on real silicon | WHP `WHvRunVirtualProcessor`; `whp_smoke` computes 42 in guest code |
+| Process-per-VM supervision | Each VM gets one worker in one kill-on-close Windows job (`worker_launch`, `supervisor_death`) |
 | Bounded guest execution | 1–60,000 ms deadline, 65,536-byte console cap, ≤100,000 handled exits |
-| Controlled IPC | Anonymous pipes, versioned binary frames, ≤4,096-byte requests, ≤256 KiB replies, 5 s per exchange |
-| Minimal guest address space | Three mapped 4 KiB pages; every other GPA is unmapped and traps |
-| Explicit cleanup ordering | vCPU → unmaps → partition → RAM, with RAM retained if partition deletion fails |
+| Controlled IPC | Anonymous pipes, binary protocol v3, ≤4,096 B requests, ≤256 KiB replies, 5 s exchange bound |
+| Minimal guest address space | Three mapped 4 KiB pages (`0x1000` RX, `0x2000` RW, `0x3000` RW); all other GPAs unmapped |
+| Explicit cleanup ordering | vCPU → unmaps → partition → RAM, retaining RAM if partition deletion fails |
 | Structured diagnostics | Bounded JSON-lines records on stderr, never containing guest output |
-| Reproducible builds | `/Brepro` Release links; clean rebuilds produce byte-identical executables |
+| Reproducible Release builds | `/Brepro` Release links producing byte-identical executables on clean rebuilds |
 
 ## Quick start
 
-**Prerequisites:** Windows x64 with the Windows Hypervisor Platform enabled,
-MSVC with C++20, a Windows SDK providing `WinHvPlatform.h`, CMake 3.20+, and
-PowerShell 7 (`pwsh`). Run the commands below in **Developer PowerShell** (or an
-x64 Native Tools prompt) so that `cmake` and `ctest` are on `PATH`. Full
-prerequisites and troubleshooting: [build guide](docs/build-and-test.md).
+**Prerequisites:** Windows x64 with Windows Hypervisor Platform enabled, MSVC
+with C++20 and a Windows SDK providing `WinHvPlatform.h`, CMake 3.20+, and
+PowerShell 7 (`pwsh`). Run in **Developer PowerShell** (or an x64 Native Tools
+prompt); see the [build guide](docs/build-and-test.md) for setup and
+troubleshooting.
 
 ```powershell
 git clone https://github.com/theshantanujoshi/atlas.git
 cd atlas
 
-# 1. Check that WHP can create and delete a partition and vCPU on this host
+# 1. Verify WHP can create and delete an empty partition and vCPU
 pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition
 
 # 2. Configure and build (Release)
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 
-# 3. Run the supported workload
+# 3. Run the supported smoke workload interactively
 .\build\Release\hybrid_vmm.exe
 ```
 
-At the prompt:
+Enter:
 
 ```text
 create demo
@@ -152,121 +139,82 @@ delete demo
 quit
 ```
 
-The `wait` event reports the guest's real result:
-
-```json
-{"event":"wait","name":"demo","state":"stopped","outcome":"halted","rax":42,"output_hex":"2a", ...}
-```
-
-`rax: 42` is the guest's own arithmetic (`40 + 2`), `output_hex: "2a"` is the
-single byte it wrote to the console, and `failure_stage: "none"` means the
-supervisor validated the result against the payload's expectation. The process
-exits 0.
-
-## Architecture
-
-The full design — components, ownership, the VM lifecycle state machine, IPC,
-the WHP backend, guest exit handling, cancellation, cleanup, failure propagation
-and thread synchronization — is in [architecture.md](architecture.md), with the
-implementation facts in [guest execution](docs/guest-execution.md) and the
-[wire protocol](docs/wire-protocol.md).
+The `wait` event prints the guest's actual computation (`rax: 42`,
+`output_hex: "2a"`, `state: "stopped"`, `outcome: "halted"`,
+`failure_stage: "none"`), and `hybrid_vmm.exe` exits `0`.
 
 ## Testing
 
 ```powershell
-ctest --test-dir build -C Release --output-on-failure            # full suite; needs WHP
-ctest --test-dir build -C Release -L policy --output-on-failure  # host-only checks
+ctest --test-dir build -C Release --output-on-failure            # full suite (32 tests); needs WHP
+ctest --test-dir build -C Release -L policy --output-on-failure  # 15 host-only tests
 ```
 
-The suite registers **32 tests** (31 without Python), of which **17 require WHP**
-and run real guest code. A build or a policy-only run is *not* evidence that
-guests executed. CI runs the policy tests on a GitHub-hosted runner and the full
-suite on a self-hosted WHP runner, because hosted runners have no nested
-virtualization. Layer definitions, the full test registry, labels, CI jobs and
-evidence retention are in the [testing guide](docs/testing-guide.md).
+[`cmakelists.txt`](cmakelists.txt) registers **32 tests** (**31** without Python
+3): **15** carry the `policy` label (host-only) and **17** carry the `hardware`
+label (real WHP execution, including `github_pipeline`). A build or `policy`
+run alone does not prove guests execute. CI runs `policy` on a GitHub-hosted
+`windows-2022` runner and the full suite on a self-hosted WHP runner. See the
+[testing guide](docs/testing-guide.md).
 
-Beyond CTest, the repository ships a 10-stage stress campaign:
+Atlas also includes a 10-stage stress campaign (`tools/stress/`):
 
 ```powershell
 pwsh -NoProfile -File tools/stress/run-stress-suite.ps1 -All -Quick
 ```
 
-All ten stages pass on the current tree. The campaign's Day 10 is an endurance
-soak; in quick mode it runs a partial soak and says so, and a full 24-hour run
-requires the frozen candidate and has not been performed. The campaign's design
-is in [the 10-day stress series](docs/stress-testing-10-day-series.md).
+Quick mode exercises all ten stages in minutes; full Day 10 endurance mode
+requires the frozen candidate and does not substitute for the unmet 24-hour soak
+gate. See [the 10-day stress suite guide](docs/stress-testing-10-day-series.md).
 
 ## Project status
 
-| Area | State |
+| Area | State (as of 2026-11-23) |
 |---|---|
-| Implemented and tested | VM lifecycle, guest memory policy, bounded console I/O, worker supervision and job containment, supervisor–worker protocol and reply validation, structured diagnostics, benchmark harness |
-| Verified on hardware | 17 real-WHP CTests on the reference host (the full 31-test suite passes), plus an accelerated stress run of 295 iterations (600 complete VM lifecycles, 320 start/stop cycles, 60 fault-injection runs, 10 forced supervisor deaths) with zero failures and zero orphans |
-| Qualified for release | **Nothing.** The release decision is NO-GO |
-| Experimental | The `loop`, `io-*`, `wrong-result`, `write-code`, `execute-data` and `unmapped-*` payloads are fault and cancellation fixtures, not business workloads |
-| Planned | Future work is listed in the [roadmap](docs/roadmap.md); none of it is implemented |
-
-The qualification tasks, their recorded evidence and the gaps behind each one
-are in the [task ledger](tasks/todo.md) and the
-[project status](docs/project-status.md) page. The decision record is
-[day-7-t11-release-decision.md](docs/results/day-7-t11-release-decision.md); the
-open remediations are REM-1 (performance), REM-2 (second host), REM-3 (24-hour
-soak and host restart) and REM-4 (rollback rehearsal).
-
-**On the soak.** The formal 24-hour soak qualification was not completed.
-Therefore that gate is not independently demonstrated by a 24-hour run. The
-accelerated stress above is additional confidence from short, complete,
-repeated lifecycles and is explicitly *not* a substitute; the independent soak
-analyzer used during the audit returned `overall_passed: false` for the same
-reason.
+| Core VMM & supervision | Implemented and tested: VM lifecycle, GPA policy, scalar port `0xE9` console, worker Job Object containment, wire protocol v3, diagnostics, benchmark harness |
+| Verified on hardware (Host A) | Complete **32/32** Release CTest suite (17 real-WHP `hardware` tests + 15 `policy` tests), including `github_unit` (135 cases) and `github_pipeline` (38 cases) |
+| Release qualification | **NO-GO.** Day 7 decision stands; see [current release gates](docs/release-gate-current.md) and the [2026-11-18 campaign report](docs/results/final-report-2026-11-18.md) |
+| Open remediations | **REM-1** (performance) and **REM-4** (rollback) passed on the 2026-11-12 candidate and remain open for the current tree; **REM-2** (Host B) is pending execution; **REM-3** (24-hour soak & host restart) is owner-deferred |
+| Planned / out of scope | See [roadmap](docs/roadmap.md) and [limitations](docs/limitations.md) |
 
 ## Documentation
 
-| Start with | For |
+The full index organized by Diátaxis type is in [docs/readme.md](docs/readme.md).
+
+| Area | Start with |
 |---|---|
-| [Architecture](architecture.md) | Components, processes, IPC, VM lifecycle, WHP backend, failure handling |
-| [Documentation index](docs/readme.md) | Every document, by audience and status |
-| [CLI reference](docs/cli.md) · [diagnostic schema](docs/diagnostic-schema.md) | Using Atlas and reading its output |
-| [Build guide](docs/build-and-test.md) · [testing guide](docs/testing-guide.md) | Building, testing and CI |
-| [Security model](docs/security-model.md) · [limitations](docs/limitations.md) | Trust boundaries, protections and residual risks |
-| [Recovery runbook](docs/recovery-runbook.md) | Operator recovery procedures |
-| [Release contract](docs/release-contract.md) · [gate checklist](docs/release-gate-checklist.md) | Release scope, host matrix and gates |
-| [Final audit, 2026-11-12](docs/results/final-release-audit-2026-11-12.md) | Current-tree audit: findings, fixes, stress evidence, item-by-item qualification |
+| Setup & verification | [Build guide](docs/build-and-test.md) · [Testing guide](docs/testing-guide.md) |
+| Reference | [CLI reference](docs/cli.md) · [Diagnostic schema](docs/diagnostic-schema.md) · [Wire protocol](docs/wire-protocol.md) · [Guest execution](docs/guest-execution.md) |
+| Architecture & security | [Architecture](architecture.md) · [Security model](docs/security-model.md) · [Limitations](docs/limitations.md) · [Security policy](security.md) |
+| GitHub integration | [Architecture & trust model](docs/integrations/github.md) · [Security](docs/integrations/github-security.md) · [Validation & pilot](docs/integrations/github-validation.md) · [Deployment runbook](docs/integrations/github-deployment.md) |
+| Operations & governance | [Recovery runbook](docs/recovery-runbook.md) · [Release contract](docs/release-contract.md) · [Current gates](docs/release-gate-current.md) · [2026-11-18 report](docs/results/final-report-2026-11-18.md) |
 
-## Contributing
+## Contributing and agent guidelines
 
-Contributions are welcome; see [contributing.md](contributing.md) for the
-environment, code standards, testing obligations, evidence rules and the pull
-request checklist. Agent-assisted work follows
-[`AGENTS.md`](AGENTS.md). Before opening a pull request, run the link
-check so that cross-references resolve:
+See [contributing.md](contributing.md) for code standards, testing obligations,
+and the pull-request checklist, and [`AGENTS.md`](AGENTS.md) for agent rules
+and verified commands. Before opening a PR that edits Markdown, validate links
+and publication hygiene:
 
 ```powershell
 pwsh -NoProfile -File tools/check-doc-links.ps1
+pwsh -NoProfile -File tools/Test-PublicationContent.ps1
 ```
 
 ## License
 
-Atlas is released under the [MIT License](license).
-
-```text
-MIT License — Copyright (c) 2026 Shantanu Joshi
-```
-
-The license covers this repository's source, tests, documentation and tooling.
-The release contract's exclusions still apply: Atlas is not certified for
-production isolation, and the licensed code is provided without warranty. See
-[limitations](docs/limitations.md) for what the software does and does not
-guarantee.
+Atlas is released under the [MIT License](license) (`Copyright (c) 2026 Shantanu Joshi`),
+subject to the non-production warranty and qualification exclusions documented in
+[limitations](docs/limitations.md).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `src/`, `include/hybrid/` | Supervisor, worker, protocol, VM, WHP backend, payloads, benchmark |
-| `tests/` | C++ test executables, PowerShell scenario tests, a Python test, fixtures |
-| `tools/` | WHP probe, recovery, soak, stress, fuzz, benchmark summary, release packaging and documentation checks |
-| `docs/` | Design, reference, operations and governance documents |
-| `docs/results/` | Dated qualification evidence; never edited |
-| `tasks/` | Project plan and task ledger |
-| `.agents/skills/` | Project-specific skills for agent-assisted work |
+| `src/`, `include/hybrid/` | C++20 supervisor, worker, protocol, VM, WHP backend, payloads, benchmark |
+| `integration/github/` | PowerShell 7 GitHub App webhook service, policy engine, journal, and Atlas adapter |
+| `tests/` | C++ test executables, PowerShell scenario/integration suites, Python summarizer test, fixtures |
+| `tools/` | WHP probe, recovery, soak, stress (`tools/stress/`), fuzz, packaging, doc-link, and publication checks |
+| `docs/` | Maintained documentation ([index](docs/readme.md)), GitHub guides (`docs/integrations/`), immutable evidence (`docs/results/`), and archive (`docs/archive/`) |
+| `tasks/` | Seven-day release plan (`plan.md`) and governed task ledger (`todo.md`) |
+| `.agents/skills/` | Project-specific WHP/VMM engineering skills |

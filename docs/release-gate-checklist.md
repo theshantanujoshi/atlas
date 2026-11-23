@@ -2,7 +2,7 @@
 
 **Status:** Completed on Day 7 (2026-10-31) against frozen candidate `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`. `Fail` on any mandatory row mandates **no-go**. The formal release decision is **NO-GO**; see the [decision record](results/day-7-t11-release-decision.md).
 
-**Current engineering update (2026-11-21):** The formal decision remains
+**Current engineering update (2026-11-23):** The formal decision remains
 **NO-GO**. The [current gate matrix](release-gate-current.md) records the
 owner-deferred 24-hour soak, unrun host-restart drill, unqualified host B,
 current-artifact install/rollback and independent evidence review. The dated

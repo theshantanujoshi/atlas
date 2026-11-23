@@ -1,108 +1,104 @@
 # Atlas documentation
 
-This index lists the key maintained documents by audience and labels their status.
-Start with the [project README](../readme.md) for an overview. Atlas's intended
-product direction is a GitHub App integration backed by its constrained WHP
-guest runtime; its current integration is still in development and not
-production-qualified.
-Use the [results index](results/README.md) to distinguish current gate status
-from preserved historical evidence.
+Index of Atlas documentation organized by reader goal (Diátaxis), integration
+guides, release governance, immutable evidence, and historical archives. Start
+with the [project README](../readme.md) for an overview.
+
+Atlas's intended product direction is a GitHub App integration backed by its
+constrained WHP guest runtime; its current integration remains a development
+implementation, and the overall release decision remains **NO-GO** as of
+2026-11-23.
 
 | Label | Meaning |
 |---|---|
-| **Current** | Describes the implementation or procedure in this revision; kept up to date |
+| **Current** | Matches the implementation and tooling in this tree |
 | **Governed** | Owner-approved release document; changes require the release owner |
-| **Historical** | A dated record of a decision, plan or observation; not updated to match later code |
-| **Evidence** | A dated result tied to a specific commit, executable and host; preserved as recorded |
-| **Planned** | Future work; nothing in it is implemented |
-| **Owner-gated** | Preparation exists, but the external action is not performed or authorized |
+| **Historical** | Dated record of an earlier decision, plan, or design; preserved for provenance |
+| **Evidence** | Dated result bound to a specific commit, executable, and host; never edited |
+| **Planned / Owner-gated** | Future work or external owner actions; not implemented or deployed |
 
-## Understanding Atlas
+## Learning and quick start
+
+- [Project README](../readme.md) — Current: overview, product direction, quick start, status, and scope boundaries
+- [Development setup and build guide](build-and-test.md) — Current: toolchain installation, WHP probe, CMake build, and first run
+- [Problem statement](../problem_statement.md) — Historical brief with current scope and product-direction summary
+
+## How-to guides
+
+| Document | Status | Goal |
+|---|---|---|
+| [Development setup and build guide](build-and-test.md) | Current | Install MSVC/SDK/pwsh, verify WHP, build Release, run first VM |
+| [Testing guide](testing-guide.md) | Current | Run `policy`, `hardware`, single CTests, CI workflows, and manual verification tools |
+| [Benchmarking methodology](benchmarking.md) | Current | Run `hybrid_benchmark.exe`, summarize CSVs, and interpret thresholds |
+| [10-day stress suite](stress-testing-10-day-series.md) | Current | Run `tools/stress/` quick and standard stress stages and inspect evidence |
+| [Host B qualification](host-b-qualification.md) | Current | Assemble and execute the second-host qualification kit ([kit README](../tools/host-b-qualification-readme.md)) |
+| [Recovery runbook](recovery-runbook.md) | Governed | Operator procedures for the six recovery cards and common return-to-service gate |
+| [GitHub App registration & deployment](integrations/github-deployment.md) | Owner-gated | Public App registration worksheet, TLS reverse proxy, supervision, compaction, and rollback |
+
+## Technical reference
 
 | Document | Status | Contents |
 |---|---|---|
-| [README](../readme.md) | Current | What Atlas is, what it supports, quick start, status |
-| [Problem statement](../problem_statement.md) | Historical (with current scope note) | The original engineering brief and how Atlas scoped it |
-| [Architecture](../architecture.md) | Current | Components, processes, IPC, VM lifecycle, WHP backend, failure handling |
-| [Glossary](glossary.md) | Current | Terms used across the documentation |
-| [Limitations](limitations.md) | Current | Supported scope, unsupported features, security and measurement limits |
-| [Security model](security-model.md) | Current | Trust boundaries, implemented protections, assumptions, residual risks |
-| [Security policy](../security.md) | Current | How to report a vulnerability, what is in scope, what the project can do about it |
-| [License](../license) | Current | MIT terms covering the source, tests, documentation and tooling |
+| [CLI reference](cli.md) | Current | `hybrid_vmm.exe` invocation, commands, validation rules, JSON stdout fields, exit codes |
+| [Diagnostic schema](diagnostic-schema.md) | Current | Bounded stderr JSON-lines health and failure records |
+| [Guest execution and memory path](guest-execution.md) | Current | GPA layout, initial CPU registers, 16 built-in payloads, exit policy |
+| [Wire protocol](wire-protocol.md) | Current | Supervisor–worker binary protocol v3 frames, commands, reply validation |
+| [Glossary](glossary.md) | Current | Shared terminology across VMM, lifecycle, testing, and GitHub integration |
+| [Testing guide (CTest registry)](testing-guide.md#test-registry) | Current | All 32 registered CTests, labels, timeouts, and commands |
+| [GitHub integration validation](integrations/github-validation.md) | Current | `135`-case unit / `38`-case pipeline scenario map and 2026-11-13 private pilot record |
 
-## Using Atlas
-
-| Document | Status | Contents |
-|---|---|---|
-| [CLI reference](cli.md) | Current | Commands, defaults, validation, JSON output, exit codes |
-| [Diagnostic schema](diagnostic-schema.md) | Current | stderr health and failure records |
-| [Guest execution](guest-execution.md) | Current | Built-in payloads, register state, memory map, exits |
-| [Recovery runbook](recovery-runbook.md) | Governed | Operator procedures for the six recovery scenarios |
-| [Host B qualification](host-b-qualification.md) | Current | Qualifying the second approved host: the instrument, the operator steps and the acceptance criteria |
-
-## Developing Atlas
+## Architecture and explanation
 
 | Document | Status | Contents |
 |---|---|---|
-| [Contributing](../contributing.md) | Current | Workflow, standards, pull-request checklist |
-| [Build guide](build-and-test.md) | Current | Prerequisites, configuration, build, first run, troubleshooting |
-| [Testing guide](testing-guide.md) | Current | Test layers, CTest registry, labels, CI, real-WHP runner, evidence retention |
-| [Wire protocol](wire-protocol.md) | Current | Supervisor–worker frame format and validation rules |
-| [Benchmarking](benchmarking.md) | Current | Workloads, metrics, statistics and thresholds |
-| [Roadmap](roadmap.md) | Future work and release gaps | Remaining work for Atlas's intended GitHub App product direction and runtime |
-| [GitHub integration](integrations/github.md) | Intended product direction; implemented for development; private pilot; public deployment unqualified | Architecture, trust model, App permissions, workload policy, state machine and operations |
-| [GitHub security](integrations/github-security.md) | Assessment | Integration trust boundaries, hardening controls and residual risks |
-| [GitHub validation](integrations/github-validation.md) | Assessment | Scenario-to-test coverage (`135` unit / `38` pipeline), 2026-11-13 private pilot record and evidence limits |
-| [GitHub registration & deployment](integrations/github-deployment.md) | Owner-gated runbook | Public App registration packet, TLS reverse proxy, supervision, maintenance and rollback |
-| [GitHub storage migration](integrations/github-storage.md) | Proposal | GH-7 transactional SQLite design and offline journal preflight/compaction |
-| [GitHub Developer Program & Actions assessment](integrations/github-program-and-actions.md) | Assessment | Developer Program readiness/application packet, Actions/runner evaluation and primary-source research |
-| [Agent guidelines](../AGENTS.md) | Current | Rules and verified commands for agent-assisted work in this repository |
+| [Atlas architecture](../architecture.md) | Current | Components, supervisor/worker lifecycles, IPC, WHP backend, cancellation, cleanup, diagnostics |
+| [Security model](security-model.md) | Current | Core trust boundaries, implemented protections, assumptions, residual risks |
+| [Scope, limitations and future work](limitations.md) | Current | Supported scope, non-goals, security/platform/measurement limits |
+| [Roadmap](roadmap.md) | Planned | Remaining runtime and GitHub integration milestones and open questions |
+| [GitHub integration architecture](integrations/github.md) | Current (dev) | Design rule, named-pipe transport, webhook ingress, permissions, policy, 16-state job machine, config reference |
+| [GitHub integration security](integrations/github-security.md) | Assessment | Integration threat boundaries, hardened controls, and open risks (`F6`, `F13`) |
+| [GitHub storage migration](integrations/github-storage.md) | Proposal | GH-7 SQLite store proposal and offline journal inspection/compaction |
+| [GitHub Developer Program & Actions](integrations/github-program-and-actions.md) | Assessment | Program readiness packet, why Actions runners are rejected, and primary-source notes |
 
-## Release governance
+## Release governance and status
 
 | Document | Status | Contents |
 |---|---|---|
-| [Release contract](release-contract.md) | Governed | Scope, host matrix, roles and release gates |
-| [Current release gates](release-gate-current.md) | Current | Engineering status of each release gate and the evidence still needed |
-| [Risk register](release-risk-register.md) | Governed | Release risks and owners |
-| [Go/no-go checklist](release-gate-checklist.md) | Governed | Evidence required for the release decision |
-| [Release candidate](release-candidate.md) | Governed | How a candidate is built, frozen and verified |
-| [Task ledger](../tasks/todo.md) | Governed | Qualification tasks T1–T12 and their recorded decisions |
-| [Project status](project-status.md) | Current summary, with a historical snapshot | Qualification status and where its evidence is |
-| [Publication readiness](publication.md) | Owner-gated assessment | Repository visibility routes, publication findings, pre-publication checks and rollback |
+| [Project status](project-status.md) | Current | High-level status summary (**NO-GO**), runtime state, and open blockers |
+| [Current release gates](release-gate-current.md) | Current | Engineering status of Gates 1–7 and environmentally blocked items |
+| [Release contract](release-contract.md) | Governed | Revision 0.2 scope, approved host matrix (Rows A and B), roles, measurable gates |
+| [Go/no-go checklist](release-gate-checklist.md) | Governed | Historical Day 7 checklist and dated remediation updates |
+| [Risk register](release-risk-register.md) | Governed | Release risks R1–R10 and remediation disposition |
+| [Release candidate](release-candidate.md) | Governed | Clean rebuild, packaging (`package-release.ps1`), and verification (`verify-release-package.ps1`) |
+| [Publication readiness](publication.md) | Owner-gated | Public routes A/B/C, publication scanner findings (`tools/publication-accepted-findings.txt`), rollback |
+| [Task ledger](../tasks/todo.md) | Governed | Qualification tasks T1–T12, RC-1–RC-8, REM-1–REM-4, GH-1–GH-7 |
+| [Recovery tabletop](recovery-tabletop.md), [observer guide](recovery-tabletop-observer.md), [worksheet](recovery-tabletop-worksheet.md) | Governed | T5 operator tabletop procedure, scoring guide, and recorded human answers |
 
-## Recovery qualification (T5)
+## Contributor and agent policy
 
-| Document | Status |
+- [Contributing](../contributing.md) — Workflow, library boundaries, C++20 standards, evidence rules, PR checklist
+- [Security policy](../security.md) — Vulnerability reporting scope and expectations
+- [Agent guidelines](../AGENTS.md) — Concise repository instructions, verified commands, and agent rules
+- [MIT License](../license) — License terms
+
+## Dated evidence (`docs/results/`)
+
+[`results/`](results/README.md) holds dated logs, reports, raw captures, and hashes bound to specific commits and executables. **Never edit, reformat, or delete files in `docs/results/`.**
+
+| Key record | Scope |
 |---|---|
-| [Tabletop guide](recovery-tabletop.md), [observer guide](recovery-tabletop-observer.md), [worksheet](recovery-tabletop-worksheet.md) | Governed procedure and record |
-| [T5 operator clearance guide](archive/t5-operator-clearance-guide.md) | Historical (archived) |
+| [Evidence index](results/README.md) | Full provenance rules and primary records |
+| [2026-11-18 campaign report](results/final-report-2026-11-18.md) | Full-system adversarial & soak campaign report (§1–§24) |
+| [2026-11-12 final audit](results/final-release-audit-2026-11-12.md) | Five-pass engineering audit, fixes, and accelerated stress record |
+| [2026-11-12 documentation audit](results/documentation-audit-2026-11-12.md) | Baseline repository presentation and link-check audit |
+| [Day 7 release decision](results/day-7-t11-release-decision.md) | Formal signed **NO-GO** decision for frozen candidate `4cd75c8` |
+| [Attempt 3 soak outcome (2026-11-18)](results/candidate-soak-attempt3-outcome-2026-11-18.md) | 18 h 55 min 29 s attempt ended on host power loss; owner decision deferring local soak |
+| [Benchmark report](results/day-6-t10-host-a-benchmark-report.md) & [Soak report](results/day-6-t9-soak-report.md) | Frozen-candidate measurements and gate outcomes |
+| [Host B kit validation (2026-11-12)](results/host-b-kit-validation-2026-11-12/) | Instrument self-validation on Host A (not Host B qualification) |
+| [Project debugging audit](results/project-debug-audit.md) | Running log of confirmed defects, fixes, and regressions |
 
-## Design history
+## Historical records and archive
 
-| Document | Status |
-|---|---|
-| [Approved design](architecture-design.md), [process amendment](architecture-process-amendment.md) | Historical; superseded in detail by the [architecture](../architecture.md) |
-| [ADR 0001: WHP](adr/0001-whp.md), [ADR 0002: worker processes](adr/0002-worker-processes.md) | Historical decisions |
-| [Platform feasibility research](research/platform-feasibility.md) | Historical |
-| [Implementation progress](implementation-progress.md), [implementation plans](archive/plans/), [project plan](../tasks/plan.md) | Historical |
-| [Day 2 boundary review](archive/day-2-boundary-review.md), [T7 fuzz plan](archive/day-5-t7-fuzz-plan.md), [T8 host B intake](day-5-t8-host-b-intake.md), [T10 reference-host plan](day-6-t10-reference-host-plan.md) | Historical plans and reviews |
-| [10-day stress series](stress-testing-10-day-series.md) | Current (tooling live, Day 10 soak not run) | The implemented 10-stage stress campaign in `tools/stress/`; its quick campaign passes, its 24-hour stage has not run |
-| [Archive](archive/) | Historical |
-
-## Evidence
-
-[`results/`](results/) holds dated qualification and test evidence: candidate
-records, logs, benchmark data, soak data, tabletop records and reviews. Each file
-applies only to its stated commit, executable and host. Do not edit, reformat or
-delete these files; record new results in new files.
-
-| Record | Status | Contents |
-|---|---|---|
-| [Final audit, 2026-11-12](results/final-release-audit-2026-11-12.md) | Evidence (2026-11-12 tree) | Five-pass audit of that day's source: findings, fixes with regression tests, accelerated stress results, item-by-item qualification classification |
-| [Documentation audit, 2026-11-12](results/documentation-audit-2026-11-12.md) | Evidence (2026-11-12 tree) | Documentation and repository-presentation audit: cross-reference results, claims audit, GitHub metadata, owner decisions |
-| [Host B kit validation, 2026-11-12](results/host-b-kit-validation-2026-11-12/) | Evidence (instrument validation) | The host B qualification instrument run end to end on host A: verdict, host metadata, toolchain, WHP probe, full suite and focused results. It validates the instrument, not host B |
-| [Go/no-go decision record](results/day-7-t11-release-decision.md) | Evidence (owner decision) | The signed Day 7 NO-GO decision and the open remediations |
-| [Benchmark report](results/day-6-t10-host-a-benchmark-report.md) | Evidence (frozen candidate) | 30-sample measurements on the frozen candidate, including two failed performance gates |
-| [Soak report](results/day-6-t9-soak-report.md) | Evidence (frozen candidate) | The candidate-bound soak run; its analyzer records the unmet 24-hour gate |
-| [Project debugging audit](results/project-debug-audit.md) | Evidence (running record) | Confirmed defects, their fixes and their verification, across the project's life |
+- [Approved design](architecture-design.md), [process amendment](architecture-process-amendment.md), [ADR 0001](adr/0001-whp.md), [ADR 0002](adr/0002-worker-processes.md), [platform feasibility](research/platform-feasibility.md) — Early design rationale (superseded in detail by [architecture](../architecture.md))
+- [Implementation progress](implementation-progress.md), [project plan](../tasks/plan.md), [Host B intake](day-5-t8-host-b-intake.md), [T10 host plan](day-6-t10-reference-host-plan.md) — Historical planning and intake records
+- [Archive](archive/) — Superseded campaign briefs (`goal.md`, `objective.md`), Day 2/5 plans, `2026-10-24` implementation plans, archived Day 7/T5 notes, and superseded GitHub integration notes (`docs/archive/integrations/`)

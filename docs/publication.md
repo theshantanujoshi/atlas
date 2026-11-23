@@ -1,6 +1,6 @@
 # Publication readiness
 
-Assessment date: 2026-11-14. **Status: not published. Owner decision required.**
+Assessment updated: 2026-11-23 (baseline assessment 2026-11-14; acceptlist decisions recorded 2026-11-18). **Status: not published. Owner decision required.**
 No repository visibility change, public documentation site, public App
 registration, deployment or Developer Program submission has been performed.
 
@@ -39,8 +39,9 @@ raw findings. The scanner runs as the CTest gate `publication_content`
 (label `policy;documentation`), so an unaccepted or stale finding fails the
 build rather than only a manual review.
 
-As of 2026-11-18 it scans 359 text files and reports 19 findings, **all of them
-owner-accepted** (decisions recorded 2026-11-18):
+All **19** reported findings (covered by **17** acceptlist entries) are
+**owner-accepted** (decisions recorded 2026-11-18); run
+`tools/Test-PublicationContent.ps1` for the current scanned file count:
 
 - **Host identifier (15 findings).** The approved host name appears in dated
   evidence under `docs/results/`, in `tasks/todo.md`, and in supporting

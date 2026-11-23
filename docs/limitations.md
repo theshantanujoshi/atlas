@@ -1,11 +1,12 @@
 # Scope, limitations and future work
 
-**Status.** Atlas is a research prototype. It is not released, not deployed and
-not qualified for release: the restricted-release decision is **NO-GO**
-([decision record](results/day-7-t11-release-decision.md)). The formal 24-hour
-soak qualification was not completed, so that gate is not independently
-demonstrated. Read this page before relying on any Atlas behaviour outside a
-single-operator laboratory setting.
+**Status as of 2026-11-23.** Atlas is a research prototype. It is not released,
+not deployed and not qualified for release: the restricted-release decision is
+**NO-GO** ([decision record](results/day-7-t11-release-decision.md);
+[current gates](release-gate-current.md)). The formal 24-hour soak qualification
+was not completed and was owner-deferred on 2026-11-18, so that gate is not
+independently demonstrated. Read this page before relying on any Atlas behaviour
+outside a single-operator laboratory setting.
 
 | Limitation class | Where it is described |
 |---|---|
@@ -103,9 +104,9 @@ GitHub Enterprise, fork pull requests, concurrent load and journal retention
 remain open. It remains outside the core VMM release contract's
 qualification scope: it does not qualify the candidate, it does not close a
 release gate, and the Day 7 decision is unchanged by it. See
-[the integration architecture](integrations/github.md), the
-[validation map](integrations/github-validation.md) and
-[the architecture guide](integrations/github.md).
+[the integration architecture](integrations/github.md),
+[security assessment](integrations/github-security.md), and
+[validation map](integrations/github-validation.md).
 
 ## Platform and runtime limits
 

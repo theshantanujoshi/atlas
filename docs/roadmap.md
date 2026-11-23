@@ -31,8 +31,7 @@ These milestones are carried forward from [limitations](limitations.md):
 
 ## GitHub integration: intended product direction
 
-**Status: Development implementation, locally tested and exercised in a private
-real-GitHub pilot on 2026-11-13; public deployment is not qualified.** The
+**Status as of 2026-11-23: Development implementation, locally tested (`135` unit / `38` pipeline cases) and exercised in a private real-GitHub pilot on 2026-11-13; public deployment is not qualified.** The
 implementation is in `integration/github/`, with unit and pipeline cases
 registered in CTest as `github_unit` and `github_pipeline`. The private pilot
 used one App and one private repository for a signed `check_suite.requested`

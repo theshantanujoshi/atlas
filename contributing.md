@@ -49,10 +49,13 @@ resolves:
 
 ```powershell
 pwsh -NoProfile -File tools/check-doc-links.ps1
+pwsh -NoProfile -File tools/Test-PublicationContent.ps1
 ```
 
-The checker fails on a missing file, a missing anchor and a machine-specific
-absolute link. Run it before you open a pull request that touches Markdown.
+Both checks are registered in CTest (`doc_links`, `publication_content`) and
+fail on missing files, broken anchors, machine-specific absolute links, or
+unaccepted credentials/host identifiers. Run `tools/check-doc-links.ps1 -IncludeArchived`
+when editing archived documents under `docs/archive/`.
 
 When adding a test:
 
@@ -61,7 +64,7 @@ When adding a test:
 - register it with `add_test` and give it a `TIMEOUT` and `LABELS`: `policy` only
   if it needs no WHP (the hosted CI job runs exactly these), `hardware` if it
   executes guests, plus any of `process`, `recovery`, `benchmark`, `fuzz`, `cli`,
-  `diagnostics` or `package`;
+  `diagnostics`, `documentation`, `package`, `soak`, or `integration`;
 - make it fail, not skip, when its prerequisite is missing;
 - update the [testing guide](docs/testing-guide.md) registry.
 
