@@ -39,13 +39,12 @@ used one App and one private repository for a signed `check_suite.requested`
 delivery, App JWT installation lookup, installation-token exchange and the Check
 Run lifecycle. It did not include a reviewed public HTTPS ingress, separate
 service and adapter accounts, fork pull requests, concurrent load or a second
-host. See [the architecture document](integrations/github.md), the
-[validation map](integrations/github-validation.md) and [the
-proposal](integrations/github-proposal.md).
+host. See [the architecture document](integrations/github.md) and the
+[validation map](integrations/github-validation.md).
 
 Atlas still cannot run GitHub Actions workflows, arbitrary repository code or
 container images inside guest VMs, and this integration does not change that.
-The [runner analysis](integrations/github-actions-runner-analysis.md) explains
+The [Actions integration assessment](integrations/github-program-and-actions.md#2-actions-integration-models) explains
 why it must not.
 
 ### Intent
@@ -91,4 +90,4 @@ flowchart LR
 - Whether additional suite actions or repository events should map to approved workloads; `rerequested` currently does not create a new job.
 - Rate limiting and queueing across a small number of WHP hosts.
 - Retention and transactional storage for job records and Check Run results.
-- Owner decisions on public documentation, public App registration, public deployment and TLS ingress, Developer Program registration and any Marketplace listing; the support address has been supplied. Preparation: [publication](publication.md), [App registration](integrations/github-app-registration.md), [deployment](integrations/github-deployment.md) and the [application packet](integrations/github-developer-program-application.md).
+- Owner decisions on public documentation, public App registration, public deployment and TLS ingress, Developer Program registration and any Marketplace listing; the support address has been supplied. Preparation: [publication](publication.md), [deployment and App registration](integrations/github-deployment.md), and the [program & Actions assessment](integrations/github-program-and-actions.md).

@@ -1,112 +1,81 @@
-# GitHub integration validation map
+# GitHub integration validation and private pilot record
 
-**Current status as of 2026-11-21:** The dated runs below are historical. The latest retained campaign report records 134 unit cases and 38 pipeline cases. This checkout adds a recovery authorization regression; the current local unit suite passes 135 cases. The real GitHub pilot described below used earlier code. No public ingress or current-source real GitHub run has been performed.
+**Status as of 2026-11-23:** Local regression coverage consists of **135**
+mock/unit cases (`github_unit`) and **38** live end-to-end cases (`github_pipeline`)
+registered in [`cmakelists.txt`](../../cmakelists.txt) (32 total CTest targets).
+The [2026-11-18 campaign report](../results/final-report-2026-11-18.md) records
+the prior 134/38 baseline; the 135th unit case adds recovery-path installation
+re-authorization verification. Local suites use a mock GitHub REST API. A
+separate private pilot on **2026-11-13** exercised earlier code against real
+GitHub.com. Current-source real-GitHub validation, public TLS ingress, and
+production qualification remain open.
 
-This maps the requested development scenarios to executable evidence. `github_unit` uses pure logic and a local HTTP mock. `github_pipeline` starts the actual service, named pipe, supervisor, worker and WHP guest, but replaces the GitHub API with a mock. The Atlas CTests exercise the underlying VM lifecycle. A separate private pilot on 2026-11-13 exercised the real GitHub API; its sanitized record is below. The local suites remain the regression evidence.
+## Local test suites (`github_unit` and `github_pipeline`)
 
-On 2026-11-13, after the policy-fingerprint, unexpected-worker-failure, runspace-supervision, repository-identity, bounded Check Run visibility, exclusive journal-ownership, optional service-SID and journal-replay changes, the focused unit suite passed 99/99, the 27-case pipeline passed, and the complete Release CTest passed 26/26 with zero failures and skips. The offline journal preflight utility is included in the unit evidence. The full run used Windows process inventory access for the pipeline's worker-cleanup assertions. An earlier sandboxed full run passed 25/26; its pipeline stopped at a worker-cleanup assertion because `Get-CimInstance Win32_Process` returned `Access denied`. The documentation link check resolves 813 relative links and anchors across 101 Markdown documents. These results do not change the frozen Atlas release candidate or its qualification decision.
+- `tests/integration/atlasgithub.unit.ps1` (`github_unit`, CTest label `policy;integration`):
+  pure PowerShell logic, crypto, policy, state machine, journal concurrency,
+  reattachment, bounded REST responses, and fake-pipe recovery; **135 cases**,
+  no supervisor or WHP required.
+- `tests/integration/atlasgithub.pipeline.ps1` (`github_pipeline`, CTest label `hardware;integration`):
+  real `atlasgithub.service.ps1`, real named pipes, real `atlasgithub.atlasadapter.ps1`,
+  real `hybrid_vmm.exe` supervisor/workers, and real WHP guests against a local
+  HTTP mock of GitHub; **38 cases**.
 
-On 2026-11-14, a signed webhook unit regression showed that `.` and `..` could be accepted as repository-name path components. The parser now rejects those components before building a job or a GitHub API path. After the change, the focused unit suite passed 100/100, the live GitHub pipeline passed 27/27 against its mock API, and the complete Release CTest passed 26/26 with zero failures or skips. No real GitHub pilot was repeated for this parser change.
+### Scenario-to-evidence map
 
-A second 2026-11-14 regression sent 160 concurrent deliveries to one shared job while its state advanced. Before the fix, replay rejected the resulting journal because a later record removed an accepted delivery. Job transitions, delivery additions and report-retry increments now hold the same per-job lock from snapshot through durable append and live update. The focused unit suite passed 101/101 and the complete Release CTest passed 26/26 with zero failures or skips after this change. This is process-concurrency evidence, not power-loss or database-transaction evidence.
-
-A third 2026-11-14 regression synchronized 16 runspaces on their first call to the process-wide shared-state initializer. Before the fix, they received different cancellation and token-cache objects. Initialization now locks the AppDomain data slot through read, creation and publication. The focused unit suite passed 102/102, and the complete Release CTest passed 26/26 with zero failures or skips after this change. The test covers first-use identity; it does not test a production service-account split.
-
-The local control pipe previously accepted cancellation IDs for unknown jobs and kept them in the process-wide dictionary without a bound. It now requires an accepted, nonterminal job and removes the flag when that job's worker exits. The pipeline cancellation case now sends the request after the webhook's HTTP 202, verifies the `cancelled` Check conclusion, and refuses a later request for the terminal job; another case rejects an unknown ID. The focused unit suite passed 102/102 and the complete Release CTest passed 26/26, including the 28-case pipeline, after this change. The control pipe remains local and secret-protected; this test does not qualify public ingress.
-
-A 2026-11-14 pipeline drill now kills the exact test-owned Atlas worker PID while the benchmark guest's snapshot reports `running`. The job reaches `FAILED` at stage `worker`, GitHub mock receives a failure Check Run, and the VM disappears from adapter health. The targeted drill passed four times; the 29-case pipeline and full Release CTest passed 26/26 afterward. This closes the local mid-guest worker-loss evidence gap, without claiming that every worker-failure timing or real-GitHub reporting path was exercised.
-
-A companion 2026-11-14 drill kills the exact test-owned Atlas supervisor while that same bounded guest reports `running`. Its worker exits under the Job Object lifetime rule, the job reaches `SUPERVISOR_LOST` at stage `atlas_adapter`, and the mock receives a failure Check Run. The adapter is restarted for following cases. The targeted drill passed four times, and the expanded 30-case pipeline passed as part of a 26/26 Release CTest run. This covers one mid-guest supervisor-death timing; host reboot remains untested.
-
-Another 2026-11-14 drill kills the test-owned ingress service immediately after the benchmark guest reports `running`. The adapter and VM survive that service process, and the journal has a `RUNNING` job with its original Check Run ID but no completed result. A restarted service reconciles the guest, reports `success` on that same Check Run, and deletes the VM without another Check Run POST. The targeted drill passed four times, and the 31-case pipeline passed in a 26/26 Release CTest run. The benchmark can finish before the new service starts, so this proves recovery from service death during execution, not reattachment to a guest still running at startup.
-
-Two further 2026-11-14 live ingress regressions send validly signed malformed JSON and an oversized declared body (`Content-Length: 1048577` against a 1 MiB limit). The service answers `400` for each without creating a Check Run. The oversized case sends headers only and receives the rejection before any body can be read. Both focused cases passed against the local service and mock GitHub API; the expanded 33-case pipeline passed in the complete Release CTest run (26/26, zero failures). They test request rejection, not behavior behind a production TLS proxy.
-
-Two more live signed-request regressions on 2026-11-14 exercise a repository name with a `..` path component and a malformed installation ID. Both receive HTTP `400`, leave no job record for their unique SHAs and create no Check Run. The focused cases and expanded 35-case pipeline pass; the complete Release CTest run passes 26/26 with zero failures. These establish rejection at the running service boundary; they do not exercise a production TLS proxy or an authorized GitHub delivery with those values.
-
-A 2026-11-14 fault drill injects a failure after the first durable `VALIDATED` record but before `QUEUED`. The service returns `503` and exits; the journal has exactly one record for that job. A clean restart reconciles it to completion, acknowledges redelivery of the same ID, and creates exactly one Check Run. An initial full pipeline run failed at this drill because it reused the main adapter after an earlier intentional policy-drift case. The drill now starts its own adapter with the original policy; its focused rerun and the complete 36-case pipeline pass. The final Release CTest run passed 26/26 with zero failures. This tests process-level recovery after an acceptance error, not a torn write or power loss.
-
-The pending-report manager now backs off after repeated GitHub failures, doubling each job's delay up to fifteen minutes while retaining its durable result and Check Run ID. A new unit case verifies the ten-second initial delay, doubling and cap; the focused live mock-503 outage case still completes when GitHub recovers. The 103-case unit suite, 36-case pipeline and complete Release CTest pass 26/26 with zero failures. The schedule is in memory and resets on restart, so this reduces steady-state journal growth but does not replace transactional storage or bound the journal.
-
-The background report path now makes one REST attempt per token, repository-metadata or Check-completion call with a five-second request timeout, so rate-limit retry sleeps cannot occupy the job manager for several minutes before it notices a stopped worker runspace. A new unit case sends mock 503 responses and verifies exactly one request from each wrapper; the focused live outage case still completes after mock recovery. The 104-case unit suite, 36-case pipeline and complete Release CTest passed 26/26 with zero failures. This is a request-level bound, not a strict wall-clock or independent watchdog proof.
-
-The 2026-11-14 documentation pass re-ran the link checker after the GitHub and release-status edits: it resolved 838 relative links and anchors across 101 Markdown documents. A final verification run then passed the 36-case live pipeline 36/36 and the complete Release CTest 26/26 with zero failures or skips; the `policy` label contained 12 tests and the `hardware` label 14.
-
-A 2026-11-14 public-registration pass added a signed `ping` acknowledgement to the webhook receiver. GitHub sends a ping when an App webhook is created or updated. A signed ping returns `202` and creates no job; an unsigned ping is refused. The 106-case unit suite, the 36-case live pipeline and the complete Release CTest pass 26/26 with zero failures. This covers the App webhook setup path, not a public TLS proxy or a real public App installation.
-
-An earlier full-suite run failed 25/26 when the former two-request fake-pipe terminal-guest recovery unit reported a different cleanup stage. Its root cause was not established. The test now calls the terminal-recovery helper directly and uses a one-request fake pipe for delete; the revised unit passed 20 consecutive CTest repetitions. This reduces the test's scheduling dependencies but does not prove every recovery timing.
-
-| Scenario | Evidence | Scope |
+| Scenario | Automated evidence | Scope & limit |
 |---|---|---|
-| Valid signed event, repository, SHA, workload and Check Run | Pipeline: `a signed webhook produces a completed check run` | Full local pipeline |
-| Invalid signature | Unit signature cases; pipeline invalid signature | Full local pipeline |
-| Malformed payload or installation ID | Unit malformed JSON and installation ID cases; live pipeline rejects signed malformed JSON with HTTP 400 and no Check Run, and rejects malformed installation ID with HTTP 400, no job and no Check Run | Live ingress against mock API; no production proxy |
-| Oversized body and malformed HTTP framing | Unit body size, chunked, missing/repeated header cases; live pipeline rejects an oversized declared body before reading it, with HTTP 400 and no Check Run | Live ingress for size; reader only for other framing cases |
-| Unauthorized repository or unknown installation | Pipeline installation cross-check with mock response | Full local pipeline, mock authority |
-| New delivery collides with an existing job under a different installation or repository name | Live pipeline sends signed deliveries with the same logical key but changed installation ID or full name; both receive HTTP 409, neither is journalled, and a later matching delivery remains accepted | Full local ingress against mock GitHub API; reinstall and rename behavior on real GitHub remains untested |
-| Repository name resolves to another immutable ID | Pipeline mock returns a different repository ID for the signed full name; job is rejected before Check creation | Full local pipeline against mock |
-| Repository ID changes while a Check Run report is pending | Pipeline holds a durable result during a mock PATCH outage, changes the repository ID, confirms no PATCH on retry, then restores the ID and completes the same result | Full local pipeline against mock |
-| Unknown workload, command or path-shaped request | Unit policy resolution and steering-field cases | Policy boundary only |
-| Repository name with `.` or `..` path component | Signed webhook unit case rejects four dot-segment variants; the earlier version accepted `../atlas`. Live pipeline rejects `../atlas` with HTTP 400, no job and no Check Run | Live ingress against mock API; no production proxy |
-| Policy content changes under the same version | Unit fingerprints distinct contents and refuses fingerprint changes in journal replay; pipeline changes the policy after acceptance and separately changes the adapter policy | Full local pipeline against mock; no guest starts on either mismatch |
-| Duplicate delivery and replay | Pipeline duplicate delivery and redelivery after service restart; unit rebuilds the index from the job journal | Full local pipeline for same delivery ID; no separate ledger written |
-| Crash after remote Check Run creation, before ID journalled | Pipeline seeds a queued remote run with the same SHA and `external_id`; unit lookup errors and duplicate matches | Full local pipeline against mock; GitHub search consistency untested |
-| Crash after intent to create, remote result not visible | Pipeline starts with a `CHECK_CREATING` journal entry and verifies no second POST; unit hides a created run for two lookups, then recovers it on the third without another POST | Full local pipeline and mock lookup; an unseen remote run may still be orphaned |
-| Secret leakage | Unit Check output and structured logger; pipeline journal review | Local outputs only |
-| Worker failure and cleanup | Atlas `worker_faults`, `worker_launch`, `supervisor_death`; unit missing worker-policy failure before and after Check creation; pipeline kills its own worker while the benchmark guest is running and verifies a failed Check Run and VM deletion | Full local pipeline for one mid-guest worker death; other failure timings and real GitHub untested |
-| Worker or control runspace stops | Unit starts a manager with a worker that exits during module import; two pipeline drills use test-owned integration copies to force worker and control exits and verify the ingress process exits without a new webhook | Local processes only; production service supervision remains a deployment concern |
-| Supervisor or adapter loss | Pipeline kills its test-owned supervisor before a workload and during a running benchmark guest; the mid-guest drill verifies worker exit, `SUPERVISOR_LOST` and a failure Check Run. Adapter loss and Atlas `supervisor_death` are also covered | Full local pipeline for one mid-guest timing; no host reboot or real-GitHub report |
-| Adapter pipe startup failure | Pipeline starts a second adapter with an empty pipe name, observes startup rejection after supervisor creation, and finds no extra Atlas supervisor process afterward | Local process cleanup |
-| Supervisor command lock timeout | Unit holds the serialization lock, checks that the timed-out waiter is refused and cannot release the holder's lock | Adapter command boundary only |
-| Timeout | Atlas `recovery_timeout`; unit timeout result mapping | Layered evidence |
-| Cancellation registry bounded to accepted work | Unit rejects unknown and terminal IDs; live pipeline cancels after acceptance, rejects a terminal repeat and an unknown ID | Local control pipe and worker lifecycle; no external GitHub cancellation API |
-| Service restart and stale job recovery | Pipeline starts with a pre-existing RUNNING entry, kills/restarts a live service with a pending Check update, and kills a test-owned ingress while a real benchmark guest reports `running`; the restarted service completes the original Check Run and removes the VM. Fake-pipe unit verifies reattachment keeps the ID and deadline | Live restart during execution, then local reconciliation; the guest may be terminal by startup, so still-running reattachment remains fake-pipe evidence |
-| Recovery admission bound | Unit rejects more than `max_queue + max_concurrent` recovered jobs; configuration rejects over 8 workers or 64 queued jobs | Admission logic only; no oversized live startup drill |
-| Recovered terminal guest cleanup | Unit simulates a terminal guest whose delete is rejected and verifies an infrastructure result is retained for Check reporting | Fake pipe; no live restart during terminal cleanup |
-| Concurrent journal writes and torn tail | Unit writes 320 records from eight runspaces, forces append failures, injects a partial final line and corrupt complete records; replay rejects changed job identity and removed delivery IDs. Writers serialize on a per-path named mutex and retry a sharing violation for a bounded 600 attempts | Journal writer/replay; no power-loss test. A 2026-11-15 stress outside the suite wrote 640 records from sixteen runspaces with no lost or torn record and survived a 2.5 s foreign exclusive lock |
-| Failure after durable acceptance but before queueing | Pipeline injects a post-`VALIDATED` failure into a test-owned service copy; ingress returns `503` and exits, then a clean service recovers the single record, acknowledges redelivery and completes one Check Run | Local process fault and restart; no disk or power-loss fault |
-| Concurrent deliveries and state change on one job | Unit adds 160 deliveries from eight runspaces while a ninth advances the same job; every delivery survives replay and the final state remains completed. The test reproduced a dropped delivery before the per-job lock fix | Shared-job journal mutation; no process crash or power-loss test |
-| Corrupt journal transition or Check Run identity | Unit appends discontinuous, illegal, mismatched and terminal-reviving transitions and changed or removed Check Run IDs; replay refuses each | Journal replay and offline preflight; no on-disk tamper authentication |
-| Concurrent service on one journal | Unit proves the exclusive lease rejects a second owner and permits reacquisition after release; pipeline starts a second service on a different port against the live journal and observes startup refusal | Same-journal coordination only; separate journals remain independent |
-| Offline storage migration preflight | Unit checks current-job and legacy-only delivery counts, canonical digests, empty journal and refusal while the journal lease is held | Read-only utility; no database migration or power-loss test |
-| Separate service identity preparation | Unit rejects a well-known broad SID, checks the exact pipe ACL entries and refuses a service identity mismatch; default single-account pipeline passes | ACL and identity logic only; two-account launch and file ACLs untested |
-| Concurrent first use of process-wide state | Unit aligns 16 runspaces on first access and confirms one shared object; the test reproduced divergent caches before synchronization | Runspace initialization; no separate Windows account |
-| GitHub API failure and Check update failure | Pipeline mock 503 on Check PATCH | Full local pipeline |
-| Network interruption and retry | Unit connection failure and HTTP retry cases | REST client only |
-| Oversized GitHub API response | Unit mock announces a two-megabyte body without sending it, streams more than one megabyte without `Content-Length`, and sends an over-limit `404`; the client returns status zero, a size-limit transport error and no body rather than treating the `404` as absence | Local HTTP mock; no real GitHub overload test |
-| Report retry while service stays up | Pipeline outage then mock recovery, same service completes Check; unit checks bounded exponential delay | Full local recovery, delay bounds at unit level |
-| Background API attempt budget | Unit mock 503 verifies one token, repository metadata and Check completion request each; focused pipeline outage still recovers | Request-level bound; manager supervision under a stalled socket not directly exercised |
+| Signed `check_suite.requested` -> completed Check Run | Pipeline end-to-end Check Run case | Full local pipeline against mock GitHub API |
+| Invalid signature, disallowed event, signed `ping` | Unit signature/event cases; pipeline tampered-signature and `ping` cases | Local ingress & unit parser |
+| Malformed JSON, malformed installation ID, `.` / `..` repo components | Unit parser regressions; live pipeline HTTP 400 rejections | Local ingress against mock API |
+| Oversized declared body & malformed HTTP framing | Unit reader framing tests; live pipeline rejects `Content-Length: 1048577` pre-read (`400`) | Local ingress for size; reader unit for chunked/header bounds |
+| Unknown/path-shaped workload ID, steering fields, policy bounds | Unit policy engine & boundary validation cases | Policy boundary only |
+| Policy drift between service, job, and adapter | Unit fingerprint mismatch; live pipeline policy change before execution (`policy` failure) | Full local pipeline against mock API |
+| Repository ID mismatch, installation mismatch, deferred-report recheck | Pipeline ID mismatch, unauthorized installation, ID change during mock PATCH outage; unit recovery re-authorization test (case 135) | Local mock API; GitHub rename race between lookup and PATCH remains |
+| Delivery replay, logical job conflict (`409`), legacy ledger migration | Pipeline duplicate delivery & restart redelivery; pipeline `409` conflict; unit journal replay | Local durable journal |
+| Crash during uncertain `CHECK_CREATING` POST | Pipeline seeded queued run with `external_id`; unit multi-lookup visibility lag | Local mock API; remote search lag orphan window remains |
+| Queue backpressure (`503`), post-`VALIDATED` failure recovery | Pipeline capacity rejection (`503`, no journal) and injected post-`VALIDATED` exit + clean restart | Process failure; not disk/power-loss durability |
+| Concurrent journal writes (320 / 640 records, 8 / 16 runspaces, torn tails, 160 shared-job deliveries) | Unit concurrent mutex & replay corruption tests | Process concurrency; no power-loss durability test |
+| Exclusive journal lease & offline compaction/inspection preflight | Unit lease & `inspect`/`compact` tests; pipeline refuses second service on live journal | Same-journal coordination; separate journals independent |
+| Split-account SID & pipe ACL construction | Unit rejects broad SIDs, checks exact ACL entries, verifies service SID mismatch refusal | Logic only; two-account execution untested |
+| Local control pipe (`cancel`, `status`, `retry-report`) | Unit unknown/terminal rejection & `REPORT_ABANDONED` recovery; pipeline live cancellation | Local pipe only; no GitHub-driven cancellation API |
+| Mid-guest worker loss, supervisor loss, and service restart | Pipeline kills test-owned worker (`FAILED`), kills supervisor (`SUPERVISOR_LOST`), kills/restarts ingress during `RUNNING` | Single mid-guest timing each; host reboot untested |
+| Worker or control runspace exit | Pipeline forces runspace exit in isolated integration copies and verifies clean ingress exit | Local supervision only |
+| GitHub API 503 outage, backoff, 1 MiB response ceiling, bounded API attempts | Pipeline outage-before-run & outage-during-report; unit 1-attempt budget, exponential backoff, over-limit stream/404 rejection | Local HTTP mock; real GitHub overload untested |
+| Secret redaction & bounded diagnostics | Unit logger redaction & Check output format tests; pipeline journal inspection | Local outputs only |
 
 ## Real GitHub private pilot (2026-11-13)
 
-A private App, `Atlas WHP Check Pilot 261113` (App ID `5739497`, slug `atlas-whp-check-pilot-261113`), was installed on one private repository, `theshantanujoshi/atlas-gh5-pilot` (repository ID `1456171913`). The installation ID was `181481232`. The App requested only Metadata read and Checks write, subscribed only to `check_suite`, and used an ephemeral HTTPS tunnel to the loopback receiver. Credentials, journal and ledger stayed outside the repository.
+A private GitHub App (`Atlas WHP Check Pilot 261113`, App ID `5739497`, slug
+`atlas-whp-check-pilot-261113`) was installed on one private repository
+(`theshantanujoshi/atlas-gh5-pilot`, repository ID `1456171913`, installation ID
+`181481232`) via an ephemeral HTTPS tunnel to the loopback receiver. Only
+Metadata read and Checks write permissions were granted (`check_suite`
+subscription). Credentials, journal, and ledger remained outside the repository.
 
-| Case | Sanitized observation |
+### Pilot procedure & stop conditions
+
+The pilot verified live GitHub.com delivery against the pre-hardening build
+and required immediate termination on any signature bypass, cross-repo
+acceptance, duplicate guest/Check Run, leaked secret, or unexplained worker
+loss.
+
+### Sanitized pilot observations
+
+| Case | Observation on GitHub.com |
 |---|---|
-| Valid `check_suite.requested` | Delivery `3327d7c0-df21-11f1-9132-f1ef9fefcf0d` (redelivery of the first attempt) produced job `211050c9f60517887a3e36920cfbdd40` and Check Run `131709598760` for commit `91caba8e3f886670b878440abe70b6f643c61375`. Conclusion `success`; output reported workload `atlas-ci-v1`, execution `halted`, VM `stopped`, guest `matched`, cleanup `released`. The journal recorded `RECEIVED -> VALIDATED -> QUEUED -> CHECK_CREATING -> STARTING -> RUNNING -> COLLECTING_RESULT -> COMPLETED`. |
-| Installation authority | The App JWT lookup returned installation ID `181481232`; the minted installation token was scoped to exactly `theshantanujoshi/atlas-gh5-pilot` (`REPO_COUNT=1`) and performed the Checks create and update calls. |
-| Duplicate delivery | Redelivering the same delivery returned HTTP 202, the service logged `duplicate_delivery`, and the Check Run count stayed at one. |
-| Tampered delivery | A body changed without its signature returned HTTP 400. Commit `63c1163a3921fb511503378b89984d3e4843f02b` had zero Check Runs before and after. |
-| Non-requested suite action | A `check_suite.completed` delivery (`3853761537246232576`) returned HTTP 202 and created no journal entry. |
-| Repository outside the installation | `theshantanujoshi/atlas` (repository ID `1432403998`, commit `fc4cc76d32244b37f6162d7006f9a1ef2b89c0ec`) was rejected before execution: job `0ccebd2f31d85e0505a14df52292186f` reached `REJECTED` at `github_authorization`, and the pilot App created no Check Run. The three Check Runs present on that commit belong to GitHub Actions. |
-| Cancellation | Delivery `d2365250-df27-11f1-840d-c1f40934af24` produced job `6cd14fea13d28f27d97d03216780eeae` and Check Run `131722356596` for commit `71431c4247ae7d337edee9a83d4494d9dc9b0659`. Conclusion `cancelled`; output reported `Result: CANCELLED`, execution `cancelled`, VM `stopped`, guest `cancelled`, cleanup `released`. The journal recorded `... -> RUNNING -> COLLECTING_RESULT -> REPORTING_FAILED -> CANCELLED`; the reporting retry then completed the same Check Run. |
-
-The cancellation case used a controlled policy variant with the approved `benchmark` payload under the same `atlas-ci-v1` identifier and policy version `v1`, because the production `memory` payload halts before a stop can arrive. The production pilot policy was restored to `memory` afterward; the pipeline suite uses the same controlled variant. That historical pilot preceded the policy-fingerprint check. Future semantic policy changes must increase `policy_version` so the logical job key changes as well.
-
-The first real cancellation attempt, commit `2c1cd244533a9bdc6cef3fe65a636238f1c25153` and Check Run `131711015296`, concluded `FAILED` at stage `run` with "The Atlas VM ended in an unexpected state." It is preserved as a failed case; the clean rerun above is the acceptance evidence. That failure exposed the stale pre-cancel snapshot, which was fixed to resolve the adapter's `stop` reply.
-
-The clean run also exposed a reporting-output defect: a deferred completion retry published `Result: REPORTING_FAILED` while the conclusion was `cancelled`. `Format-AtlasCheckOutput` now publishes the durable result state, and a unit regression covers it.
+| Valid `check_suite.requested` | Delivery `3327d7c0-df21-11f1-9132-f1ef9fefcf0d` created job `211050c9f60517887a3e36920cfbdd40` and Check Run `131709598760` on commit `91caba8e3f886670b878440abe70b6f643c61375`. Conclusion `success` (`atlas-ci-v1`, `halted`, `matched`, `released`). |
+| Installation authority | App JWT lookup returned installation `181481232`; installation token scoped strictly to `theshantanujoshi/atlas-gh5-pilot` (`REPO_COUNT=1`). |
+| Duplicate delivery | Re-sending the same delivery ID returned `202` (`duplicate_delivery`); Check Run count stayed at 1. |
+| Tampered signature | Modified body returned HTTP `400`; commit `63c1163a3921fb511503378b89984d3e4843f02b` had 0 Check Runs. |
+| Non-requested action | `check_suite.completed` (`3853761537246232576`) returned `202` and created no job. |
+| Repository outside installation | `theshantanujoshi/atlas` (`1432403998`, commit `fc4cc76d32244b37f6162d7006f9a1ef2b89c0ec`) rejected pre-execution as `REJECTED` (`github_authorization`); pilot App created 0 Check Runs. |
+| Cancellation | Controlled policy variant using `benchmark` payload (restored to `memory` afterward): delivery `d2365250-df27-11f1-840d-c1f40934af24` produced job `6cd14fea13d28f27d97d03216780eeae` and Check Run `131722356596` on commit `71431c4247ae7d337edee9a83d4494d9dc9b0659` (`cancelled`). An earlier cancellation attempt (`2c1cd244533a9bdc6cef3fe65a636238f1c25153`, Check Run `131711015296`) failed due to a stale pre-cancel snapshot that was subsequently fixed. |
 
 ## Evidence limits
 
-On 2026-11-15, the focused local unit command `pwsh -NoProfile -File tests/integration/atlasgithub.unit.ps1` passed all 112 cases. It includes replay and next-append checks for a complete journal or legacy delivery record missing only its final newline, as well as rejection of an incomplete tail. The security guide now describes that behavior. This dated result does not establish power-loss durability.
-
-Later on 2026-11-15, `pwsh -NoProfile -File tests/integration/atlasgithub.pipeline.ps1 -SupervisorPath build/soak-candidate/hybrid_vmm.exe` passed 37/37 local pipeline cases against the mock GitHub API and real WHP guest. The unrestricted command `ctest --test-dir build/audit1 -C Release --output-on-failure` passed 30/30 entries with zero failures in 327.26 seconds; its raw log is not retained in this checkout. The built supervisor and frozen soak candidate both had SHA-256 `8a930961ed526cba427d99b945c89053ebfe19ff1c71d7d11a50c3ac327da27d`. An initial sandboxed CTest run passed 29/30: the pipeline could not query `Win32_Process` for its test-owned cleanup assertion (`Access denied`). These checks do not satisfy the 24-hour soak or second-host release gates.
-
-After registering the soak-supervisor installer cleanup regression, the Release build succeeded and the unrestricted full CTest suite passed 31/31 with zero failures in 323.89 seconds; that intermediate raw log is not retained in this checkout. The new `soak_installer` test exercises removal of a synthetic logon hook without requiring an executable or candidate hash; the package verifier also requires this test in its bundled registry. The previous REM-3 logon hook was removed after its run was confirmed stopped. This is a local host-A test result, not a completed 24-hour soak or host-B result.
-
-That intermediate 31/31 run predates the later [exact halt-RIP repair](../results/adversarial-rip-finding-2026-11-15.md). The corrected executable subsequently passed a [retained full Release CTest 31/31](../results/candidate-ctest-2026-11-15-realhalt.log). Both runs are host-A evidence; neither qualifies a 24-hour soak or host B.
-
-On 2026-11-17, at `fix/github-bounded-api-response` HEAD `f024334`, a full `cmake --build build --config Release` finished with exit 0 and reproduced frozen candidate `926bfd7f1cfbaf8a665eef02097e98213b61d843f2d0ce29d3eadb77c7ed00b7` byte for byte. `pwsh -NoProfile -File tests/integration/atlasgithub.unit.ps1` passed 128 mock-only cases. The full Release suite and pipeline were deferred while a soak was running; that soak ended on host power on 2026-11-18 and is documented separately. This was not real-GitHub validation.
-
-The local suite does not drive a host reboot or prove reattachment while a guest is still running when the new service starts. The real pilot covers one private repository, a small set of in-repository commits and an ephemeral HTTPS tunnel; it does not cover a reviewed production TLS ingress, public exposure, fork pull requests, concurrent load, GitHub Enterprise, or the GH-7 hardening items. It does not test commit contents. The immutable repository-ID lookup and mid-guest worker/supervisor-loss and service-restart drills were added after that pilot and have only local mock evidence; a repeat against real GitHub is **ENVIRONMENTALLY BLOCKED** while the owner keeps further work local. Do not use the local mock results as real-GitHub evidence beyond the pilot record above.
+The 2026-11-13 pilot predates immutable repository-ID rechecks, policy
+fingerprinting, mid-guest loss drills, bounded REST streaming, and
+`REPORT_ABANDONED` handling. Local suites prove behavior against mocks and cannot
+be cited as real-GitHub verification, public TLS ingress qualification,
+split-account qualification, or release-contract closure.

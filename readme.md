@@ -82,7 +82,7 @@ intended product path: it runs a fixed Atlas guest when GitHub requests a check
 suite. Local tests use a mock GitHub API; a limited private App pilot also
 exercised webhooks and Checks. Its result is a host workload signal, not a test
 of the commit's source code. Public deployment remains unqualified. See the
-[Developer Program readiness assessment](docs/integrations/github-developer-program-readiness.md).
+[Developer Program readiness assessment](docs/integrations/github-program-and-actions.md#1-developer-program-readiness).
 
 ## What it does not do
 

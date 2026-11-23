@@ -50,22 +50,12 @@ from preserved historical evidence.
 | [Wire protocol](wire-protocol.md) | Current | Supervisor–worker frame format and validation rules |
 | [Benchmarking](benchmarking.md) | Current | Workloads, metrics, statistics and thresholds |
 | [Roadmap](roadmap.md) | Future work and release gaps | Remaining work for Atlas's intended GitHub App product direction and runtime |
-| [GitHub integration](integrations/github.md) | Intended product direction; implemented for development; private pilot; public deployment unqualified | Architecture, trust model, policy, operations and known limits |
-| [GitHub App guide](integrations/github-app.md) | Implemented; private pilot | Registration, authentication and pilot acceptance |
-| [GitHub App permissions](integrations/github-app-permissions.md) | Current | Metadata read and Checks write matrix, with exact API operations |
-| [GitHub development pilot](integrations/github-development.md) | Executed | Preflight, acceptance matrix, sanitized pilot record and stop conditions |
-| [GitHub security](integrations/github-security.md) | Assessment | Integration trust boundaries and residual risks |
-| [GitHub validation](integrations/github-validation.md) | Assessment | Scenario-to-test coverage and evidence limits |
-| [GitHub Actions action](integrations/github-actions.md) | Evaluation | Whether a custom action is needed; specified only, not implemented |
-| [GitHub Actions runner analysis](integrations/github-actions-runner-analysis.md) | Assessment | Models A, B and C; general-purpose runner explicitly rejected |
-| [GitHub storage migration](integrations/github-storage.md) | Proposal | GH-7 transactional-store design; not implemented |
-| [GitHub proposal](integrations/github-proposal.md) | Proposal | Scope, limits, local evidence and private pilot |
-| [GitHub Developer Program](integrations/github-developer-program.md) | Assessment | Program criteria and Atlas applicability |
-| [GitHub readiness](integrations/github-developer-program-readiness.md) | Assessment | Evidence and owner actions remaining |
-| [GitHub App registration packet](integrations/github-app-registration.md) | Owner-gated worksheet | Public App fields, permissions, credential handling and rollback |
-| [GitHub deployment runbook](integrations/github-deployment.md) | Owner-gated runbook | Public host, TLS reverse proxy, supervision, verification and limits |
-| [Developer Program application packet](integrations/github-developer-program-application.md) | Owner-gated draft | Criteria mapping, draft answers, evidence index and claims to avoid |
-| [GitHub primary-source research](integrations/github-primary-source-research.md) | Assessment | GitHub documentation checked on 2026-11-12 and 2026-11-14 |
+| [GitHub integration](integrations/github.md) | Intended product direction; implemented for development; private pilot; public deployment unqualified | Architecture, trust model, App permissions, workload policy, state machine and operations |
+| [GitHub security](integrations/github-security.md) | Assessment | Integration trust boundaries, hardening controls and residual risks |
+| [GitHub validation](integrations/github-validation.md) | Assessment | Scenario-to-test coverage (`135` unit / `38` pipeline), 2026-11-13 private pilot record and evidence limits |
+| [GitHub registration & deployment](integrations/github-deployment.md) | Owner-gated runbook | Public App registration packet, TLS reverse proxy, supervision, maintenance and rollback |
+| [GitHub storage migration](integrations/github-storage.md) | Proposal | GH-7 transactional SQLite design and offline journal preflight/compaction |
+| [GitHub Developer Program & Actions assessment](integrations/github-program-and-actions.md) | Assessment | Developer Program readiness/application packet, Actions/runner evaluation and primary-source research |
 | [Agent guidelines](../AGENTS.md) | Current | Rules and verified commands for agent-assisted work in this repository |
 
 ## Release governance

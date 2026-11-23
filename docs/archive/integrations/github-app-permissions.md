@@ -1,5 +1,7 @@
 # GitHub App permissions for the Atlas pilot
 
+> **Status note (archived 2026-11-23):** Consolidated into [the active GitHub integration guide](../../integrations/github.md#5-github-app-permissions-and-events). Preserved here as historical record.
+
 The selected event is `check_suite.requested`. GitHub automatically subscribes Apps with Checks write to `check_suite`; [GitHub's Checks guide](https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-checks) describes this flow. The handler ignores other suite actions. [App permission guidance](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app) and [webhook event requirements](https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_suite) are authoritative.
 
 | Permission | Why and exact operation | Level | Removable? | Security impact |

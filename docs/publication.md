@@ -5,7 +5,7 @@ No repository visibility change, public documentation site, public App
 registration, deployment or Developer Program submission has been performed.
 
 This document separates what can be prepared locally from what only the owner
-can authorize or execute. The [readiness checklist](integrations/github-developer-program-readiness.md)
+can authorize or execute. The [readiness checklist](integrations/github-program-and-actions.md#1-developer-program-readiness)
 remains the authority on integration status; this page covers publication of the
 repository and its documentation.
 
@@ -19,7 +19,7 @@ repository and its documentation.
 
 Repository visibility is not a GitHub Developer Program criterion and is not
 required to register a public GitHub App, deploy an HTTPS ingress, or apply to
-the program. See [Repository visibility is not a prerequisite](integrations/github-developer-program-readiness.md#repository-visibility-is-not-a-prerequisite).
+the program. See [Repository visibility is not a prerequisite](integrations/github-program-and-actions.md#repository-visibility-is-not-a-prerequisite).
 
 ## Findings that block an unqualified publication
 
@@ -157,7 +157,7 @@ and add the owner-supplied support address at publication time.
 |---|---|---|
 | Publication content | `pwsh -NoProfile -File tools/Test-PublicationContent.ps1` (CTest `publication_content`) | Exit 0: every finding absent or listed in `tools/publication-accepted-findings.txt`, with no stale or malformed entries |
 | Documentation links | `pwsh -NoProfile -File tools/check-doc-links.ps1` | All relative links and anchors resolve |
-| Claims review | Read the README, [limitations](limitations.md), [project status](project-status.md) and [readiness](integrations/github-developer-program-readiness.md) | No production, Marketplace, approval, code-quality or isolation claim beyond the evidence |
+| Claims review | Read the README, [limitations](limitations.md), [project status](project-status.md) and [readiness](integrations/github-program-and-actions.md#1-developer-program-readiness) | No production, Marketplace, approval, code-quality or isolation claim beyond the evidence |
 | Secrets review | History and binary-artifact review | No credential or personal data; anything found is rotated first |
 | License review | [License](../license) and third-party notices | Publication is permitted under the project's terms |
 

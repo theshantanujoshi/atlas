@@ -89,7 +89,7 @@ complete hardware suite is intentionally assigned to a labeled Windows x64
 self-hosted runner; absence of such a runner leaves the hardware gate pending.
 That runner executes checked-out repository build and test code as host code;
 same-repository pull requests are not an isolation boundary. See the
-[runner trust assessment](integrations/github-actions-runner-analysis.md).
+[runner trust assessment](integrations/github-program-and-actions.md#2-actions-integration-models).
 
 Atlas's intended GitHub App product integration in `integration/github/` is
 implemented and tested locally against a mock of the GitHub REST API. A private real-GitHub pilot on
@@ -105,7 +105,7 @@ qualification scope: it does not qualify the candidate, it does not close a
 release gate, and the Day 7 decision is unchanged by it. See
 [the integration architecture](integrations/github.md), the
 [validation map](integrations/github-validation.md) and
-[the proposal](integrations/github-proposal.md).
+[the architecture guide](integrations/github.md).
 
 ## Platform and runtime limits
 

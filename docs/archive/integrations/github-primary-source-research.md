@@ -1,6 +1,8 @@
 # GitHub integration: primary-source research
 
-Research checked against GitHub's current public documentation on 2026-11-12. This note records GitHub's documented requirements separately from conclusions about Atlas. It is not evidence of a production deployment; the private pilot record is in the [validation map](github-validation.md#real-github-private-pilot-2026-11-13).
+> **Status note (archived 2026-11-23):** Consolidated into [the active GitHub integration guide](../../integrations/github-program-and-actions.md#3-primary-source-github-reference-notes). Preserved here as historical record.
+
+Research checked against GitHub's current public documentation on 2026-11-12. This note records GitHub's documented requirements separately from conclusions about Atlas. It is not evidence of a production deployment; the private pilot record is in the [validation map](../../integrations/github-validation.md#real-github-private-pilot-2026-11-13).
 
 The [Developer Program criteria](https://docs.github.com/en/integrations/concepts/github-developer-program) and [webhook best practices](https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks) were rechecked on 2026-11-14. The documented development-integration and support-email criteria, ten-second webhook response recommendation, and delivery-ID redelivery behavior remain as recorded below.
 

@@ -1,14 +1,13 @@
-# Public deployment and TLS ingress runbook
+# Public App registration and deployment runbook
 
-Assessment date: 2026-11-14. **Status: not deployed. Owner action required.**
-No public host, DNS record, certificate, reverse proxy or App webhook has been
-created. The examples below are design guidance, not qualification evidence; the
-public path has not been executed or reviewed.
+**Status as of 2026-11-23: Not registered or deployed. Owner action required.**
+No public GitHub App, public host, DNS record, TLS certificate, or reviewed
+reverse proxy exists. The configuration and proxy examples below are design
+guidance, not qualification evidence.
 
-The private pilot ran on a local endpoint. The [security assessment](github-security.md)
-requires TLS termination at a reviewed reverse proxy and the [App guide](github-app.md)
-keeps the receiver on loopback. This page turns those requirements into an
-operator runbook.
+The private pilot ran on a local endpoint behind an ephemeral tunnel. The
+[security assessment](github-security.md) requires TLS termination at a reviewed
+reverse proxy in front of the loopback receiver (`127.0.0.1`).
 
 ## Topology
 
@@ -16,7 +15,7 @@ operator runbook.
 GitHub webhook delivery
         │  HTTPS 443, POST /webhook
         ▼
-TLS reverse proxy (Caddy, nginx or IIS ARR)
+TLS reverse proxy (Caddy, nginx, or IIS ARR)
         │  HTTP/1.1, 127.0.0.1:18080, POST /webhook
         ▼
 atlasgithub.service.ps1 ── named pipe ──► atlasgithub.atlasadapter.ps1
@@ -26,96 +25,59 @@ atlasgithub.service.ps1 ── named pipe ──► atlasgithub.atlasadapter.ps1
         └── HTTPS 443 ──► api.github.com (Check Runs)
 ```
 
-The receiver is deliberately HTTP/1.1 and loopback-only. It is not an
-internet-facing TLS server and must not be bound to a public address.
-It processes one connection at a time. Even with the service's request size
-and 10-second read limits, slow connections can delay later signed deliveries.
-The public proxy must bound concurrent upstream connections, per-client request
-rate, header/body read time and queue time. No public saturation test has been
-performed; do not present proxy configuration alone as proof of availability.
+The receiver processes one connection at a time (`F13`) and rejects non-loopback
+bind addresses. The public proxy must enforce client connection limits,
+request-rate limits, and short read timeouts while preserving the raw request
+body and `Content-Length` (chunked transfer encoding is rejected).
 
-## Host prerequisites
+## Host prerequisites and network rules
 
-- Windows x64 with Windows Hypervisor Platform enabled and the hypervisor
-  running; the same host prerequisites as the [build guide](../build-and-test.md).
-- PowerShell 7 (`pwsh`), a Release build of `hybrid_vmm.exe`, and the integration
-  tree at a stable path.
-- A dedicated account for the two processes. A split-account launch and the file
-  ACL review have not been performed, so this remains an owner qualification
-  step, not a proven boundary.
-- A public DNS name and a certificate the proxy can use. A public address is not
-  required if the proxy is reached through a reviewed tunnel, but that adds a
-  third-party dependency and is not covered by this runbook.
-
-## Network and firewall
+- Windows x64 with WHP enabled ([build guide](../build-and-test.md)), PowerShell 7
+  (`pwsh`), a Release build of `hybrid_vmm.exe`, and `integration/github/`.
+- Dedicated Windows account(s) for service and adapter (split-account execution
+  via `atlas.service_sid` and file ACLs remain an unverified owner step).
+- Public DNS name and trusted TLS certificate at the reverse proxy.
 
 | Direction | Port | Purpose |
 |---|---|---|
-| Inbound | 443/TCP | GitHub webhook deliveries to the proxy |
-| Loopback only | 18080/TCP | Proxy to the service; never expose this port |
-| Outbound | 443/TCP | `api.github.com` for installation tokens and Check Runs |
-| Outbound | 123/UDP | Time synchronization; token and certificate validity depend on it |
+| Inbound | `443/TCP` | GitHub webhook deliveries to reverse proxy |
+| Loopback only | `18080/TCP` | Reverse proxy to `atlasgithub.service.ps1` (never expose externally) |
+| Outbound | `443/TCP` | `api.github.com` for JWT, installation tokens, and Checks API |
+| Outbound | `123/UDP` | Time sync (JWT expiry and TLS validity depend on accurate clock) |
 
-Do not expose the service port, the adapter pipe or the control pipe to the
-network. The control pipe is a local named pipe guarded by a per-instance
-secret; it is not a remote API.
+## Configuration and secrets
 
-## Build and configuration
+1. Build Release `hybrid_vmm.exe` per the [build guide](../build-and-test.md).
+2. Copy `integration/github/config/service.example.json` outside the repo (e.g.
+   `C:\ProgramData\Atlas\config\service.json`).
+3. Keep `webhook.listen_address` on `127.0.0.1`, set `instance_id`, stable
+   `jobs.journal_path`, `atlas.supervisor_path`, `policy.path`, `max_concurrent`
+   (`1`–`8`), `max_queue` (`1`–`64`), and `jobs.max_report_attempts` (`1`–`60`).
+4. Set `atlas.vm_name_prefix` to `1`–`7` lowercase characters (`[a-z0-9][a-z0-9_.-]{0,6}`)
+   so the 32-character Atlas VM name retains the full job ID.
+5. Set each workload's outer `job_timeout_ms` above `deadline_ms` (≤ `120,000` ms).
 
-1. Build the Release supervisor using the [build guide](../build-and-test.md).
-2. Copy `integration/github/config/service.example.json` to a deployment path
-   outside the repository, for example `C:\ProgramData\Atlas\config\service.json`.
-3. Set `instance_id`, stable journal and supervisor paths, and the intended
-   `max_concurrent` (1–8) and `max_queue` (1–64) limits.
-4. Keep `webhook.listen_address` on `127.0.0.1`. The configuration validator
-   refuses a public bind address.
-5. Point `atlas.supervisor_path` at the built executable and `policy.path` at
-   the reviewed policy table.
-   Set `atlas.vm_name_prefix` to one to seven lowercase letters, digits, dots,
-   underscores, or dashes (starting with a letter or digit). Longer prefixes
-   could erase the job ID from Atlas's 32-character VM name.
-   Set each workload's outer `job_timeout_ms` in the policy table above its
-   `deadline_ms`, with a maximum of 120,000 ms.
-6. Keep the journal path stable across restarts. One service owns one journal;
-   a second process using the same journal fails startup.
+Read secrets strictly from environment variables (never on command lines or in
+JSON config files):
 
-Configuration holds names and paths, not secrets. The service reads secrets from
-the environment variables named in the configuration.
-
-## Secret provisioning
-
-| Secret | Variable (from the example) | Storage |
+| Secret | Example env var | Scope |
 |---|---|---|
-| Webhook secret | `ATLAS_GITHUB_WEBHOOK_SECRET` | Secret store or machine environment for the service account |
-| Previous webhook secret | `ATLAS_GITHUB_PREVIOUS_WEBHOOK_SECRET` | Only during rotation; empty otherwise |
-| Pipe secret | `ATLAS_GITHUB_PIPE_SECRET` | Secret store or machine environment for both processes |
-| App ID | `ATLAS_GITHUB_APP_ID` | Ordinary configuration, not a secret |
-| Private key path | `ATLAS_GITHUB_PRIVATE_KEY_PATH` | Path only; the key file is ACL-restricted to the service account |
+| Webhook secret | `ATLAS_GITHUB_WEBHOOK_SECRET` | Service account only |
+| Previous webhook secret | `ATLAS_GITHUB_PREVIOUS_WEBHOOK_SECRET` | Temporary during rotation; empty otherwise |
+| Pipe secret | `ATLAS_GITHUB_PIPE_SECRET` | Both service and adapter accounts |
+| Previous pipe secret | `ATLAS_GITHUB_PREVIOUS_PIPE_SECRET` | Temporary during rotation; empty otherwise |
+| App ID | `ATLAS_GITHUB_APP_ID` | Numeric App ID (non-secret) |
+| App private key path | `ATLAS_GITHUB_PRIVATE_KEY_PATH` | Path to PEM key ACL-restricted to service account |
 
-Do not put a secret on a command line, in a checked-in file or in a scheduled
-task argument. Machine environment variables are readable by administrators and
-same-account processes; a same-account compromise is outside the integration's
-threat model. A dedicated-account deployment reduces, but does not prove away,
-that exposure.
+## Reverse proxy and process supervision
 
-## Reverse proxy
+Configure the reverse proxy to terminate TLS, allow `POST /webhook` only
+(returning `404` elsewhere), preserve `Content-Length` without chunking, allow
+at least `1 MiB` (matching `webhook.max_body_bytes`), enforce short read/connect
+timeouts and rate limits, and avoid logging webhook bodies or secret headers.
 
-The proxy must:
-
-- terminate TLS with a valid certificate and keep SSL verification enabled in
-  GitHub;
-- accept only `POST /webhook`, returning `404` for everything else;
-- preserve the raw request body and its `Content-Length`; the receiver rejects
-  chunked bodies, so verify the upstream request is not converted to chunked
-  transfer encoding;
-- allow at least 1 MiB and no more than a small headroom above it, so the
-  service can enforce its own 1 MiB limit;
-- use a short connect timeout and a response timeout of about 30 seconds;
-- impose a short client header/body read deadline and per-source connection and
-  request-rate limits so slow clients cannot monopolize the single upstream;
-- avoid caching and avoid logging bodies, signatures or secret headers.
-
-### Caddy example
+<details>
+<summary>Illustrative Caddy and nginx reverse-proxy configurations (unreviewed examples)</summary>
 
 ```caddyfile
 {
@@ -148,11 +110,6 @@ atlas.example.com {
 }
 ```
 
-Caddy obtains and renews the certificate automatically. Run it under a service
-supervisor and confirm the upstream request carries `Content-Length`.
-
-### nginx example
-
 ```nginx
 server {
     listen 443 ssl;
@@ -165,9 +122,6 @@ server {
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options "nosniff" always;
     client_max_body_size 2m;
-
-    access_log C:/ProgramData/Atlas/logs/nginx-access.log;
-    error_log  C:/ProgramData/Atlas/logs/nginx-error.log warn;
 
     location = /webhook {
         limit_except POST { deny all; }
@@ -187,120 +141,70 @@ server {
 }
 ```
 
-These snippets are examples. They have not been reviewed for a specific proxy
-version, operating system or certificate workflow.
+</details>
 
-## Process supervision and logs
+Run both scripts under a process supervisor that captures stdout JSON logs and
+restarts on exit (e.g., NSSM or WinSW; Task Scheduler does not capture stdout).
+Start order: (1) start `atlasgithub.atlasadapter.ps1`, (2) start
+`atlasgithub.service.ps1`, (3) verify both stay alive and `127.0.0.1:18080`
+listens.
 
-The two scripts write structured JSON logs to stdout. A production host needs a
-supervisor that restarts a failed process and captures that output. Task
-Scheduler can restart a task, but it does not capture stdout by itself. NSSM,
-WinSW or an equivalent service wrapper is the practical option; the choice and
-its configuration are owner decisions and have not been tested here.
+## Public GitHub App registration worksheet
 
-Start order:
+Owner-operated in GitHub's UI following
+[registering a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app):
 
-1. Start the adapter.
-2. Start the service.
-3. Verify both processes remain alive and the listener is present.
+- **Preconditions:** Deployed HTTPS `/webhook` endpoint, public homepage/landing
+  URL, public support contact (held outside this repo), generated secrets and
+  key storage, and verified local ingress checks.
+- **Fields:**
+  - **Name:** Owner-chosen product name (≤ 34 chars).
+  - **Description:** Runs a fixed Atlas WHP guest check on a requested check suite and reports the result (do not claim source builds/tests or general Actions execution).
+  - **Homepage URL:** `https://<public-host>/`; **Callback / Setup URL:** blank; **User auth / Device Flow / Redirect on update:** Off.
+  - **Webhook:** Active, `https://<public-host>/webhook`, SSL verification **Enabled**, random ≥ 32-byte secret.
+  - **Permissions:** Repository **Metadata: Read-only** (automatic) and **Checks: Read and write** only. No Contents, Pull requests, Actions, Administration, Secrets, or organization permissions.
+  - **Events:** `check_suite` (automatic); optionally `installation` and `installation_repositories` (acknowledged, create no work).
+  - **Install target:** **Only on this account** during staging; **Any account** only after owner authorization for public use.
+- **Order:** Deploy and verify ingress -> register App -> record App ID & slug ->
+  generate private key and ACL to service account -> configure env vars ->
+  install on one test repository -> verify `ping` (`202`), `installation` (`202`),
+  and one `check_suite.requested` Check Run before any visibility change.
 
-An illustrative NSSM configuration (not executed, not a recommendation of a
-specific version):
+## Verification, journal maintenance, and pending reports
 
-```powershell
-nssm install AtlasGitHubAdapter "C:\Program Files\PowerShell\7\pwsh.exe"
-nssm set AtlasGitHubAdapter AppParameters "-NoProfile -File ""C:\Atlas\integration\github\atlasgithub.atlasadapter.ps1"" -Config ""C:\ProgramData\Atlas\config\service.json"" -IntegrationRoot ""C:\Atlas\integration\github"""
-nssm install AtlasGitHubService "C:\Program Files\PowerShell\7\pwsh.exe"
-nssm set AtlasGitHubService AppParameters "-NoProfile -File ""C:\Atlas\integration\github\atlasgithub.service.ps1"" -Config ""C:\ProgramData\Atlas\config\service.json"" -IntegrationRoot ""C:\Atlas\integration\github"""
-nssm set AtlasGitHubAdapter AppDirectory C:\Atlas
-nssm set AtlasGitHubService AppDirectory C:\Atlas
-nssm set AtlasGitHubAdapter AppStdout C:\ProgramData\Atlas\logs\adapter.log
-nssm set AtlasGitHubAdapter AppStderr C:\ProgramData\Atlas\logs\adapter-error.log
-nssm set AtlasGitHubService AppStdout C:\ProgramData\Atlas\logs\service.log
-nssm set AtlasGitHubService AppStderr C:\ProgramData\Atlas\logs\service-error.log
-nssm set AtlasGitHubAdapter AppExit Default Restart
-nssm set AtlasGitHubService AppExit Default Restart
-```
-
-Do not grant more privilege than the processes need. The App key and journal
-belong to the service account; the policy file and pipe secret belong to both
-accounts. Review file ACLs before the first start.
-
-## Verification
-
-Run these from the host and from a network outside it.
-
-| Check | Command or action | Expected |
+| Check | Action / Command | Expected |
 |---|---|---|
-| Listener | `Test-NetConnection 127.0.0.1 -Port 18080` | `TcpTestSucceeded : True` |
-| TLS and routing | `curl.exe -sS -o NUL -w "%{http_code}" https://atlas.example.com/` | `404`, not a TLS or connection error |
-| Unsigned webhook | `curl.exe -sS -o NUL -w "%{http_code}" -X POST https://atlas.example.com/webhook` | `400` from the service; `502`/`504` means the proxy cannot reach it |
-| App ping | Create or update the App webhook and open **Recent Deliveries** | `202` and no queued work |
-| Installation event | Install on a test repository | `202` and no queued work |
-| Check suite | Request a suite on the test repository | One Check Run, created and completed |
-| Duplicate delivery | Redeliver the same delivery | `202`, still one Check Run |
-| Tampered signature | Send a modified body with a copied signature | `400`, no Check Run |
-| Log hygiene | Read the service and proxy logs | No key, token, secret or raw webhook body |
+| Loopback listener | `Test-NetConnection 127.0.0.1 -Port 18080` | `TcpTestSucceeded : True` (note: receiver has no `GET /health` route) |
+| TLS & routing | `curl.exe -sS -o NUL -w "%{http_code}" https://<host>/` | `404` |
+| Unsigned webhook | `curl.exe -sS -o NUL -w "%{http_code}" -X POST https://<host>/webhook` | `400` from service |
+| Ping & suite flow | App webhook `ping` + test repo `check_suite` + redelivery | `202` on ping; 1 Check Run completed; `202` and still 1 run on replay |
+| Log hygiene | Inspect stdout logs and journal | No private key, token, secret, or raw body |
 
-The receiver has no `GET /health` endpoint. A TCP connect proves only that the
-listener is bound; it does not prove the adapter, supervisor or GitHub token path
-is healthy. A real health check must exercise the Check Run path or inspect the
-local adapter and control pipes.
+**Journal compaction (offline maintenance):** With the service stopped, run
+`tools/compact-atlas-github-journal.ps1 -JournalPath <path>` to archive the
+original journal and keep one snapshot per job. Total identities and disk growth
+remain unbounded until [GH-7 storage migration](github-storage.md) lands.
 
-## Capacity and retention
-
-- `jobs.max_concurrent` is capped at 8 and `jobs.max_queue` at 64. The service
-  refuses a recovered backlog above `max_queue + max_concurrent`.
-- One service per journal; the journal file lock prevents a second owner.
-- The live journal is append-only between maintenance windows. With the service
-  stopped, `tools/compact-atlas-github-journal.ps1 -JournalPath <path>` archives
-  the byte-for-byte original and retains one current snapshot per job. The
-  legacy delivery ledger remains active. Identity growth, archive storage and
-  startup memory are still unbounded for unlimited unique deliveries; GH-7
-  remains open. Monitor disk space and never rewrite either file while the
-  service is running.
-- Installation tokens are cached in memory and refreshed before expiry. A
-  restart discards the cache.
-
-## Pending Check Run reports
-
-An HTTP 202 means the job was durably accepted, not that GitHub has received a
-terminal Check Run. Inspect the journal for `REPORTING_FAILED` and
-`REPORT_ABANDONED`. The former retries with a cap; the latter retains the
-result for operator action. Restore GitHub credentials, installation access and
-API availability before requesting a retry. From a local PowerShell session
-with access to the control-pipe secret:
+**Pending or abandoned Check Run reports:** When `REPORTING_FAILED` exhausts
+`jobs.max_report_attempts` and transitions to `REPORT_ABANDONED`, restore
+credentials/connectivity and invoke `retry-report` over the local control pipe:
 
 ```powershell
 Import-Module C:\Atlas\integration\github\atlasgithub.atlas.psm1
 Invoke-AtlasPipeRequest -PipeName '<configured-control-pipe>' `
   -Secret $env:ATLAS_GITHUB_PIPE_SECRET `
-  -Request @{ op = 'retry-report'; job_id = '<32-character-job-id>' }
+  -Request @{ op = 'retry-report'; job_id = '<32-hex-job-id>' }
 ```
 
-If a Check Run POST may have succeeded but its ID was not journalled, the
-service searches for that exact App, job, commit and check name. It does not
-repeat the POST merely because search returned no match. An operator may set
-`confirm_no_remote_check = $true` on `retry-report` only after independently
-checking GitHub that no matching run exists; otherwise a duplicate is possible.
-Record that decision and preserve the journal. No automated remote absence
-proof or production reporting recovery has been validated.
+Only set `confirm_no_remote_check = $true` after independently confirming on
+GitHub that no matching Check Run exists for an uncertain `CHECK_CREATING` POST.
 
-## Rollback
+## Rollback and unverified scope
 
-1. Suspend the installation or deactivate the App webhook; stop accepting deliveries.
-2. Stop the service, then the adapter.
-3. Restore the previous configuration and certificate.
-4. Revoke the webhook secret and any key created for the deployment.
-5. Remove the DNS record or tunnel only after the webhook is inactive.
-6. Remove the installation from test repositories.
+**Deployment rollback:** Suspend the App installation (or toggle private), stop
+the service then adapter, restore prior config/certs, revoke secrets/keys, and
+remove DNS/tunnel once inactive. Published Check Runs remain on GitHub.
 
-Existing Check Runs remain on GitHub. Rollback does not clean them up.
-
-## Not verified by this runbook
-
-Public network exposure, a reviewed TLS configuration, split-account operation,
-proxy body preservation for every proxy version, load and saturation behavior,
-fork pull requests, service-wrapper behavior and the GH-7 storage/retention work
-remain unverified. A successful local verification does not qualify the
-integration for production or for a code-quality gate.
+**Unverified scope:** Public network exposure, reviewed reverse-proxy TLS,
+split-account execution, traffic saturation, fork pull requests, NSSM/WinSW
+supervision, and GH-7 SQLite storage remain unverified.

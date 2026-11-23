@@ -1,5 +1,7 @@
 # GitHub Developer Program application packet
 
+> **Status note (archived 2026-11-23):** Consolidated into [the active GitHub integration guide](../../integrations/github-program-and-actions.md#application-packet-owner-draft-answers). Preserved here as historical record.
+
 Assessment date: 2026-11-14. **Status: ready with conditions; not submitted.**
 The owner submits the application. This page is a draft and evidence index, not a
 GitHub decision.
@@ -79,11 +81,11 @@ and may need shortening.
 
 | Claim | Evidence | Limit |
 |---|---|---|
-| Development integration uses the GitHub API | [App guide](github-app.md), [permissions](github-app-permissions.md), [architecture](github.md) | Code and local tests; no public deployment |
-| Real GitHub API use | Private pilot, 2026-11-13, sanitized in the [validation map](github-validation.md#real-github-private-pilot-2026-11-13) | One private repository; historical scope |
-| Current local behavior | Live pipeline and 134-case unit suite in the [testing guide](../testing-guide.md) | Mock GitHub API; live pipeline uses a real WHP guest when run |
+| Development integration uses the GitHub API | [App guide](github-app.md), [permissions](github-app-permissions.md), [architecture](../../integrations/github.md) | Code and local tests; no public deployment |
+| Real GitHub API use | Private pilot, 2026-11-13, sanitized in the [validation map](../../integrations/github-validation.md#real-github-private-pilot-2026-11-13) | One private repository; historical scope |
+| Current local behavior | Live pipeline and 134-case unit suite in the [testing guide](../../) | Mock GitHub API; live pipeline uses a real WHP guest when run |
 | Support contact exists | Readiness checklist, PASS row | Address held outside the repository |
-| Security limits | [Security assessment](github-security.md) | Residual risks remain; no production isolation claim |
+| Security limits | [Security assessment](../../integrations/github-security.md) | Residual risks remain; no production isolation claim |
 | Program criteria research | [Primary-source research](github-primary-source-research.md) | GitHub documentation checked on 2026-11-12 and 2026-11-14 |
 
 Do not attach private keys, tokens, webhook secrets, installation tokens, raw
@@ -94,7 +96,7 @@ webhook bodies, host names, personal email addresses or unredacted logs.
 - "Production", "generally available" or "publicly deployed".
 - "Approved", "certified", "Marketplace app" or "GitHub partner".
 - "Builds and tests your code", "CI runner" or "code-quality gate".
-- "Isolated" or "sandboxed" beyond the project's [security model](../security-model.md).
+- "Isolated" or "sandboxed" beyond the project's [security model](../../).
 - "Supports fork pull requests" or "supports all repositories and events".
 - Any service-level agreement, uptime figure or support response time.
 - Higher API rate limits or benefits not stated on the program page.
@@ -110,7 +112,7 @@ webhook bodies, host names, personal email addresses or unredacted logs.
    and the decision in a dated note. Do not record credentials.
 7. If GitHub asks for a public URL, decide whether to publish a landing page
    or documentation first; no draft exists, so writing one would be a new
-   owner-approved step. See [publication readiness](../publication.md).
+   owner-approved step. See [publication readiness](../../).
 
 ## After submission
 

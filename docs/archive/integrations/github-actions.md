@@ -1,5 +1,7 @@
 # GitHub Actions custom action — evaluation
 
+> **Status note (archived 2026-11-23):** Consolidated into [the active GitHub integration guide](../../integrations/github-program-and-actions.md#2-actions-integration-models). Preserved here as historical record.
+
 **Status.** Evaluated. The design below is **specified** in writing
 only; no action is implemented, no action is published, and no workflow in this
 repository uses one. The conclusion is that the action is **not required** by the

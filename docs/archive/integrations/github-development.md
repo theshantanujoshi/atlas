@@ -1,5 +1,7 @@
 # GitHub App private development pilot
 
+> **Status note (archived 2026-11-23):** Consolidated into [the active GitHub integration guide](../../integrations/github-validation.md#real-github-private-pilot-2026-11-13). Preserved here as historical record.
+
 **Status:** Executed on 2026-11-13 against GitHub.com. All acceptance
 observations in the table below passed for one private repository. The App and
 repository are private and can be removed after owner review. This pilot does
@@ -14,7 +16,7 @@ fetch, build or test the commit's files. A successful Check Run must be
 described as Atlas host validation, not source validation.
 
 Before exposing an endpoint, retain the current local evidence: the Release
-CTest suite, [validation map](github-validation.md), [security assessment](github-security.md)
+CTest suite, [validation map](../../integrations/github-validation.md), [security assessment](../../integrations/github-security.md)
 and [permission matrix](github-app-permissions.md). Choose a support email and
 private pilot repository. Record the exact App owner, installed repository,
 host, approved ingress and operator in a private pilot record. Do not place
@@ -28,7 +30,7 @@ secrets or private repository contents in that record.
    ending in `/webhook`, an independent webhook secret, and a support contact.
 2. Install the App on the one pilot repository. Keep the private key and
    webhook secret outside the repository. Configure the environment variables
-   named in [`service.example.json`](../../integration/github/config/service.example.json)
+   named in [`service.example.json`](../../../integration/github/config/service.example.json)
    through the operator's secret mechanism. The JSON file stores names and
    paths, never secret values. Restrict access to the private key, journal and
    any historical ledger to the pilot operator account.
@@ -38,7 +40,7 @@ secrets or private repository contents in that record.
    service port or integration pipe. The receiver itself accepts loopback HTTP
    only; see the [App guide](github-app.md).
 4. Start the Atlas adapter, then the service, using the commands in
-   [operations](github.md#10-operations). Verify the adapter pipe is available
+   [operations](../../integrations/github.md#10-configuration-and-operations). Verify the adapter pipe is available
    before sending a delivery. Keep the pilot isolated from production Atlas
    release processes.
 
@@ -78,7 +80,7 @@ no Check Run), non-requested action (no job), repository outside the
 installation (rejected before execution), and cancellation (Check Run
 `131722356596`, conclusion `cancelled`). The full sanitized record, including
 delivery IDs, commit SHAs, job IDs and state transitions, is in the
-[validation map](github-validation.md#real-github-private-pilot-2026-11-13).
+[validation map](../../integrations/github-validation.md#real-github-private-pilot-2026-11-13).
 
 The cancellation case used a controlled policy variant with the approved
 `benchmark` payload under the same `atlas-ci-v1` identifier and policy version
