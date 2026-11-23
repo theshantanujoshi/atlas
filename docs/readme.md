@@ -95,8 +95,8 @@ from preserved historical evidence.
 | [Approved design](architecture-design.md), [process amendment](architecture-process-amendment.md) | Historical; superseded in detail by the [architecture](../architecture.md) |
 | [ADR 0001: WHP](adr/0001-whp.md), [ADR 0002: worker processes](adr/0002-worker-processes.md) | Historical decisions |
 | [Platform feasibility research](research/platform-feasibility.md) | Historical |
-| [Implementation progress](implementation-progress.md), [implementation plans](superpowers/plans/), [project plan](../tasks/plan.md) | Historical |
-| [Day 2 boundary review](day-2-boundary-review.md), [T7 fuzz plan](day-5-t7-fuzz-plan.md), [T8 host B intake](day-5-t8-host-b-intake.md), [T10 reference-host plan](day-6-t10-reference-host-plan.md) | Historical plans and reviews |
+| [Implementation progress](implementation-progress.md), [implementation plans](archive/plans/), [project plan](../tasks/plan.md) | Historical |
+| [Day 2 boundary review](archive/day-2-boundary-review.md), [T7 fuzz plan](archive/day-5-t7-fuzz-plan.md), [T8 host B intake](day-5-t8-host-b-intake.md), [T10 reference-host plan](day-6-t10-reference-host-plan.md) | Historical plans and reviews |
 | [10-day stress series](stress-testing-10-day-series.md) | Current (tooling live, Day 10 soak not run) | The implemented 10-stage stress campaign in `tools/stress/`; its quick campaign passes, its 24-hour stage has not run |
 | [Archive](archive/) | Historical |
 

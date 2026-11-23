@@ -1,3 +1,7 @@
+# Cleanup and GitHub integration hardening brief (2026-11-19)
+
+> **Status note (archived 2026-11-23):** Historical campaign brief originally committed at the repository root in PR #39 (`7e99ff1`). Preserved for provenance; see [project status](../project-status.md) and the [documentation index](../readme.md) for current state.
+
 I want you to take Atlas through a final repository cleanup, documentation truth pass, and GitHub integration hardening pass.
 
 This is not a cosmetic cleanup. I want the repository to feel like a serious, finished engineering project where every file has a reason to exist, every document describes reality, and the GitHub integration has no obvious unfinished or weak security boundaries.

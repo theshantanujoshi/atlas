@@ -79,7 +79,7 @@ Two further review items are not pattern findings:
   (15) stay as they are - dated evidence is never edited - and Devaansh
   Pathak's name is preserved as a contributor credit. Accepted by the owner
   for any future publication route.
-- `.agents/`, `docs/superpowers/` and `tasks/` contain internal agent guidance,
+- `.agents/`, `docs/archive/` and `tasks/` contain internal agent guidance,
   plans and the task ledger. They are not public-facing documentation and should
   be excluded from a curated export or reviewed before a repository visibility
   change.

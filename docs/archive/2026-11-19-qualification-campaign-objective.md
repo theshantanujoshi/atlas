@@ -1,5 +1,7 @@
 # ATLAS — FULL-SYSTEM ADVERSARIAL SOAK, REPAIR & RELEASE QUALIFICATION CAMPAIGN
 
+> **Status note (archived 2026-11-23):** Historical qualification-campaign brief originally committed at the repository root in PR #39 (`7e99ff1`). Preserved for provenance; see the [2026-11-18 campaign report](../results/final-report-2026-11-18.md) and [project status](../project-status.md) for recorded outcomes.
+
 ## ROLE
 
 You are the senior systems engineer, adversarial test engineer, security reviewer, reliability engineer, and release auditor responsible for taking the Atlas repository through a **full-system destructive qualification and repair campaign**.
