@@ -87,5 +87,5 @@ and [GPA mapping contract](https://learn.microsoft.com/en-us/virtualization/api/
 | Logical job key | `repository_id \| commit_sha \| workload_id \| policy_version`, hashed: one execution per key |
 | Check Run | The GitHub Checks object that reports a job's result against its commit |
 | Installation | The GitHub App's installation on a repository; the credential scope of every API call the integration makes |
-| Integration failure stage | Where an integration failure occurred: `github_auth`, `github_api`, `github_authorization`, `atlas_adapter`, `queue` or `guest_result`. An Atlas failure keeps its Atlas stage, such as `run` or `configure`. |
+| Integration failure stage | Where an integration failure occurred: `github_auth`, `github_api`, `github_authorization`, `atlas_adapter`, `guest_result`, `policy`, or historical `queue`. An Atlas failure keeps its Atlas stage, such as `run` or `configure`. |
 | Control pipe | The local named pipe that carries cancellation and status requests to the GitHub-facing service |

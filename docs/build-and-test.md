@@ -88,7 +88,7 @@ Outputs in `build/Release/`:
 |---|---|
 | `hybrid_vmm.exe` | Supervisor CLI; also the worker executable (`--worker`, internal) |
 | `hybrid_benchmark.exe` | Benchmark harness; launches `hybrid_vmm.exe` from the same directory |
-| `policy_tests.exe`, `wire_tests.exe`, `wire_fuzz.exe`, `worker_launch_tests.exe`, `worker_tests.exe`, `worker_fixture.exe`, `hardware_tests.exe` | Test executables (built when `BUILD_TESTING` is on) |
+| `policy_tests.exe`, `wire_tests.exe`, `wire_fuzz.exe`, `worker_launch_tests.exe`, `worker_tests.exe`, `worker_fixture.exe`, `adversarial_tests.exe`, `adversarial_fixture.exe`, `hardware_tests.exe` | Test executables and fixtures (built when `BUILD_TESTING` is on) |
 
 ## First run
 

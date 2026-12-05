@@ -1,11 +1,12 @@
 # Scope, limitations and future work
 
-**Status.** Atlas is a research prototype. It is not released, not deployed and
-not qualified for release: the restricted-release decision is **NO-GO**
-([decision record](results/day-7-t11-release-decision.md)). The formal 24-hour
-soak qualification was not completed, so that gate is not independently
-demonstrated. Read this page before relying on any Atlas behaviour outside a
-single-operator laboratory setting.
+**Status as of 2026-11-23.** Atlas is a research prototype. It is not released,
+not deployed and not qualified for release: the restricted-release decision is
+**NO-GO** ([decision record](results/day-7-t11-release-decision.md);
+[current gates](release-gate-current.md)). The formal 24-hour soak qualification
+was not completed and was owner-deferred on 2026-11-18, so that gate is not
+independently demonstrated. Read this page before relying on any Atlas behaviour
+outside a single-operator laboratory setting.
 
 | Limitation class | Where it is described |
 |---|---|
@@ -89,7 +90,7 @@ complete hardware suite is intentionally assigned to a labeled Windows x64
 self-hosted runner; absence of such a runner leaves the hardware gate pending.
 That runner executes checked-out repository build and test code as host code;
 same-repository pull requests are not an isolation boundary. See the
-[runner trust assessment](integrations/github-actions-runner-analysis.md).
+[runner trust assessment](integrations/github-program-and-actions.md#2-actions-integration-models).
 
 Atlas's intended GitHub App product integration in `integration/github/` is
 implemented and tested locally against a mock of the GitHub REST API. A private real-GitHub pilot on
@@ -103,9 +104,9 @@ GitHub Enterprise, fork pull requests, concurrent load and journal retention
 remain open. It remains outside the core VMM release contract's
 qualification scope: it does not qualify the candidate, it does not close a
 release gate, and the Day 7 decision is unchanged by it. See
-[the integration architecture](integrations/github.md), the
-[validation map](integrations/github-validation.md) and
-[the proposal](integrations/github-proposal.md).
+[the integration architecture](integrations/github.md),
+[security assessment](integrations/github-security.md), and
+[validation map](integrations/github-validation.md).
 
 ## Platform and runtime limits
 

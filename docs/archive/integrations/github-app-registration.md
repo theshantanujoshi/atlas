@@ -1,5 +1,7 @@
 # Public GitHub App registration packet
 
+> **Status note (archived 2026-11-23):** Consolidated into [the active GitHub integration guide](../../integrations/github-deployment.md#public-github-app-registration-worksheet). Preserved here as historical record.
+
 Assessment date: 2026-11-14. **Status: not registered. Owner action required.**
 The private pilot App is described in the [App guide](github-app.md) and the
 [readiness checklist](github-developer-program-readiness.md). This page is the
@@ -21,7 +23,7 @@ are authoritative. If the UI differs, follow GitHub.
 | The support address is held for the registration form | It is intentionally not written into this repository |
 | A webhook secret and pipe secret are generated and stored outside the repository | The service reads them from named environment variables |
 | A private key storage location and ACL are prepared | The key authenticates every App-level API call |
-| The [deployment runbook](github-deployment.md) checks pass | Registration should not be the first test of the ingress |
+| The [deployment runbook](../../integrations/github-deployment.md) checks pass | Registration should not be the first test of the ingress |
 
 The current development tree acknowledges a signed `ping` with `202` and creates
 no work. That makes a newly created or updated webhook show a successful
@@ -54,7 +56,7 @@ requires a new security review and installation-owner approval.
 
 ## Registration order
 
-1. Deploy and verify the ingress using the [deployment runbook](github-deployment.md).
+1. Deploy and verify the ingress using the [deployment runbook](../../integrations/github-deployment.md).
 2. Register the App with the fields above.
 3. Record the App ID and the public slug. Do not record the private key in any
    document.
@@ -74,7 +76,7 @@ requires a new security review and installation-owner approval.
 | Item | Handling |
 |---|---|
 | App private key | Generate in GitHub, download once, store outside the repository, ACL to the service account. Never paste it into chat, logs or an issue |
-| Webhook secret | Generate randomly, store in the secret store, set the configured environment variable. Rotate with the three-step procedure in the [operations guide](github.md#10-operations) |
+| Webhook secret | Generate randomly, store in the secret store, set the configured environment variable. Rotate with the three-step procedure in the [operations guide](../../integrations/github.md#10-configuration-and-operations) |
 | Pipe secret | Generate independently of the webhook secret; it guards the local service-to-adapter pipe |
 | Installation token | Minted by the service and cached in process memory; never persisted |
 | App ID / installation ID | Identifiers, not credentials. Record them in sanitized evidence; do not treat them as secrets |

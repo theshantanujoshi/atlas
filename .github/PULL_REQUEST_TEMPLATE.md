@@ -1,6 +1,6 @@
 <!--
 Keep this template short. The full rules live in contributing.md and
-operating_protocol.md; this file only collects the facts a reviewer needs.
+AGENTS.md; this file only collects the facts a reviewer needs.
 -->
 
 ## What this changes

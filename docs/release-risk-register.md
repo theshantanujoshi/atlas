@@ -9,7 +9,7 @@ completed a new release qualification.
 
 **Status:** Completed on Day 7 (2026-10-31) alongside the [Day 7 No-Go release decision](results/day-7-t11-release-decision.md) and [go/no-go checklist](release-gate-checklist.md). Risks that materialized into failed release gates are documented below with their remediation status.
 
-**Current update (2026-11-21):** The halt-RIP and GitHub hardening fixes were
+**Current update (2026-11-23):** The halt-RIP and GitHub hardening fixes were
 merged in [PR #31](https://github.com/theshantanujoshi/atlas/pull/31). Its
 [CI run](https://github.com/theshantanujoshi/atlas/actions/runs/43927960683)
 passed hosted tests, 31/31 real-WHP tests and package verification on host A.
@@ -22,10 +22,10 @@ The 2026-11-18 campaign report records later source-level fixes and validation.
 The 24-hour soak remains owner-deferred after the host-power interruption; row
 B, host restart, current-artifact rollback and independent review remain open.
 The current integration code rechecks installation identity on recovery and
-reporting; the campaign report's F9 residual description is stale for this
-code. On 2026-11-21 the current workspace passed a Release build, 32/32 Release
-CTest cases, and 135/135 GitHub unit cases. Journal retention growth and
-sequential webhook ingress remain open.
+reporting (`F9` fixed), bounds report retries (`F7` fixed), and validates
+request size bounds (`F12` fixed). The current workspace passes a Release
+build, 32/32 Release CTest cases, and 135/135 GitHub unit cases. Journal
+retention growth (`F6`) and sequential webhook ingress (`F13`) remain open.
 
 | ID | Risk and existing evidence | Severity | Mitigation and measurable close condition | Accountable role / Day 7 final status |
 | --- | --- | --- | --- | --- |

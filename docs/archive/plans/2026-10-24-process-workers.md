@@ -1,5 +1,7 @@
 # WHP worker processes implementation plan
 
+> **Status note (archived 2026-11-23):** Historical implementation plan from 2026-10-24. Current architecture and code are described in [architecture.md](../../../architecture.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Resolve the reproduced WHP process constraint without reducing concurrent VM scope.

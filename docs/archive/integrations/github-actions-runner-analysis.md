@@ -1,5 +1,7 @@
 # GitHub Actions runner models — feasibility analysis
 
+> **Status note (archived 2026-11-23):** Consolidated into [the active GitHub integration guide](../../integrations/github-program-and-actions.md#2-actions-integration-models). Preserved here as historical record.
+
 **Status.** Analysed. Models A and B are **not supported** by this repository.
 Model C is tested locally against a mock GitHub API and in a private
 real-GitHub pilot; public deployment is not qualified. Nothing here is a plan
@@ -159,7 +161,7 @@ processes.
 
 **Verdict: implemented, locally tested, and exercised in a private real-GitHub
 pilot; public deployment is not qualified.** This is the model in
-[the architecture document](github.md).
+[the architecture document](../../integrations/github.md).
 
 ## 4. Capability matrix
 
@@ -196,7 +198,7 @@ pilot; public deployment is not qualified.** This is the model in
 | Isolation | Critical | Only fixed WHP guests | A separate disposable runner host and review | Host compromise |
 
 **RECOMMENDATION: DO NOT IMPLEMENT GENERAL-PURPOSE RUNNER.** The [Atlas release
-contract](../release-contract.md) excludes arbitrary guest code and untrusted
+contract](../../) excludes arbitrary guest code and untrusted
 operators; GitHub's [secure use reference](https://docs.github.com/en/actions/reference/security/secure-use)
 warns that self-hosted runners can be persistently compromised by untrusted
 workflow code.

@@ -2,7 +2,7 @@
 
 **Status:** Completed on Day 7 (2026-10-31) against frozen candidate `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`. `Fail` on any mandatory row mandates **no-go**. The formal release decision is **NO-GO**; see the [decision record](results/day-7-t11-release-decision.md).
 
-**Current engineering update (2026-11-21):** The formal decision remains
+**Current engineering update (2026-11-23):** The formal decision remains
 **NO-GO**. The [current gate matrix](release-gate-current.md) records the
 owner-deferred 24-hour soak, unrun host-restart drill, unqualified host B,
 current-artifact install/rollback and independent evidence review. The dated
@@ -15,7 +15,7 @@ the tables below does not qualify later source edits or a different artifact.
 | Gate | Required evidence and decision check | Result / evidence |
 | --- | --- | --- |
 | 1. Scope and ownership | Signed contract version; named release, deployment, incident and rollback owners; two exact approved host rows; trusted local operator, approved payloads/data, exclusions acknowledged | **Fail** — [Release contract v0.1](release-contract.md) approved Row A only. [Host B intake](day-5-t8-host-b-intake.md) collected but unapproved via contract revision. |
-| 2. Security | Independent findings register with zero open critical/high issues; guest exit, IPC, worker lifetime and cleanup regressions; fuzz corpus and zero unresolved crash/hang/invalid-input success | **Pass** — [Day 2 boundary review](day-2-boundary-review.md); regressions in suite; [T7 fuzz report](results/day-5-t7-fuzz-report.md) with 50,000 wire frames and 33 guest mutations with 0 crashes/hangs. |
+| 2. Security | Independent findings register with zero open critical/high issues; guest exit, IPC, worker lifetime and cleanup regressions; fuzz corpus and zero unresolved crash/hang/invalid-input success | **Pass** — [Day 2 boundary review](archive/day-2-boundary-review.md); regressions in suite; [T7 fuzz report](results/day-5-t7-fuzz-report.md) with 50,000 wire frames and 33 guest mutations with 0 crashes/hangs. |
 | 3. Correctness | Clean Release build and full CTest log, including all real-WHP cases, for each approved host; no skip; isolation, cancellation, worker and supervisor death pass | **Fail** — Host A passed 23/23 Release tests on real WHP; [T6 candidate CI](https://github.com/theshantanujoshi/atlas/actions/runs/40582976310) passed 18/18; Host B CTest on frozen candidate unexecuted. |
 | 4. Reliability | ≥24-hour frozen-artifact soak; raw minute-level resource/handle series; failure tally; zero orphan/false success/unexplained failure; growth and recovery limits in contract pass | **Fail** — [T9 soak report](results/day-6-t9-soak-report.md) and [raw evidence](results/day-6-t9-host-a-2026-10-31/). 4 lifecycle batches (0 orphans) and recovery drills (236/206 ms) passed; 24-hour duration, host reboot, and 60-minute median plateau comparison unmet. |
 | 5. Performance and capacity | Raw 30-sample data, metadata and summary on each host; all startup, CPU/native, memory, eight-VM overlap/wall, and console limits in contract pass | **Fail** — [Host A benchmark report](results/day-6-t10-host-a-benchmark-report.md) and [raw CSV](results/day-6-t10-host-a-2026-10-31/benchmark-samples.csv). 8-VM CPU group wall p95 was 296.21 ms (> 250 ms); 8-VM full lifecycle p95 was 809.33 ms (> 500 ms). Host B unmeasured. |

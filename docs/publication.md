@@ -1,11 +1,11 @@
 # Publication readiness
 
-Assessment date: 2026-11-14. **Status: not published. Owner decision required.**
+Assessment updated: 2026-11-23 (baseline assessment 2026-11-14; acceptlist decisions recorded 2026-11-18). **Status: not published. Owner decision required.**
 No repository visibility change, public documentation site, public App
 registration, deployment or Developer Program submission has been performed.
 
 This document separates what can be prepared locally from what only the owner
-can authorize or execute. The [readiness checklist](integrations/github-developer-program-readiness.md)
+can authorize or execute. The [readiness checklist](integrations/github-program-and-actions.md#1-developer-program-readiness)
 remains the authority on integration status; this page covers publication of the
 repository and its documentation.
 
@@ -19,7 +19,7 @@ repository and its documentation.
 
 Repository visibility is not a GitHub Developer Program criterion and is not
 required to register a public GitHub App, deploy an HTTPS ingress, or apply to
-the program. See [Repository visibility is not a prerequisite](integrations/github-developer-program-readiness.md#repository-visibility-is-not-a-prerequisite).
+the program. See [Repository visibility is not a prerequisite](integrations/github-program-and-actions.md#repository-visibility-is-not-a-prerequisite).
 
 ## Findings that block an unqualified publication
 
@@ -39,8 +39,9 @@ raw findings. The scanner runs as the CTest gate `publication_content`
 (label `policy;documentation`), so an unaccepted or stale finding fails the
 build rather than only a manual review.
 
-As of 2026-11-18 it scans 359 text files and reports 19 findings, **all of them
-owner-accepted** (decisions recorded 2026-11-18):
+All **19** reported findings (covered by **17** acceptlist entries) are
+**owner-accepted** (decisions recorded 2026-11-18); run
+`tools/Test-PublicationContent.ps1` for the current scanned file count:
 
 - **Host identifier (15 findings).** The approved host name appears in dated
   evidence under `docs/results/`, in `tasks/todo.md`, and in supporting
@@ -79,7 +80,7 @@ Two further review items are not pattern findings:
   (15) stay as they are - dated evidence is never edited - and Devaansh
   Pathak's name is preserved as a contributor credit. Accepted by the owner
   for any future publication route.
-- `.agents/`, `docs/superpowers/` and `tasks/` contain internal agent guidance,
+- `.agents/`, `docs/archive/` and `tasks/` contain internal agent guidance,
   plans and the task ledger. They are not public-facing documentation and should
   be excluded from a curated export or reviewed before a repository visibility
   change.
@@ -157,7 +158,7 @@ and add the owner-supplied support address at publication time.
 |---|---|---|
 | Publication content | `pwsh -NoProfile -File tools/Test-PublicationContent.ps1` (CTest `publication_content`) | Exit 0: every finding absent or listed in `tools/publication-accepted-findings.txt`, with no stale or malformed entries |
 | Documentation links | `pwsh -NoProfile -File tools/check-doc-links.ps1` | All relative links and anchors resolve |
-| Claims review | Read the README, [limitations](limitations.md), [project status](project-status.md) and [readiness](integrations/github-developer-program-readiness.md) | No production, Marketplace, approval, code-quality or isolation claim beyond the evidence |
+| Claims review | Read the README, [limitations](limitations.md), [project status](project-status.md) and [readiness](integrations/github-program-and-actions.md#1-developer-program-readiness) | No production, Marketplace, approval, code-quality or isolation claim beyond the evidence |
 | Secrets review | History and binary-artifact review | No credential or personal data; anything found is rotated first |
 | License review | [License](../license) and third-party notices | Publication is permitted under the project's terms |
 

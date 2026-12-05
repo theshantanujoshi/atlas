@@ -1,8 +1,8 @@
 # T7 fuzz campaign plan
 
-> **Status note (added 2026-11-03).** This plan was executed; results are in the [T7 report](results/day-5-t7-fuzz-report.md). The executed guest campaign (`tools/fuzz-guest-exits.ps1`) ran the eleven negative payloads and did not run `loop`. Statements about T5 describe the status at the time.
+> **Status note (archived 2026-11-23; prior note 2026-11-03).** Historical fuzz plan; results are in the [T7 report](../results/day-5-t7-fuzz-report.md). The executed guest campaign (`tools/fuzz-guest-exits.ps1`) ran the eleven negative payloads and did not run `loop`. Statements about T5 describe the status at the time.
 
-**Status:** Executed 2026-10-29. The [corpus](results/day-5-t7-corpus.md), [raw evidence and result report](results/day-5-t7-fuzz-report.md) record 50,000 wire mutations, 66 real-WHP negative guest runs across the current and frozen T6 executables, and a passing 19/19 Release suite. No finding remained to rerun against T6. T5 remains open. T7 depends on the frozen T6 candidate, not T5. The acceptance criterion in [the task tracker](../tasks/todo.md) is zero unresolved crash, hang, or invalid-input success, with a saved corpus and findings rerun against the T6 artifact.
+**Status:** Executed 2026-10-29. The [corpus](../results/day-5-t7-corpus.md), [raw evidence and result report](../results/day-5-t7-fuzz-report.md) record 50,000 wire mutations, 66 real-WHP negative guest runs across the current and frozen T6 executables, and a passing 19/19 Release suite. No finding remained to rerun against T6. T5 remains open. T7 depends on the frozen T6 candidate, not T5. The acceptance criterion in [the task tracker](../../tasks/todo.md) is zero unresolved crash, hang, or invalid-input success, with a saved corpus and findings rerun against the T6 artifact.
 
 ## Input surfaces and oracles
 
@@ -17,7 +17,7 @@ The existing `wire` and hardware tests establish example oracles, but are not a 
 
 ## Execution and evidence
 
-1. Preserve the immutable [T6 candidate](results/day-4-t6-candidate.md), commit `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`, and its checksum. Build a separate instrumented harness from source without changing bytes under the candidate identity.
+1. Preserve the immutable [T6 candidate](../results/day-4-t6-candidate.md), commit `4cd75c8ff49c55802f1ccff00a6bd7e62de20493`, and its checksum. Build a separate instrumented harness from source without changing bytes under the candidate identity.
 2. Save a versioned wire seed corpus and deterministic mutation parameters. Run the harness with a fixed per-case timeout and capture input bytes, seed, case index, result, exit status, and stderr for every finding.
 3. Run the negative guest-exit corpus on the approved real-WHP host. Capture the guest failure stage, outcome, exit reason, cleanup, host/peer state, and timeout for each case. Do not call a hardware skip a pass.
 4. Minimize and triage each crash, hang, or invalid-input success. Fix defects with regressions, then rerun the original and minimized corpus.

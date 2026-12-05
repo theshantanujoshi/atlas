@@ -1,9 +1,9 @@
 # Day 2 boundary review — implementation evidence
 
-> **Status note (added 2026-11-03).** T2 and T3 were subsequently checked in the [task ledger](../tasks/todo.md). Statements below that they await acceptance describe the status on the review date.
+> **Status note (archived 2026-11-23; prior note 2026-11-03).** Historical Day 2 review. T2 and T3 were subsequently checked in the [task ledger](../../tasks/todo.md). Statements below that they await acceptance describe the status on the review date.
 
 **Date:** 2026-10-27. **Scope:** Day 2 tasks T2 and T3 under the approved
-[restricted release contract](release-contract.md). This is an implementation
+[restricted release contract](../release-contract.md). This is an implementation
 review by Codex; the named reviewer approval is recorded below. Retrospective
 task acceptance remains pending under the operating protocol.
 The review is bounded to built-in guests, a trusted local operator, and the
@@ -49,7 +49,7 @@ release gates; this review does not claim their results.
 The focused and full runs executed the real WHP tests on this host before the
 later upstream changes were integrated; their passing results are not evidence
 for the unselected second host or a frozen candidate. The full
-[CTest log](results/day-2-release-ctest.log) preserves that run's per-test output.
+[CTest log](../results/day-2-release-ctest.log) preserves that run's per-test output.
 Day 4 candidate CI and artifact evidence have not been produced in this record.
 
 ## Independent review sign-off
@@ -61,4 +61,4 @@ Day 4 candidate CI and artifact evidence have not been produced in this record.
 | Date and attributable approval | Shantanu Joshi selected “Approve Day 2 review” in this task conversation; recorded 2026-10-26 20:58 UTC |
 
 Retrospective qualification and remaining evidence gaps are recorded in
-[the task list](../tasks/todo.md); T2 and T3 await human acceptance.
+[the task list](../../tasks/todo.md); T2 and T3 await human acceptance.

@@ -156,7 +156,7 @@ future host services but not implemented; I/O measurement covers only the
 console. Results are qualified on one host. See [limitations](docs/limitations.md),
 [project status](docs/project-status.md) and the [roadmap](docs/roadmap.md).
 
-**Product direction (added 2026-11-21).** Atlas is being developed toward a
+**Product direction (updated 2026-11-23).** Atlas is being developed toward a
 GitHub App integration that runs a fixed, allowlisted Atlas guest workload on an
 approved Windows WHP host when a check suite is requested, then reports a
 commit-bound Check Run. The existing VMM is the constrained execution engine

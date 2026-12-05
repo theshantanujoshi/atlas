@@ -2,7 +2,7 @@
 
 > **Status note (added 2026-11-03).** Historical progress log from the initial implementation. Headings such as "in progress" and "current" describe that time, and the `build/*.log` files it cites were not committed. The current implementation is described in the [architecture](../architecture.md).
 
-Plan: `docs/superpowers/plans/2026-10-24-whp-vmm.md`.
+Plan: [2026-10-24 WHP VMM plan](archive/plans/2026-10-24-whp-vmm.md).
 Design: `docs/architecture-design.md` (owner approved 2026-10-24).
 
 ## Setup
