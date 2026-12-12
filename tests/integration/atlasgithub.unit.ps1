@@ -40,16 +40,72 @@ function Test-Case([string]$Name, [scriptblock]$Body) {
 function Assert-True([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
 }
-function Assert-Throws([scriptblock]$Body, [string]$Message) {
-    $threw = $false
-    try { & $Body } catch { $threw = $true }
-    if (-not $threw) { throw $Message }
+function Assert-Throws {
+    [CmdletBinding(DefaultParameterSetName = 'Reason')]
+    param(
+        [Parameter(Mandatory, Position = 0)][Alias('Body')][scriptblock]$AssertionAction,
+        [Parameter(Mandatory, Position = 1)][string]$Message,
+        [Parameter(Mandatory, ParameterSetName = 'Reason')]
+        [ValidateNotNullOrEmpty()][string]$ExpectedReason,
+        [Parameter(Mandatory, ParameterSetName = 'TypeOnly')]
+        [ValidateNotNullOrEmpty()][string]$TypeOnlyBecause,
+        [Parameter(Mandatory, ParameterSetName = 'TypeOnly')]
+        [Parameter(ParameterSetName = 'Reason')]
+        [type]$ExpectedType = [System.Management.Automation.RuntimeException],
+        [string]$ExpectedErrorId = ''
+    )
+    $failure = $null
+    # PowerShell uses dynamic scope: a parameter named Body would shadow a
+    # caller's byte[] $body and turn a payload negative into a binding failure.
+    try { $null = & $AssertionAction } catch { $failure = $_ }
+    if ($null -eq $failure) { throw $Message }
+    $exception = $failure.Exception
+    # Only framework failures without a stable Atlas diagnostic may use a
+    # type-only assertion. Unwrap invocation wrappers, not arbitrary causes.
+    if ($PSCmdlet.ParameterSetName -eq 'TypeOnly') {
+        while ($exception -is [System.Management.Automation.MethodInvocationException] -and
+            $null -ne $exception.InnerException) { $exception = $exception.InnerException }
+    }
+    if ($exception.GetType() -ne $ExpectedType) {
+        throw "${Message}: expected exception $($ExpectedType.FullName), got $($exception.GetType().FullName)."
+    }
+    if ($PSCmdlet.ParameterSetName -eq 'Reason' -and $exception.Message -cne $ExpectedReason) {
+        throw "${Message}: expected reason '$ExpectedReason', got '$($exception.Message)'."
+    }
+    if ($ExpectedErrorId -and $failure.FullyQualifiedErrorId -cne $ExpectedErrorId) {
+        throw "${Message}: expected error id '$ExpectedErrorId', got '$($failure.FullyQualifiedErrorId)'."
+    }
 }
 function New-JournalPath {
     return (Join-Path ([System.IO.Path]::GetTempPath()) ("atlas-journal-$([guid]::NewGuid().ToString('N')).jsonl"))
 }
 function Remove-Journal([string]$Path) {
     if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Force }
+}
+
+Test-Case 'negative assertions reject unrelated exceptions and wrong reasons' {
+    Assert-Throws {
+        Assert-Throws { throw [System.InvalidOperationException]::new('target failure') } 'wrong type guard' `
+            -ExpectedReason 'target failure'
+    } 'the helper accepted an unrelated exception type' `
+        -ExpectedReason 'wrong type guard: expected exception System.Management.Automation.RuntimeException, got System.InvalidOperationException.'
+    Assert-Throws {
+        Assert-Throws { throw 'unrelated failure' } 'wrong reason guard' -ExpectedReason 'target failure'
+    } 'the helper accepted an unrelated failure reason' `
+        -ExpectedReason "wrong reason guard: expected reason 'target failure', got 'unrelated failure'."
+    Assert-Throws {
+        Assert-Throws { } 'missing failure guard' -ExpectedReason 'target failure'
+    } 'the helper accepted a body that did not throw' -ExpectedReason 'missing failure guard'
+}
+
+Test-Case 'negative assertions preserve the caller payload variable' {
+    $body = [System.Text.Encoding]::UTF8.GetBytes('{')
+    Assert-Throws {
+        if ($body -isnot [byte[]] -or [System.Text.Encoding]::UTF8.GetString($body) -cne '{') {
+            throw 'the assertion helper shadowed the caller payload'
+        }
+        throw 'the intended payload rejection'
+    } 'the helper did not exercise the caller payload' -ExpectedReason 'the intended payload rejection'
 }
 
 $Secret = 'a-test-webhook-secret-value'
@@ -61,7 +117,8 @@ Test-Case 'cleartext webhook listener refuses a public bind address' {
         $config = Get-Content -LiteralPath (Join-Path $IntegrationRoot 'config/service.example.json') -Raw | ConvertFrom-Json
         $config.webhook.listen_address = '0.0.0.0'
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
-        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'a public cleartext bind was accepted'
+        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'a public cleartext bind was accepted' `
+            -ExpectedReason 'The cleartext webhook receiver must listen on a loopback address behind a TLS reverse proxy.'
     } finally {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
@@ -73,7 +130,8 @@ Test-Case 'configured service identity refuses a well-known broad SID' {
         $config = Get-Content -LiteralPath (Join-Path $IntegrationRoot 'config/service.example.json') -Raw | ConvertFrom-Json
         $config.atlas.service_sid = 'S-1-1-0'
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
-        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'the Everyone SID was accepted'
+        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'the Everyone SID was accepted' `
+            -ExpectedReason 'The atlas.service_sid value must identify a Windows account or virtual service.'
         $config.atlas.service_sid = 'S-1-5-21-1-2-3-1001'
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
         $loaded = Get-AtlasGitHubConfig -Path $path
@@ -91,14 +149,17 @@ Test-Case 'VM name prefix cannot erase the job identity' {
         $config.atlas.vm_name_prefix = 'a' * 32
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
         Assert-Throws { $null = Get-AtlasGitHubConfig -Path $path } `
-            'a prefix that truncates away every job key was accepted'
+            'a prefix that truncates away every job key was accepted' `
+            -ExpectedReason 'The ''atlas.vm_name_prefix'' value must be one to seven valid VM-name characters.'
         foreach ($badPrefix in @(('a' * 8), 'a b', '../a', '')) {
             $config.atlas.vm_name_prefix = $badPrefix
             $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
             Assert-Throws { $null = Get-AtlasGitHubConfig -Path $path } `
-                "the malformed VM name prefix '$badPrefix' was accepted"
+                "the malformed VM name prefix '$badPrefix' was accepted" `
+                -ExpectedReason 'The ''atlas.vm_name_prefix'' value must be one to seven valid VM-name characters.'
             Assert-Throws { $null = Get-AtlasVmName -JobKey ('1' * 32) -Prefix $badPrefix } `
-                "the VM name generator accepted prefix '$badPrefix'"
+                "the VM name generator accepted prefix '$badPrefix'" `
+                -ExpectedReason 'The Atlas VM name prefix must be one to seven valid VM-name characters.'
         }
         $config.atlas.vm_name_prefix = 'a' * 7
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
@@ -123,7 +184,8 @@ Test-Case 'adapter pipe ACL grants only named identities' {
         Assert-True ($identities -contains $sid) "the pipe ACL omitted $sid"
     }
     Assert-Throws { New-AtlasPipeSecurity -ServiceSid 'S-1-1-0' } `
-        'the pipe ACL granted access to Everyone'
+        'the pipe ACL granted access to Everyone' `
+        -ExpectedReason 'The adapter pipe service SID must identify a Windows account or virtual service.'
     Assert-True (Test-AtlasServiceIdentity -ServiceSid $currentSid) 'the service rejected its configured account'
     Assert-True (-not (Test-AtlasServiceIdentity -ServiceSid $serviceSid)) `
         'the service accepted a different account SID'
@@ -154,7 +216,8 @@ try {
     Read-AtlasPipeLine -Stream `$server -MaxBytes 65536 -TimeoutMilliseconds 3000
     'no-timeout'
 } catch [System.TimeoutException] {
-    'timeout'
+    if (`$_.Exception.Message -ceq 'The request line did not arrive within the control bound.') { 'timeout' }
+    else { 'wrong-timeout-reason' }
 } catch {
     "other:`$(`$_.Exception.GetType().Name)"
 }
@@ -245,11 +308,10 @@ Test-Case 'the adapter refuses a VM name that could become extra command argumen
     $fake = [pscustomobject]@{
         Process = [pscustomobject]@{ StandardInput = $writer; StandardOutput = $null }
     }
-    $caught = ''
-    try {
+    Assert-Throws {
         Invoke-AtlasAdapterVerb -Verb 'submit' -VmName 'x 1 2 3 4' -WorkloadId 'atlas-ci-v1' -Supervisor $fake
-    } catch { $caught = [string]$_.Exception.Message }
-    Assert-True ($caught -match 'VM name') "a malformed VM name was not rejected by the adapter: '$caught'"
+    } 'a malformed VM name was not rejected by the adapter' `
+        -ExpectedReason "The VM name for 'submit' is malformed."
     $written = [System.Text.Encoding]::UTF8.GetString($memory.ToArray())
     Assert-True ([string]::IsNullOrWhiteSpace($written)) "the malformed VM name still reached the supervisor: '$written'"
 }
@@ -271,7 +333,8 @@ Test-Case 'adapter health refuses a supervisor error event' {
     try {
         Assert-Throws {
             $null = Invoke-AtlasAdapterVerb -Verb 'health' -Supervisor $fake
-        } 'the adapter reported healthy after the supervisor rejected list'
+        } 'the adapter reported healthy after the supervisor rejected list' `
+            -ExpectedReason 'The Atlas supervisor did not return a list event.'
     } finally {
         $reader.Dispose()
         $writer.Dispose()
@@ -288,12 +351,14 @@ Test-Case 'a job cannot be created with a malformed delivery identifier' {
         New-AtlasJob -JobKey ('a' * 32) -InstallationId '1' -RepositoryId '2' `
             -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
             -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId '../../etc/passwd'
-    } 'a malformed delivery identifier was accepted'
+    } 'a malformed delivery identifier was accepted' `
+        -ExpectedReason 'The delivery identifier ''../../etc/passwd'' is malformed.'
     Assert-Throws {
         New-AtlasJob -JobKey ('a' * 32) -InstallationId '1' -RepositoryId '2' `
             -RepositoryFullName 'o/r' -CommitSha $Sha -WorkloadId 'atlas-ci-v1' `
             -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'short'
-    } 'a short delivery identifier was accepted'
+    } 'a short delivery identifier was accepted' `
+        -ExpectedReason 'The delivery identifier ''short'' is malformed.'
 }
 
 Test-Case 'integration configuration bounds workers and queued jobs' {
@@ -302,15 +367,18 @@ Test-Case 'integration configuration bounds workers and queued jobs' {
         $config = Get-Content -LiteralPath (Join-Path $IntegrationRoot 'config/service.example.json') -Raw | ConvertFrom-Json
         $config.jobs.max_concurrent = 9
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
-        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'nine concurrent jobs were accepted'
+        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'nine concurrent jobs were accepted' `
+            -ExpectedReason 'The ''jobs.max_concurrent'' value must not exceed Atlas''s eight-VM admission bound.'
         $config.jobs.max_concurrent = 8
         $config.jobs.max_queue = 65
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
-        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'an unbounded queue was accepted'
+        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'an unbounded queue was accepted' `
+            -ExpectedReason 'The ''jobs.max_queue'' value must not exceed 64.'
         $config.jobs.max_queue = 64
         $config.jobs.max_report_attempts = 61
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
-        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'an excessive reporting retry limit was accepted'
+        Assert-Throws { Get-AtlasGitHubConfig -Path $path } 'an excessive reporting retry limit was accepted' `
+            -ExpectedReason 'The ''jobs.max_report_attempts'' value must be between one and 60.'
         $config.jobs.max_report_attempts = 60
         $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
         Assert-True ((Get-AtlasGitHubConfig -Path $path).jobs.max_report_attempts -eq 60) `
@@ -322,11 +390,15 @@ Test-Case 'integration configuration bounds workers and queued jobs' {
             @{ property = 'max_body_bytes'; value = 16777217 }
         )) {
             $config = Get-Content -LiteralPath (Join-Path $IntegrationRoot 'config/service.example.json') -Raw | ConvertFrom-Json
+            $expectedReason = if ($sizeCase.property -eq 'max_head_bytes') {
+                "The 'webhook.max_head_bytes' value must be between 4096 and 1048576."
+            } else { "The 'webhook.max_body_bytes' value must be between 1024 and 16777216." }
             $property = [string]$sizeCase.property
             $config.webhook.$property = $sizeCase.value
             $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
             Assert-Throws { Get-AtlasGitHubConfig -Path $path } `
-                "the invalid $($sizeCase.property) bound $($sizeCase.value) was accepted"
+                "the invalid $($sizeCase.property) bound $($sizeCase.value) was accepted" `
+                -ExpectedReason $expectedReason
         }
     } finally {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
@@ -345,10 +417,18 @@ Test-Case 'the GitHub API base URL cannot carry a credential over cleartext' {
             'api.github.com',
             ('a' * 2049)
         )) {
+            $expectedReason = if ($bad.Length -gt 2048) {
+                "The 'github.api_base_url' value is too long."
+            } elseif ($bad -eq 'api.github.com') {
+                "The 'github.api_base_url' value must be an absolute URL."
+            } elseif ($bad -eq 'http://api.github.com') {
+                "The 'github.api_base_url' value must use HTTPS; cleartext HTTP is accepted only for a loopback test endpoint."
+            } else { "The 'github.api_base_url' value must not carry credentials, a query or a fragment." }
             $config.github.api_base_url = $bad
             $config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
             Assert-Throws { $null = Get-AtlasGitHubConfig -Path $path } `
-                "the malformed API base URL '$bad' was accepted"
+                "the malformed API base URL '$bad' was accepted" `
+                -ExpectedReason $expectedReason
         }
         # A loopback cleartext endpoint is the only HTTP exception, and it is
         # the endpoint the integration tests use.
@@ -358,9 +438,11 @@ Test-Case 'the GitHub API base URL cannot carry a credential over cleartext' {
         Assert-True ($loaded.github.api_base_url -eq 'http://127.0.0.1:18100') `
             'the loopback test endpoint was not retained'
         Assert-Throws { Invoke-AtlasRestMethod -Method 'GET' -Uri 'http://api.github.com/x' } `
-            'the REST client accepted a cleartext public endpoint'
+            'the REST client accepted a cleartext public endpoint' `
+            -ExpectedReason 'The GitHub API request URI must be an absolute HTTPS URL.'
         Assert-Throws { Invoke-AtlasRestMethod -Method 'GET' -Uri 'https://user:secret@api.github.com/x' } `
-            'the REST client accepted credentials in the request URI'
+            'the REST client accepted credentials in the request URI' `
+            -ExpectedReason 'The GitHub API request URI must not carry credentials or a fragment.'
     } finally {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
@@ -370,7 +452,8 @@ Test-Case 'restart refuses a recovered backlog above its admission bound' {
     Assert-AtlasRecoveryCapacity -RecoveredCount 20 -MaxQueue 16 -MaxConcurrent 4
     Assert-Throws {
         Assert-AtlasRecoveryCapacity -RecoveredCount 21 -MaxQueue 16 -MaxConcurrent 4
-    } 'an oversized recovery backlog was accepted'
+    } 'an oversized recovery backlog was accepted' `
+        -ExpectedReason 'Recovered jobs exceed the configured queue and concurrency capacity.'
 }
 
 Test-Case 'worker durably preserves a precheck failure for GitHub reporting' {
@@ -573,8 +656,10 @@ Test-Case 'policy fingerprint changes when content changes without a version bum
 }
 
 Test-Case 'policy rejects an unknown workload' {
-    Assert-Throws { Resolve-AtlasWorkload -WorkloadId 'atlas-ci-v2' } 'an unknown workload was resolved'
-    Assert-Throws { Resolve-AtlasWorkload -WorkloadId '../../etc/passwd' } 'a path-shaped workload id was resolved'
+    Assert-Throws { Resolve-AtlasWorkload -WorkloadId 'atlas-ci-v2' } 'an unknown workload was resolved' `
+        -ExpectedReason 'Workload ''atlas-ci-v2'' is not in the policy table.'
+    Assert-Throws { Resolve-AtlasWorkload -WorkloadId '../../etc/passwd' } 'a path-shaped workload id was resolved' `
+        -ExpectedReason 'Workload id ''../../etc/passwd'' is not a valid identifier.'
 }
 
 Test-Case 'policy rejects a table that names an unapproved payload' {
@@ -583,7 +668,8 @@ Test-Case 'policy rejects a table that names an unapproved payload' {
 { "policy_version": "v1", "workloads": [ { "id": "x", "payload": "loop", "ram_kib": 1024, "deadline_ms": 2000,
   "seed": 0, "expect": { "outcome": "halted", "failure_stage": "none", "rax": 1 }, "job_timeout_ms": 30000, "max_console_bytes": 65536 } ] }
 '@ | Set-Content -LiteralPath $path -Encoding utf8NoBOM
-    Assert-Throws { Import-AtlasPolicy -Path $path } 'a policy naming a fault fixture was accepted'
+    Assert-Throws { Import-AtlasPolicy -Path $path } 'a policy naming a fault fixture was accepted' `
+        -ExpectedReason 'Workload ''x'' names payload ''loop'', which is not an approved positive workload.'
     Remove-Item -LiteralPath $path -Force
 }
 
@@ -593,7 +679,8 @@ Test-Case 'policy rejects a table outside the Atlas limits' {
 { "policy_version": "v1", "workloads": [ { "id": "x", "payload": "memory", "ram_kib": 999, "deadline_ms": 2000,
   "seed": 0, "expect": { "outcome": "halted", "failure_stage": "none", "rax": 1 }, "job_timeout_ms": 30000, "max_console_bytes": 65536 } ] }
 '@ | Set-Content -LiteralPath $path -Encoding utf8NoBOM
-    Assert-Throws { Import-AtlasPolicy -Path $path } 'a policy with unaligned RAM was accepted'
+    Assert-Throws { Import-AtlasPolicy -Path $path } 'a policy with unaligned RAM was accepted' `
+        -ExpectedReason 'Workload ''x'' requests 999 KiB, outside Atlas''s range.'
     Remove-Item -LiteralPath $path -Force
 }
 
@@ -603,14 +690,21 @@ Test-Case 'policy rejects an invalid outer job deadline' {
     try {
         $policy = Get-Content -LiteralPath $original -Raw | ConvertFrom-Json
         foreach ($timeout in @(0, -1, 2000, 120001)) {
+            $expectedReason = if ($timeout -lt 0) {
+                "Workload 'atlas-ci-v1' must declare a numeric outer job timeout."
+            } else {
+                "Workload 'atlas-ci-v1' requests a $timeout ms outer job timeout; it must exceed the guest deadline and be at most 120000 ms."
+            }
             $policy.workloads[0].job_timeout_ms = $timeout
             $policy | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
             Assert-Throws { Import-AtlasPolicy -Path $path } `
-                "the policy accepted an invalid outer timeout of $timeout ms"
+                "the policy accepted an invalid outer timeout of $timeout ms" `
+                -ExpectedReason $expectedReason
         }
         $null = $policy.workloads[0].PSObject.Properties.Remove('job_timeout_ms')
         $policy | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
-        Assert-Throws { Import-AtlasPolicy -Path $path } 'the policy accepted a missing outer timeout'
+        Assert-Throws { Import-AtlasPolicy -Path $path } 'the policy accepted a missing outer timeout' `
+            -ExpectedReason 'Workload ''atlas-ci-v1'' must declare a numeric outer job timeout.'
     } finally {
         $null = Import-AtlasPolicy -Path $original
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
@@ -624,6 +718,15 @@ Test-Case 'policy rejects unsupported seed and invalid result or console bounds'
         foreach ($change in @('seed', 'outcome', 'rax', 'console', 'fractional-ram',
                 'fractional-deadline', 'missing-expect')) {
             $policy = Get-Content -LiteralPath $original -Raw | ConvertFrom-Json
+            $expectedReason = switch ($change) {
+                'seed' { "Workload 'atlas-ci-v1' requires an unsupported seed or exceeds the expected RAX or console bound." }
+                'outcome' { "Workload 'atlas-ci-v1' must expect a clean halt from an approved positive payload." }
+                'rax' { "Workload 'atlas-ci-v1' must declare a numeric expected RAX value." }
+                'console' { "Workload 'atlas-ci-v1' requires an unsupported seed or exceeds the expected RAX or console bound." }
+                'fractional-ram' { "Workload 'atlas-ci-v1' has an invalid ram_kib value." }
+                'fractional-deadline' { "Workload 'atlas-ci-v1' has an invalid deadline_ms value." }
+                'missing-expect' { "Workload 'atlas-ci-v1' declares no expected outcome." }
+            }
             switch ($change) {
                 'seed' { $policy.workloads[0].seed = 1 }
                 'outcome' { $policy.workloads[0].expect.outcome = 'failed' }
@@ -634,7 +737,8 @@ Test-Case 'policy rejects unsupported seed and invalid result or console bounds'
                 'missing-expect' { $null = $policy.workloads[0].PSObject.Properties.Remove('expect') }
             }
             $policy | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
-            Assert-Throws { Import-AtlasPolicy -Path $path } "policy accepted invalid $change semantics"
+            Assert-Throws { Import-AtlasPolicy -Path $path } "policy accepted invalid $change semantics" `
+                -ExpectedReason $expectedReason
         }
     } finally {
         $null = Import-AtlasPolicy -Path $original
@@ -670,7 +774,8 @@ Test-Case 'the job state machine refuses an illegal transition' {
     $journal = New-JournalPath
     $job = New-AtlasJob -JobKey 'key1' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
         -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
-    Assert-Throws { Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING' } 'an illegal transition was accepted'
+    Assert-Throws { Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING' } 'an illegal transition was accepted' `
+        -ExpectedReason 'Illegal job transition from ''RECEIVED'' to ''RUNNING''.'
     Remove-Journal $journal
 }
 
@@ -680,7 +785,8 @@ Test-Case 'the job state machine refuses to leave a terminal state' {
         -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
     $job = Update-AtlasJobState -JournalPath $journal -Job $job -To 'REJECTED'
-    Assert-Throws { Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING' } 'a terminal job was revived'
+    Assert-Throws { Update-AtlasJobState -JournalPath $journal -Job $job -To 'RUNNING' } 'a terminal job was revived' `
+        -ExpectedReason 'Illegal job transition from ''REJECTED'' to ''RUNNING''.'
     Remove-Journal $journal
 }
 
@@ -692,7 +798,8 @@ Test-Case 'one service owns a journal until its lease is released' {
     try {
         $lease = Enter-AtlasJournalLease -JournalPath $journal
         Assert-Throws { $null = Enter-AtlasJournalLease -JournalPath $journal } `
-            'a second service acquired the same journal'
+            'a second service acquired the same journal' `
+            -ExpectedReason 'Another Atlas GitHub service owns this job journal.'
         $lease.Dispose()
         $lease = $null
         $replacement = Enter-AtlasJournalLease -JournalPath $journal
@@ -730,7 +837,8 @@ Test-Case 'offline journal preflight preserves job and legacy delivery counts' {
         $lease = Enter-AtlasJournalLease -JournalPath $journal
         try {
             Assert-Throws { $null = & $preflight -JournalPath $journal } `
-                'the preflight read a journal while a service held its lease'
+                'the preflight read a journal while a service held its lease' `
+                -ExpectedReason 'Another Atlas GitHub service owns this job journal.'
         } finally { $lease.Dispose() }
     } finally {
         Remove-Journal $journal
@@ -836,7 +944,11 @@ Test-Case 'concurrent workers append complete distinct journal records' {
                 $key = "$worker-$i"
                 Add-AtlasJournalEntry -JournalPath $using:journal -Entry @{
                     job_id = $key
-                    job = @{ job_id = $key; state = 'QUEUED'; delivery_ids = @() }
+                    job = @{
+                        job_id = $key; state = 'QUEUED'; delivery_ids = @()
+                        installation_id = '1'; repository_id = '2'; repository_full_name = 'o/r'
+                        commit_sha = 'a' * 40; workload_id = 'atlas-ci-v1'; policy_version = 'v1'; event_type = 'check_suite'
+                    }
                 }
             }
         } -ThrottleLimit 8
@@ -892,16 +1004,19 @@ Test-Case 'a failed journal write leaves in-memory job state unchanged' {
             -CommitSha $Sha -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId 'd1d1d1d1'
         Assert-Throws {
             Update-AtlasJobState -JournalPath $unwritableJournal -Job $job -To 'VALIDATED'
-        } 'a journal write to a directory unexpectedly succeeded'
+        } 'a journal write to a directory unexpectedly succeeded' `
+            -ExpectedType ([System.UnauthorizedAccessException]) -TypeOnlyBecause 'Writing a directory is denied by the filesystem; its message is localized.'
         Assert-True ($job.state -eq 'RECEIVED') 'a failed write advanced the in-memory state'
         Assert-Throws {
             Add-AtlasJobDelivery -JournalPath $unwritableJournal -Job $job -DeliveryId 'd2d2d2d2'
-        } 'a delivery append to a directory unexpectedly succeeded'
+        } 'a delivery append to a directory unexpectedly succeeded' `
+            -ExpectedType ([System.UnauthorizedAccessException]) -TypeOnlyBecause 'Writing a directory is denied by the filesystem; its message is localized.'
         Assert-True (@($job.delivery_ids).Count -eq 1) 'a failed write added an in-memory delivery'
         $job.state = 'REPORTING_FAILED'
         Assert-Throws {
             Add-AtlasReportRetry -JournalPath $unwritableJournal -Job $job
-        } 'a retry append to a directory unexpectedly succeeded'
+        } 'a retry append to a directory unexpectedly succeeded' `
+            -ExpectedType ([System.UnauthorizedAccessException]) -TypeOnlyBecause 'Writing a directory is denied by the filesystem; its message is localized.'
         Assert-True ($job.retry_count -eq 0) 'a failed write incremented the in-memory retry count'
     } finally { Remove-Item -LiteralPath $unwritableJournal -Force }
 }
@@ -910,11 +1025,19 @@ Test-Case 'an interrupted final journal line cannot corrupt the next record' {
     $journal = New-JournalPath
     try {
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
-            job_id = 'first'; job = @{ job_id = 'first'; state = 'QUEUED'; delivery_ids = @() }
+            job_id = 'first'; job = @{
+                job_id = 'first'; state = 'QUEUED'; delivery_ids = @()
+                installation_id = '1'; repository_id = '2'; repository_full_name = 'o/r'
+                commit_sha = $Sha; workload_id = 'atlas-ci-v1'; policy_version = 'v1'; event_type = 'check_suite'
+            }
         }
         [System.IO.File]::AppendAllText($journal, '{"job_id":"interrupted"')
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
-            job_id = 'second'; job = @{ job_id = 'second'; state = 'QUEUED'; delivery_ids = @() }
+            job_id = 'second'; job = @{
+                job_id = 'second'; state = 'QUEUED'; delivery_ids = @()
+                installation_id = '1'; repository_id = '2'; repository_full_name = 'o/r'
+                commit_sha = $Sha; workload_id = 'atlas-ci-v1'; policy_version = 'v1'; event_type = 'check_suite'
+            }
         }
         $lines = @([System.IO.File]::ReadAllLines($journal))
         Assert-True ($lines.Count -eq 2) 'an interrupted tail was retained or joined with a new record'
@@ -944,7 +1067,11 @@ Test-Case 'a complete final record that lost only its newline is still durable' 
             "the last durable transition was lost: $([string]$replayed[('a' * 32)].state)"
         # The next append must not destroy the record either.
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
-            job_id = 'b' * 32; job = @{ job_id = 'b' * 32; state = 'QUEUED'; delivery_ids = @() }
+            job_id = 'b' * 32; job = @{
+                job_id = 'b' * 32; state = 'QUEUED'; delivery_ids = @()
+                installation_id = '1'; repository_id = '2'; repository_full_name = 'o/r'
+                commit_sha = $Sha; workload_id = 'atlas-ci-v1'; policy_version = 'v1'; event_type = 'check_suite'
+            }
         }
         $after = Read-AtlasJournal -JournalPath $journal
         Assert-True ($after.Contains('a' * 32) -and $after.Contains('b' * 32)) `
@@ -973,13 +1100,22 @@ Test-Case 'journal replay refuses corruption before the final line' {
     $journal = New-JournalPath
     try {
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
-            job_id = 'first'; job = @{ job_id = 'first'; state = 'QUEUED'; delivery_ids = @() }
+            job_id = 'first'; job = @{
+                job_id = 'first'; state = 'QUEUED'; delivery_ids = @()
+                installation_id = '1'; repository_id = '2'; repository_full_name = 'o/r'
+                commit_sha = $Sha; workload_id = 'atlas-ci-v1'; policy_version = 'v1'; event_type = 'check_suite'
+            }
         }
         [System.IO.File]::AppendAllText($journal, '{not-json}' + "`n")
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
-            job_id = 'second'; job = @{ job_id = 'second'; state = 'QUEUED'; delivery_ids = @() }
+            job_id = 'second'; job = @{
+                job_id = 'second'; state = 'QUEUED'; delivery_ids = @()
+                installation_id = '1'; repository_id = '2'; repository_full_name = 'o/r'
+                commit_sha = $Sha; workload_id = 'atlas-ci-v1'; policy_version = 'v1'; event_type = 'check_suite'
+            }
         }
-        Assert-Throws { Read-AtlasJournal -JournalPath $journal } 'a corrupt middle record was silently skipped'
+        Assert-Throws { Read-AtlasJournal -JournalPath $journal } 'a corrupt middle record was silently skipped' `
+            -ExpectedReason 'The job journal contains a malformed complete record.'
     } finally { Remove-Journal $journal }
 }
 
@@ -997,12 +1133,16 @@ Test-Case 'journal replay refuses inconsistent state transitions' {
                 -DeliveryId 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
             $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
             $snapshot = $job | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+            $expectedReason = if ($case.from -eq 'RECEIVED') {
+                'The job journal contains a discontinuous state transition.'
+            } else { 'The job journal contains an invalid state transition.' }
             $snapshot.state = $case.snapshot
             Add-AtlasJournalEntry -JournalPath $journal -Entry @{
                 job_id = $job.job_id; from = $case.from; to = $case.to; job = $snapshot
             }
             Assert-Throws { Read-AtlasJournal -JournalPath $journal } `
-                "journal replay accepted $($case.from) -> $($case.to) with snapshot $($case.snapshot)"
+                "journal replay accepted $($case.from) -> $($case.to) with snapshot $($case.snapshot)" `
+                -ExpectedReason $expectedReason
         } finally { Remove-Journal $journal }
     }
 }
@@ -1021,7 +1161,8 @@ Test-Case 'journal replay refuses a revived terminal job' {
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
             job_id = $job.job_id; from = 'REJECTED'; to = 'QUEUED'; job = $snapshot
         }
-        Assert-Throws { Read-AtlasJournal -JournalPath $journal } 'replay revived a rejected job'
+        Assert-Throws { Read-AtlasJournal -JournalPath $journal } 'replay revived a rejected job' `
+            -ExpectedReason 'The job journal contains an invalid state transition.'
     } finally { Remove-Journal $journal }
 }
 
@@ -1043,7 +1184,8 @@ Test-Case 'journal replay refuses a changed or removed Check Run ID' {
                 job_id = $job.job_id; from = 'STARTING'; to = 'RUNNING'; job = $snapshot
             }
             Assert-Throws { Read-AtlasJournal -JournalPath $journal } `
-                'journal replay changed an assigned Check Run ID'
+                'journal replay changed an assigned Check Run ID' `
+                -ExpectedReason 'The job journal changed an assigned Check Run identifier.'
         } finally { Remove-Journal $journal }
     }
 }
@@ -1052,9 +1194,14 @@ Test-Case 'journal replay refuses a record with conflicting job identities' {
     $journal = New-JournalPath
     try {
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
-            job_id = 'outer'; job = @{ job_id = 'inner'; state = 'QUEUED'; delivery_ids = @() }
+            job_id = 'outer'; job = @{
+                job_id = 'inner'; state = 'QUEUED'; delivery_ids = @()
+                installation_id = '1'; repository_id = '2'; repository_full_name = 'o/r'
+                commit_sha = $Sha; workload_id = 'atlas-ci-v1'; policy_version = 'v1'; event_type = 'check_suite'
+            }
         }
-        Assert-Throws { Read-AtlasJournal -JournalPath $journal } 'a conflicting job identity was accepted'
+        Assert-Throws { Read-AtlasJournal -JournalPath $journal } 'a conflicting job identity was accepted' `
+            -ExpectedReason 'The job journal contains a conflicting job record.'
     } finally { Remove-Journal $journal }
 }
 
@@ -1067,12 +1214,15 @@ Test-Case 'journal replay refuses a changed commit for the same job' {
             -DeliveryId 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
         $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
         $changed = $job | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+        # Keep the transition valid so replay reaches the targeted identity/delivery check.
+        $changed.state = 'QUEUED'
         $changed.commit_sha = 'f' * 40
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
             job_id = $job.job_id; from = 'VALIDATED'; to = 'QUEUED'; job = $changed
         }
         Assert-Throws { Read-AtlasJournal -JournalPath $journal } `
-            'a later record changed the immutable commit SHA'
+            'a later record changed the immutable commit SHA' `
+            -ExpectedReason 'The job journal changed an immutable job identity.'
     } finally { Remove-Journal $journal }
 }
 
@@ -1085,12 +1235,15 @@ Test-Case 'journal replay refuses a changed policy fingerprint' {
             -DeliveryId 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
         $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
         $changed = $job | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+        # Keep the transition valid so replay reaches the targeted identity/delivery check.
+        $changed.state = 'QUEUED'
         $changed.policy_fingerprint = 'b' * 64
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
             job_id = $job.job_id; from = 'VALIDATED'; to = 'QUEUED'; job = $changed
         }
         Assert-Throws { Read-AtlasJournal -JournalPath $journal } `
-            'a later record changed the accepted policy identity'
+            'a later record changed the accepted policy identity' `
+            -ExpectedReason 'The job journal changed an immutable job identity.'
     } finally { Remove-Journal $journal }
 }
 
@@ -1103,12 +1256,15 @@ Test-Case 'journal replay refuses removal of an accepted delivery' {
             -DeliveryId 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
         $null = Update-AtlasJobState -JournalPath $journal -Job $job -To 'VALIDATED'
         $changed = $job | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+        # Keep the transition valid so replay reaches the targeted identity/delivery check.
+        $changed.state = 'QUEUED'
         $changed.delivery_ids = @()
         Add-AtlasJournalEntry -JournalPath $journal -Entry @{
             job_id = $job.job_id; from = 'VALIDATED'; to = 'QUEUED'; job = $changed
         }
         Assert-Throws { Read-AtlasJournal -JournalPath $journal } `
-            'a later record removed a previously accepted delivery'
+            'a later record removed a previously accepted delivery' `
+            -ExpectedReason 'The job journal removed an accepted delivery.'
     } finally { Remove-Journal $journal }
 }
 
@@ -1287,7 +1443,8 @@ Test-Case 'a job refuses a malformed commit SHA' {
     Assert-Throws {
         New-AtlasJob -JobKey 'k' -InstallationId '1' -RepositoryId '2' -RepositoryFullName 'o/r' `
             -CommitSha 'main' -WorkloadId 'atlas-ci-v1' -PolicyVersion 'v1' -EventType 'push' -DeliveryId 'd1d1d1d1'
-    } 'a branch name was accepted as a commit SHA'
+    } 'a branch name was accepted as a commit SHA' `
+        -ExpectedReason 'The commit SHA ''main'' is not a full 40-character SHA.'
 }
 
 # ------------------------------------------------------------ result mapping
@@ -1524,16 +1681,19 @@ Test-Case 'background reporting API calls can use a single bounded attempt' {
         Assert-Throws {
             Get-AtlasInstallationToken -Jwt 'test-jwt' -InstallationId '987654' `
                 -ApiBaseUrl $mock.base_url -MaxAttempts 1 -TimeoutSeconds 1
-        } 'token minting ignored the one-attempt budget'
+        } 'token minting ignored the one-attempt budget' `
+            -ExpectedReason 'Minting an installation access token failed with HTTP 503.'
         Assert-Throws {
             Get-AtlasRepositoryMetadata -RepositoryFullName 'atlas-example/atlas-example' `
                 -Token 'test-token' -ApiBaseUrl $mock.base_url -MaxAttempts 1 -TimeoutSeconds 1
-        } 'repository metadata ignored the one-attempt budget'
+        } 'repository metadata ignored the one-attempt budget' `
+            -ExpectedReason 'Reading repository metadata failed with HTTP 503.'
         Assert-Throws {
             Complete-AtlasCheckRun -RepositoryFullName 'atlas-example/atlas-example' `
                 -CheckRunId 4242 -Conclusion 'failure' -Title 'test' -Summary 'test' `
                 -Token 'test-token' -ApiBaseUrl $mock.base_url -MaxAttempts 1 -TimeoutSeconds 1
-        } 'Check completion ignored the one-attempt budget'
+        } 'Check completion ignored the one-attempt budget' `
+            -ExpectedReason 'Completing the check run failed with HTTP 503.'
         $requests = Get-AtlasMockRequest -State $mock
         Assert-True ($requests.Count -eq 3) "background API wrappers made $($requests.Count) requests"
     } finally { Stop-AtlasMockGitHubApi -State $mock }
@@ -1562,7 +1722,8 @@ Test-Case 'a conflicting check update is not treated as a successful report' {
             Complete-AtlasCheckRun -RepositoryFullName 'o/r' -CheckRunId 4242 `
                 -Conclusion 'failure' -Title 'failed' -Summary 'infrastructure failure' `
                 -Token 'a-test-installation-token' -ApiBaseUrl $mock.base_url
-        } 'a conflicting update was accepted as success'
+        } 'a conflicting update was accepted as success' `
+            -ExpectedReason 'Completing the check run failed with HTTP 409.'
     } finally { Stop-AtlasMockGitHubApi -State $mock }
 }
 
@@ -1616,7 +1777,8 @@ Test-Case 'a Check Run lookup treats only a 404 as absent' {
             Assert-Throws {
                 Get-AtlasCheckRun -RepositoryFullName 'o/r' -CheckRunId 9999 `
                     -Token 'a-test-installation-token' -ApiBaseUrl $mock.base_url
-            } "HTTP $status was treated as an absent Check Run"
+            } "HTTP $status was treated as an absent Check Run" `
+                -ExpectedReason "Reading the check run failed with HTTP $status."
         }
     } finally { Stop-AtlasMockGitHubApi -State $mock }
 }
@@ -1694,7 +1856,8 @@ Test-Case 'a failed Check Run creation is never retried blindly' {
             New-AtlasCheckRun -RepositoryFullName 'o/r' -CommitSha $Sha -CheckName 'Atlas' `
                 -JobId '0123456789abcdef0123456789abcdef' `
                 -Token 'a-test-installation-token' -ApiBaseUrl $mock.base_url
-        } 'a failed create was accepted'
+        } 'a failed create was accepted' `
+            -ExpectedReason 'Creating the check run failed with HTTP 503.'
         $posts = Get-AtlasMockRequest -State $mock -Method 'POST' -PathLike '*/check-runs'
         Assert-True ($posts.Count -eq 1) "a non-idempotent POST was retried $($posts.Count) times"
     } finally { Stop-AtlasMockGitHubApi -State $mock }
@@ -1712,19 +1875,22 @@ Test-Case 'an ambiguous or unavailable Check Run lookup fails closed' {
             -JobId $params.JobId -Token $params.Token -ApiBaseUrl $mock.base_url
         $null = New-AtlasCheckRun -RepositoryFullName 'o/r' -CommitSha $Sha -CheckName 'Atlas' `
             -JobId $params.JobId -Token $params.Token -ApiBaseUrl $mock.base_url
-        Assert-Throws { Find-AtlasCheckRunByJobId @params } 'duplicate remote runs were accepted'
+        Assert-Throws { Find-AtlasCheckRunByJobId @params } 'duplicate remote runs were accepted' `
+            -ExpectedReason 'More than one Check Run matches this Atlas job.'
         $mock.check_runs.Clear()
         $mock.check_runs.Add([pscustomobject]@{
             id = 4242; head_sha = $Sha; name = 'Atlas'; external_id = $params.JobId
             status = 'completed'; app = @{ id = 123456 }
         })
-        Assert-Throws { Find-AtlasCheckRunByJobId @params } 'a completed remote run was reused'
+        Assert-Throws { Find-AtlasCheckRunByJobId @params } 'a completed remote run was reused' `
+            -ExpectedReason 'A matching Check Run is no longer queued.'
         $mock.failure_mode = 'error'
         $mock.failure_method = 'GET'
         $mock.failure_path_like = '*/commits/*/check-runs?*'
         $mock.failure_status = 403
         $mock.failure_count = 1
-        Assert-Throws { Find-AtlasCheckRunByJobId @params } 'a failed lookup allowed creation'
+        Assert-Throws { Find-AtlasCheckRunByJobId @params } 'a failed lookup allowed creation' `
+            -ExpectedReason 'Looking up a prior check run failed with HTTP 403.'
     } finally { Stop-AtlasMockGitHubApi -State $mock }
 }
 
@@ -1799,7 +1965,8 @@ Test-Case 'recovery refuses one delivery assigned to two jobs' {
         -RepositoryFullName 'o/r' -CommitSha ('f' * 40) -WorkloadId 'atlas-ci-v1' `
         -PolicyVersion 'v1' -EventType 'check_suite' -DeliveryId $delivery
     Assert-Throws { Get-AtlasRecoveredDeliveries -Jobs @{ first = $first; second = $second } } `
-        'one delivery was assigned to conflicting jobs'
+        'one delivery was assigned to conflicting jobs' `
+        -ExpectedReason 'The job journal assigns one delivery to conflicting jobs.'
 }
 
 # ---------------------------------------------------------- legacy ledger
@@ -1825,7 +1992,8 @@ Test-Case 'delivery replay refuses a corrupt complete record' {
         Add-AtlasDeliveryRecord -LedgerPath $path -DeliveryId 'delivery-1' -JobId 'job-1'
         [System.IO.File]::AppendAllText($path, '{not-json}' + "`n")
         Add-AtlasDeliveryRecord -LedgerPath $path -DeliveryId 'delivery-2' -JobId 'job-2'
-        Assert-Throws { Read-AtlasDeliveryLedger -LedgerPath $path } 'corrupt delivery history was silently skipped'
+        Assert-Throws { Read-AtlasDeliveryLedger -LedgerPath $path } 'corrupt delivery history was silently skipped' `
+            -ExpectedReason 'The delivery ledger contains a malformed complete record.'
     } finally {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
@@ -1836,7 +2004,8 @@ Test-Case 'the webhook reader refuses a body larger than the limit' {
     $stream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('{}'))
     Assert-Throws {
         Read-AtlasHttpBody -Stream $stream -Headers @{ 'Content-Length' = '4096' } -MaxBytes 16
-    } 'an oversized body was accepted'
+    } 'an oversized body was accepted' `
+        -ExpectedReason 'The request body is too large.'
     $stream.Dispose()
 }
 
@@ -1844,7 +2013,8 @@ Test-Case 'the webhook reader refuses chunked transfer encoding' {
     $stream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('{}'))
     Assert-Throws {
         Read-AtlasHttpBody -Stream $stream -Headers @{ 'Content-Length' = '2'; 'Transfer-Encoding' = 'chunked' } -MaxBytes 4096
-    } 'a chunked body was accepted'
+    } 'a chunked body was accepted' `
+        -ExpectedReason 'Chunked transfer encoding is not accepted.'
     $stream.Dispose()
 }
 
@@ -1852,7 +2022,8 @@ Test-Case 'the webhook reader refuses a request without a content length' {
     $stream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('{}'))
     Assert-Throws {
         Read-AtlasHttpBody -Stream $stream -Headers @{} -MaxBytes 4096
-    } 'a body without a content length was accepted'
+    } 'a body without a content length was accepted' `
+        -ExpectedReason 'The request does not declare a Content-Length.'
     $stream.Dispose()
 }
 
@@ -1860,14 +2031,16 @@ Test-Case 'the webhook reader refuses a malformed content length' {
     $stream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('{}'))
     Assert-Throws {
         Read-AtlasHttpBody -Stream $stream -Headers @{ 'Content-Length' = 'not a number' } -MaxBytes 4096
-    } 'a malformed content length was accepted'
+    } 'a malformed content length was accepted' `
+        -ExpectedReason 'The Content-Length is malformed.'
     $stream.Dispose()
 }
 
 Test-Case 'the webhook reader refuses a repeated header' {
     Assert-Throws {
         ConvertTo-AtlasHttpRequest -Head "POST /webhook HTTP/1.1`r`nHost: a`r`nHost: b`r`n`r`n"
-    } 'a repeated header was accepted'
+    } 'a repeated header was accepted' `
+        -ExpectedReason 'A request header is repeated.'
 }
 
 Test-Case 'the webhook reader accepts a case-insensitive content length' {
@@ -1916,12 +2089,14 @@ Test-Case 'a webhook delivery identifier must be a UUID' {
     Assert-Throws {
         Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $request.Body `
             -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
-    } 'a short legacy delivery identifier was accepted from the network'
+    } 'a short legacy delivery identifier was accepted from the network' `
+        -ExpectedReason 'The delivery identifier is malformed.'
     $request.Headers['X-GitHub-Delivery'] = 'abcdef01-2345-6789-abcd-ef012345678'
     Assert-Throws {
         Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $request.Body `
             -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
-    } 'a truncated UUID was accepted from the network'
+    } 'a truncated UUID was accepted from the network' `
+        -ExpectedReason 'The delivery identifier is malformed.'
 }
 
 Test-Case 'a delivery with GitHub header casing becomes a job request' {
@@ -1954,7 +2129,8 @@ Test-Case 'pull request webhooks are outside the least privilege event scope' {
     Assert-Throws {
         Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $request.Body `
             -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
-    } 'a pull request event was accepted without its required permission'
+    } 'a pull request event was accepted without its required permission' `
+        -ExpectedReason 'The ''pull_request'' event is not accepted.'
 }
 
 Test-Case 'a payload whose commit is not a full SHA is refused' {
@@ -1962,7 +2138,8 @@ Test-Case 'a payload whose commit is not a full SHA is refused' {
     Assert-Throws {
         Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $request.Body `
             -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
-    } 'a short commit SHA was accepted'
+    } 'a short commit SHA was accepted' `
+        -ExpectedReason 'The commit SHA is malformed.'
 }
 
 Test-Case 'a signed malformed JSON payload is refused' {
@@ -1972,18 +2149,22 @@ Test-Case 'a signed malformed JSON payload is refused' {
     Assert-Throws {
         Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $body `
             -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
-    } 'a malformed signed payload was accepted'
+    } 'a malformed signed payload was accepted' `
+        -ExpectedType ([System.ArgumentException]) -ExpectedErrorId 'System.ArgumentException,Microsoft.PowerShell.Commands.ConvertFromJsonCommand' -TypeOnlyBecause 'ConvertFrom-Json supplies parser text that varies by PowerShell version and locale.'
 }
 
 Test-Case 'a signed payload with a malformed installation identifier is refused' {
     $request = New-WebhookRequest -Sha $Sha
-    $body = [System.Text.Encoding]::UTF8.GetBytes((
-        [System.Text.Encoding]::UTF8.GetString($request.Body) -replace '987654', '../secret'))
+    # Preserve valid JSON so rejection reaches installation identity validation.
+    $payload = [System.Text.Encoding]::UTF8.GetString($request.Body) | ConvertFrom-Json
+    $payload.installation.id = '../secret'
+    $body = [System.Text.Encoding]::UTF8.GetBytes(($payload | ConvertTo-Json -Depth 6 -Compress))
     $request.Headers['X-Hub-Signature-256'] = Get-AtlasHmacSignature -Body $body -Secret $Secret
     Assert-Throws {
         Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $body `
             -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
-    } 'a malformed installation identifier was accepted'
+    } 'a malformed installation identifier was accepted' `
+        -ExpectedReason 'The installation identifier is malformed.'
 }
 
 Test-Case 'a payload whose repository name is malformed is refused' {
@@ -1996,7 +2177,8 @@ Test-Case 'a payload whose repository name is malformed is refused' {
     Assert-Throws {
         Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $body `
             -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
-    } 'a malformed repository name was accepted'
+    } 'a malformed repository name was accepted' `
+        -ExpectedReason 'The repository name is malformed.'
 }
 
 Test-Case 'repository path segments cannot be dot or dot-dot' {
@@ -2006,13 +2188,10 @@ Test-Case 'repository path segments cannot be dot or dot-dot' {
         $payload.repository.full_name = $fullName
         $body = [System.Text.Encoding]::UTF8.GetBytes(($payload | ConvertTo-Json -Depth 6 -Compress))
         $request.Headers['X-Hub-Signature-256'] = Get-AtlasHmacSignature -Body $body -Secret $Secret
-        $failure = ''
-        try {
+        Assert-Throws {
             Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $body `
                 -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
-        } catch { $failure = $_.Exception.Message }
-        Assert-True ($failure -eq 'The repository name is malformed.') `
-            "repository path '$fullName' failed for the wrong reason: '$failure'"
+        } "repository path '$fullName' was accepted" -ExpectedReason 'The repository name is malformed.'
     }
 }
 
@@ -2050,7 +2229,8 @@ Test-Case 'an unsigned ping is refused' {
     }
     Assert-Throws {
         Get-AtlasWebhookJobRequest -Headers $headers -Body $bytes -Secrets @($Secret) -WorkloadId ''
-    } 'an unsigned ping was accepted'
+    } 'an unsigned ping was accepted' `
+        -ExpectedReason 'The webhook signature did not verify.'
 }
 
 Test-Case 'an event outside the allowlist is refused' {
@@ -2058,7 +2238,8 @@ Test-Case 'an event outside the allowlist is refused' {
     Assert-Throws {
         Get-AtlasWebhookJobRequest -Headers $request.Headers -Body $request.Body `
             -Secrets @($Secret) -WorkloadId 'atlas-ci-v1'
-    } 'an event outside the allowlist was accepted'
+    } 'an event outside the allowlist was accepted' `
+        -ExpectedReason 'The ''workflow_run'' event is not accepted.'
 }
 
 # --------------------------------------------------------------- cancellation
@@ -2116,7 +2297,8 @@ Test-Case 'a cancellation request is recorded and read back' {
     $jobs[$jobId] = $job
     Assert-True (-not (Test-AtlasJobCancelled -JobId $jobId)) 'a job was cancelled before it was asked'
     Assert-Throws { Request-AtlasJobCancellation -JobId $unknownId -Jobs $jobs } `
-        'an unknown job reserved an unbounded cancellation entry'
+        'an unknown job reserved an unbounded cancellation entry' `
+        -ExpectedReason 'The job does not exist.'
     Assert-True (-not (Test-AtlasJobCancelled -JobId $unknownId)) `
         'an unknown cancellation entered the registry'
     try {
@@ -2124,7 +2306,8 @@ Test-Case 'a cancellation request is recorded and read back' {
         Assert-True (Test-AtlasJobCancelled -JobId $jobId) 'the cancellation was not recorded'
         $job.state = 'COMPLETED'
         Assert-Throws { Request-AtlasJobCancellation -JobId $jobId -Jobs $jobs } `
-            'a terminal job accepted a new cancellation'
+            'a terminal job accepted a new cancellation' `
+            -ExpectedReason 'The job is already terminal.'
     } finally {
         $removed = $false
         $null = (Get-AtlasSharedState).Cancellations.TryRemove($jobId, [ref]$removed)
@@ -2190,7 +2373,8 @@ Test-Case 'the App JWT is a well formed RS256 token' {
 }
 
 Test-Case 'the App JWT refuses a missing key file' {
-    Assert-Throws { New-AtlasAppJwt -PrivateKeyPath 'C:\does\not\exist.pem' -AppId '1' } 'a missing key was accepted'
+    Assert-Throws { New-AtlasAppJwt -PrivateKeyPath 'C:\does\not\exist.pem' -AppId '1' } 'a missing key was accepted' `
+        -ExpectedReason 'The GitHub App private key was not found at the configured path.'
 }
 
 # ------------------------------------------------------------- pipe contract
@@ -2199,13 +2383,11 @@ Test-Case 'a timed out supervisor lock is not released by its waiter' {
     $lock = & $module { $script:SupervisorLock }
     Assert-True ($lock.WaitOne(0)) 'the test could not acquire the supervisor lock'
     try {
-        $message = $null
-        try {
+        Assert-Throws {
             $null = Send-AtlasSupervisorCommand -Supervisor ([pscustomobject]@{}) `
                 -Command 'list' -TimeoutMilliseconds 1
-        } catch { $message = $_.Exception.Message }
-        Assert-True ($message -eq 'The Atlas supervisor command lock timed out.') `
-            "the waiter did not report lock contention: $message"
+        } 'the waiter did not report lock contention' `
+            -ExpectedReason 'The Atlas supervisor command lock timed out.'
         Assert-True (-not $lock.WaitOne(0)) 'the timed out waiter released another caller''s lock'
     } finally {
         $null = $lock.Release()
@@ -2234,18 +2416,16 @@ while ($null -ne ($line = [Console]::ReadLine())) {
     $supervisor = [pscustomobject]@{ Process = $process }
     try {
         Assert-True ($process.Start()) 'the delayed supervisor fixture did not start'
-        $message = ''
-        try {
+        Assert-Throws {
             $null = Send-AtlasSupervisorCommand -Supervisor $supervisor `
                 -Command 'list' -TimeoutMilliseconds 100
-        } catch { $message = [string]$_.Exception.Message }
-        Assert-True ($message -match 'control bound') "the delayed reply did not time out: '$message'"
+        } 'the delayed reply did not time out' -ExpectedType ([System.TimeoutException]) `
+            -ExpectedReason 'The Atlas supervisor did not answer within the control bound.'
         Assert-True ($process.WaitForExit(5000)) 'the timed-out supervisor remained alive with a pending reply'
-        $message = ''
-        try {
+        Assert-Throws {
             $null = Send-AtlasSupervisorCommand -Supervisor $supervisor -Command 'list' -TimeoutMilliseconds 100
-        } catch { $message = [string]$_.Exception.Message }
-        Assert-True ($message -match 'channel was retired') "the timed-out command channel was reused: '$message'"
+        } 'the timed-out command channel was reused' `
+            -ExpectedReason 'The Atlas supervisor command channel was retired after a timeout.'
     } finally {
         try { if (-not $process.HasExited) { $process.Kill($true) } } catch { }
         $process.Dispose()
@@ -2698,7 +2878,8 @@ Test-Case 'the pipe client throws when the adapter refuses the request' {
     try {
         Assert-Throws {
             Invoke-AtlasPipeRequest -PipeName $pipeName -Secret 'a-secret' -Request @{ verb = 'result'; vm = 'gh-1' }
-        } 'a refused request was returned as a reply'
+        } 'a refused request was returned as a reply' `
+            -ExpectedReason 'The pipe secret did not verify.'
     } finally {
         $null = $fake.Handle.AsyncWaitHandle.WaitOne(5000)
         $fake.Shell.Dispose()

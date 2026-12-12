@@ -44,8 +44,8 @@ implementation, and the overall release decision remains **NO-GO** as of
 | [Guest execution and memory path](guest-execution.md) | Current | GPA layout, initial CPU registers, 16 built-in payloads, exit policy |
 | [Wire protocol](wire-protocol.md) | Current | Supervisor–worker binary protocol v3 frames, commands, reply validation |
 | [Glossary](glossary.md) | Current | Shared terminology across VMM, lifecycle, testing, and GitHub integration |
-| [Testing guide (CTest registry)](testing-guide.md#test-registry) | Current | All 32 registered CTests, labels, timeouts, and commands |
-| [GitHub integration validation](integrations/github-validation.md) | Current | `135`-case unit / `38`-case pipeline scenario map and 2026-11-13 private pilot record |
+| [Testing guide (CTest registry)](testing-guide.md#test-registry) | Current | All 38 registered CTests, labels, timeouts, and commands |
+| [GitHub integration validation](integrations/github-validation.md) | Current | `137`-case unit / `38`-case pipeline scenario map, local recovery and ingress regressions, and 2026-11-13 private pilot record |
 
 ## Architecture and explanation
 

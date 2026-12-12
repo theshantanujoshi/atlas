@@ -146,12 +146,12 @@ The `wait` event prints the guest's actual computation (`rax: 42`,
 ## Testing
 
 ```powershell
-ctest --test-dir build -C Release --output-on-failure            # full suite (32 tests); needs WHP
-ctest --test-dir build -C Release -L policy --output-on-failure  # 15 host-only tests
+ctest --test-dir build -C Release --output-on-failure            # full suite (38 tests); needs WHP
+ctest --test-dir build -C Release -L policy --output-on-failure  # 21 host-only tests
 ```
 
-[`cmakelists.txt`](cmakelists.txt) registers **32 tests** (**31** without Python
-3): **15** carry the `policy` label (host-only) and **17** carry the `hardware`
+[`cmakelists.txt`](cmakelists.txt) registers **38 tests** (**37** without Python
+3): **21** carry the `policy` label (host-only) and **17** carry the `hardware`
 label (real WHP execution, including `github_pipeline`). A build or `policy`
 run alone does not prove guests execute. CI runs `policy` on a GitHub-hosted
 `windows-2022` runner and the full suite on a self-hosted WHP runner. See the

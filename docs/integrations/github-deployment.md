@@ -30,6 +30,17 @@ bind addresses. The public proxy must enforce client connection limits,
 request-rate limits, and short read timeouts while preserving the raw request
 body and `Content-Length` (chunked transfer encoding is rejected).
 
+The receiver uses `System.Net.Sockets.TcpListener`, not `HttpListener` or
+HTTP.sys. HTTP.sys URL reservations, request queues and timeout settings do not
+protect it. An accepted connection has a shared 10-second header/body read
+budget and a 1-second synchronous socket write timeout. These bounds start at
+acceptance; time spent waiting in the OS TCP backlog is additional. The backlog
+uses the system default, and there is no application ingress worker pool.
+The job queue (`jobs.max_queue`) is a separate, post-validation admission limit:
+capacity rejection returns `503` without journalling or deduplicating that
+delivery. These controls bound individual operations; one or several slow
+clients can still delay healthy deliveries and runspace-failure detection.
+
 ## Host prerequisites and network rules
 
 - Windows x64 with WHP enabled ([build guide](../build-and-test.md)), PowerShell 7
@@ -72,76 +83,122 @@ JSON config files):
 ## Reverse proxy and process supervision
 
 Configure the reverse proxy to terminate TLS, allow `POST /webhook` only
-(returning `404` elsewhere), preserve `Content-Length` without chunking, allow
-at least `1 MiB` (matching `webhook.max_body_bytes`), enforce short read/connect
-timeouts and rate limits, and avoid logging webhook bodies or secret headers.
+(returning `404` elsewhere), buffer and preserve the signed body bytes, send a
+fixed `Content-Length` without chunking, and cap bodies at the configured
+`webhook.max_body_bytes` (default `1 MiB`). Enforce both aggregate and per-client
+admission limits; a per-IP limit alone cannot protect the serial backend.
+Avoid logging webhook bodies or secret headers and disable automatic upstream
+retries: a lost response can follow a durable acceptance.
 
 <details>
-<summary>Illustrative Caddy and nginx reverse-proxy configurations (unreviewed examples)</summary>
+<summary>Candidate nginx limits for owner review (not installed or proxy-tested)</summary>
 
-```caddyfile
-{
-    admin off
-}
-
-atlas.example.com {
-    encode zstd gzip
-    header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        X-Content-Type-Options "nosniff"
-        Referrer-Policy "no-referrer"
-    }
-
-    @webhook {
-        method POST
-        path /webhook
-    }
-    handle @webhook {
-        reverse_proxy 127.0.0.1:18080 {
-            header_up Host {host}
-            transport http {
-                versions 1.1
-            }
-        }
-    }
-    handle {
-        respond 404
-    }
-}
-```
+This is an `http { ... }` fragment for one proxy instance with one worker.
+The owner must select a supported platform/build and validate its syntax and
+behavior before use; this does not approve nginx as a dependency or service.
+Use `worker_processes 1;` and `events { worker_connections 128; }` in the main
+configuration to bound proxy sockets, including incomplete-header connections.
+The finite limits below intentionally shed excess requests rather than queue
+them indefinitely. They are initial design values, not measured capacity.
 
 ```nginx
+limit_req_zone $server_name zone=atlas_rate:1m rate=1r/s;
+limit_conn_zone $server_name zone=atlas_total:1m;
+limit_conn_zone $binary_remote_addr zone=atlas_client:1m;
+
+upstream atlas_receiver {
+    server 127.0.0.1:18080 max_conns=1;
+}
+
 server {
-    listen 443 ssl;
+    listen 443 ssl backlog=32;
     server_name atlas.example.com;
 
-    ssl_certificate     C:/ProgramData/Atlas/tls/fullchain.pem;
-    ssl_certificate_key C:/ProgramData/Atlas/tls/privkey.pem;
+    ssl_certificate     /owner-configured/fullchain.pem;
+    ssl_certificate_key /owner-configured/privkey.pem;
     ssl_protocols       TLSv1.2 TLSv1.3;
 
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options "nosniff" always;
-    client_max_body_size 2m;
+    access_log off;
+    error_log logs/atlas-error.log crit;
+    client_max_body_size 1m;
+    client_header_buffer_size 1k;
+    large_client_header_buffers 4 8k;
+    client_header_timeout 5s;
+    client_body_timeout 5s;
+    send_timeout 5s;
+    keepalive_timeout 5s;
+    keepalive_requests 10;
+    reset_timedout_connection on;
+    limit_req_status 503;
+    limit_conn_status 503;
 
     location = /webhook {
+        if ($http_transfer_encoding != "") { return 400; }
+        if ($http_content_length = "") { return 411; }
         limit_except POST { deny all; }
-        proxy_pass http://127.0.0.1:18080;
+        limit_req zone=atlas_rate burst=2 nodelay;
+        limit_conn atlas_total 4;
+        limit_conn atlas_client 2;
+        proxy_pass http://atlas_receiver;
         proxy_http_version 1.1;
+        proxy_set_header Connection close;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_request_buffering on;
         proxy_buffering off;
-        proxy_connect_timeout 5s;
-        proxy_read_timeout 30s;
-        proxy_send_timeout 30s;
+        proxy_connect_timeout 1s;
+        proxy_read_timeout 12s;
+        proxy_send_timeout 2s;
+        proxy_next_upstream off;
+        error_page 502 =503 @unavailable;
     }
 
+    location @unavailable { return 503; }
     location / { return 404; }
 }
 ```
 
 </details>
+
+`client_body_timeout`, `proxy_send_timeout` and `proxy_read_timeout` measure
+inactivity between operations; they are **not** absolute request lifetimes.
+`limit_conn` counts requests after the complete header has been read and does
+not bound slow partial headers. Socket/backlog limits, header timeout and TLS
+handshake handling cover different phases. In nginx's HTTP module,
+`client_header_timeout` also supplies the handshake wait; validate this on the
+selected build rather than using the stream-module `ssl_handshake_timeout`
+directive in an HTTP server. A continuously trickled body can
+still occupy the finite proxy slots. An absolute edge body-receive deadline
+requires a separately selected and validated proxy capability; this example
+does not claim one. Changing those architecture/dependency boundaries requires
+owner approval. Source-IP rules need review if another trusted proxy sits in
+front; do not trust arbitrary `X-Forwarded-For` to enforce per-client limits.
+
+Before approving a proxy profile, test at least: incomplete headers, incomplete
+and continuously trickled bodies, over-limit headers/bodies, absent/duplicate
+length and chunking, rate and connection rejection, backend unavailability,
+and exact body/HMAC preservation. Prove one healthy request recovers after
+each bounded attack, no rejected request reaches the job journal, no upstream
+POST retry occurs, and excess upstream concurrency returns `503`. Test TLS and
+HTTP framing with the actual selected proxy; local listener tests cannot
+establish any of those proxy behaviors.
+
+Local host-only regressions are available without a proxy or GitHub account:
+
+```powershell
+pwsh -NoProfile -File tests/integration/atlasgithub.ingress-tests.ps1 -OutputDirectory build/ingress-tests
+```
+
+They use ephemeral loopback ports, signed synthetic requests and the production
+listener/parser/journal, with inert reconciliation, manager and control-pipe
+fixtures. They measure serial blocking/read recovery, the shared read budget,
+trickle deadlines, input rejection, and one-slot job-queue saturation. The
+fixture manager releases exactly one queue slot on command to test redelivery;
+it does not execute or reconcile jobs. No guest, real GitHub, public proxy,
+throughput load or kernel-backlog saturation is exercised. `results.json` and
+fixture logs identify each run. F13 remains open for public qualification.
 
 Run both scripts under a process supervisor that captures stdout JSON logs and
 restarts on exit (e.g., NSSM or WinSW; Task Scheduler does not capture stdout).

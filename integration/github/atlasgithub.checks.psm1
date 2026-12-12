@@ -145,7 +145,8 @@ function New-AtlasCheckRun {
         [Parameter(Mandatory)][string]$Token,
         [string]$ApiBaseUrl = 'https://api.github.com',
         [string]$ApiVersion = '2022-11-28',
-        [string]$UserAgent = 'Atlas'
+        [string]$UserAgent = 'Atlas',
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20
     )
 
     $uri = "$ApiBaseUrl/repos/$RepositoryFullName/check-runs"
@@ -157,7 +158,7 @@ function New-AtlasCheckRun {
     }
     # Creating a Check Run is not idempotent. A lost response may still mean
     # GitHub created it, so never retry this POST blindly.
-    $response = Invoke-AtlasRestMethod -Method 'POST' -Uri $uri -Body $body -MaxAttempts 1 -Headers @{
+    $response = Invoke-AtlasRestMethod -Method 'POST' -Uri $uri -Body $body -MaxAttempts 1 -TimeoutSeconds $TimeoutSeconds -Headers @{
         'Authorization' = "Bearer $Token"
         'Accept' = 'application/vnd.github+json'
         'X-GitHub-Api-Version' = $ApiVersion
@@ -196,7 +197,9 @@ function Find-AtlasCheckRunByJobId {
         [string]$ApiVersion = '2022-11-28',
         [string]$UserAgent = 'Atlas',
         [ValidateRange(1, 10)][int]$VisibilityAttempts = 1,
-        [ValidateRange(0, 5000)][int]$VisibilityDelayMilliseconds = 1000
+        [ValidateRange(0, 5000)][int]$VisibilityDelayMilliseconds = 1000,
+        [ValidateRange(1, 4)][int]$MaxAttempts = 4,
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20
     )
 
     for ($attempt = 1; $attempt -le $VisibilityAttempts; $attempt++) {
@@ -204,7 +207,7 @@ function Find-AtlasCheckRunByJobId {
         for ($page = 1; $page -le 10; $page++) {
             $name = [uri]::EscapeDataString($CheckName)
             $uri = "$ApiBaseUrl/repos/$RepositoryFullName/commits/$CommitSha/check-runs?check_name=$name&filter=all&app_id=$AppId&per_page=100&page=$page"
-            $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -Headers @{
+            $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -MaxAttempts $MaxAttempts -TimeoutSeconds $TimeoutSeconds -Headers @{
                 'Authorization' = "Bearer $Token"
                 'Accept' = 'application/vnd.github+json'
                 'X-GitHub-Api-Version' = $ApiVersion
@@ -214,22 +217,44 @@ function Find-AtlasCheckRunByJobId {
                 throw "Looking up a prior check run failed with HTTP $($response.StatusCode)."
             }
             $body = $response.Body | ConvertFrom-Json
-            if ($null -eq $body -or $null -eq $body.check_runs) {
+            $totalCount = 0L
+            if ($null -eq $body -or $null -eq $body.PSObject.Properties['check_runs'] -or
+                $body.check_runs -isnot [array] -or $null -eq $body.PSObject.Properties['total_count'] -or
+                -not [long]::TryParse([string]$body.total_count, [ref]$totalCount) -or $totalCount -lt 0) {
                 throw 'The check run lookup response was malformed.'
             }
             $runs = @($body.check_runs)
             foreach ($run in $runs) {
                 if ([string]$run.external_id -ceq $JobId -and
                     [string]$run.head_sha -ceq $CommitSha -and
-                    [string]$run.name -ceq $CheckName -and
-                    [long]$run.app.id -eq $AppId) {
+                    [string]$run.name -ceq $CheckName) {
+                    $runAppId = 0L
+                    if ($null -eq $run.PSObject.Properties['app'] -or $null -eq $run.app -or
+                        ($run.app -is [Collections.IDictionary] -and -not $run.app.Contains('id')) -or
+                        ($run.app -isnot [Collections.IDictionary] -and $null -eq $run.app.PSObject.Properties['id']) -or
+                        -not [long]::TryParse([string]$run.app.id, [ref]$runAppId) -or $runAppId -lt 1) {
+                        throw 'The check run lookup returned an invalid App identifier.'
+                    }
+                    if ($runAppId -ne $AppId) { continue }
                     if ([string]$run.status -cne 'queued') {
                         throw 'A matching Check Run is no longer queued.'
                     }
-                    $matches.Add([long]$run.id)
+                    $runId = 0L
+                    if ($null -eq $run.PSObject.Properties['id'] -or
+                        -not [long]::TryParse([string]$run.id, [ref]$runId) -or $runId -lt 1) {
+                        throw 'The check run lookup returned an invalid identifier.'
+                    }
+                    $matches.Add($runId)
                 }
             }
-            if ($runs.Count -lt 100) { break }
+            if ($runs.Count -lt 100) {
+                # A short page cannot prove absence or uniqueness if GitHub
+                # still advertises unseen runs (truncation or a changing list).
+                if ($totalCount -gt (($page - 1) * 100 + $runs.Count)) {
+                    throw 'The check run lookup ended before all advertised runs were returned.'
+                }
+                break
+            }
             if ($page -eq 10) { throw 'The check run lookup window was saturated.' }
         }
         if ($matches.Count -gt 1) { throw 'More than one Check Run matches this Atlas job.' }
@@ -321,11 +346,13 @@ function Get-AtlasCheckRun {
         [Parameter(Mandatory)][string]$Token,
         [string]$ApiBaseUrl = 'https://api.github.com',
         [string]$ApiVersion = '2022-11-28',
-        [string]$UserAgent = 'Atlas'
+        [string]$UserAgent = 'Atlas',
+        [ValidateRange(1, 4)][int]$MaxAttempts = 4,
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20
     )
 
     $uri = "$ApiBaseUrl/repos/$RepositoryFullName/check-runs/$CheckRunId"
-    $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -Headers @{
+    $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -MaxAttempts $MaxAttempts -TimeoutSeconds $TimeoutSeconds -Headers @{
         'Authorization' = "Bearer $Token"
         'Accept' = 'application/vnd.github+json'
         'X-GitHub-Api-Version' = $ApiVersion
@@ -364,8 +391,12 @@ function Test-AtlasCheckRunIdentity {
     if ([string]$CheckRun.head_sha -cne $CommitSha) { return $false }
     if ([string]$CheckRun.external_id -cne $JobId) { return $false }
     if ([string]$CheckRun.name -cne $CheckName) { return $false }
+    $runAppId = 0L
     if ($null -eq $CheckRun.PSObject.Properties['app'] -or $null -eq $CheckRun.app -or
-        [long]$CheckRun.app.id -ne $AppId) { return $false }
+        ($CheckRun.app -is [Collections.IDictionary] -and -not $CheckRun.app.Contains('id')) -or
+        ($CheckRun.app -isnot [Collections.IDictionary] -and $null -eq $CheckRun.app.PSObject.Properties['id']) -or
+        -not [long]::TryParse([string]$CheckRun.app.id, [ref]$runAppId) -or
+        $runAppId -lt 1 -or $runAppId -ne $AppId) { return $false }
     $status = [string]$CheckRun.status
     if ($AllowCompleted) { return $status -in @('queued', 'in_progress', 'completed') }
     return $status -in @('queued', 'in_progress')
@@ -388,11 +419,13 @@ function Get-AtlasRepositoryInstallation {
         [Parameter(Mandatory)][string]$Token,
         [string]$ApiBaseUrl = 'https://api.github.com',
         [string]$ApiVersion = '2022-11-28',
-        [string]$UserAgent = 'Atlas'
+        [string]$UserAgent = 'Atlas',
+        [ValidateRange(1, 4)][int]$MaxAttempts = 4,
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20
     )
 
     $uri = "$ApiBaseUrl/repos/$RepositoryFullName/installation"
-    $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -Headers @{
+    $response = Invoke-AtlasRestMethod -Method 'GET' -Uri $uri -MaxAttempts $MaxAttempts -TimeoutSeconds $TimeoutSeconds -Headers @{
         'Authorization' = "Bearer $Token"
         'Accept' = 'application/vnd.github+json'
         'X-GitHub-Api-Version' = $ApiVersion

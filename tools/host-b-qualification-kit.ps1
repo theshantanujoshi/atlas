@@ -65,7 +65,7 @@ Write-Host "  $sourceZip"
 
 # Freeze the expected CTest identities from the same committed CMake file as
 # the source archive. Optional tests are required for host qualification too.
-$cmakeText = (& git -C $Repository show "${CandidateCommit}:CMakeLists.txt" | Out-String)
+$cmakeText = (& git -C $Repository show "${CandidateCommit}:cmakelists.txt" | Out-String)
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read the candidate CMake test registry.' }
 $testNames = @([regex]::Matches($cmakeText, 'add_test\(NAME\s+([A-Za-z0-9_]+)') |
     ForEach-Object { $_.Groups[1].Value })

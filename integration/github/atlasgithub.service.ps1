@@ -167,6 +167,13 @@ try {
         $client = $listener.AcceptTcpClient()
         $client.NoDelay = $true
         $stream = $client.GetStream()
+        # Responses are tiny and always close the connection. Do not let a
+        # non-reading client leave a synchronous socket write unbounded.
+        $stream.WriteTimeout = 1000
+        # One accepted request gets one read budget, including both head and
+        # body. Separate full budgets would let a slow head buy a fresh body
+        # wait while every later connection waits in the serial accept loop.
+        $requestReadBudget = [System.Diagnostics.Stopwatch]::StartNew()
         # A delivery that the client got wrong is permanent: GitHub does not
         # redeliver a 4xx. A failure on the service side is not permanent, so
         # it must be answered with a 5xx and must stop the service. Otherwise
@@ -176,11 +183,15 @@ try {
             # Everything in this block inspects client-supplied input. Any
             # failure here is the client's fault and is answered with 400.
             try {
-                $head = Read-AtlasHttpHead -Stream $stream -MaxBytes ([int]$configuration.webhook.max_head_bytes)
+                $head = Read-AtlasHttpHead -Stream $stream -MaxBytes ([int]$configuration.webhook.max_head_bytes) `
+                    -TimeoutMilliseconds 10000
                 $request = ConvertTo-AtlasHttpRequest -Head $head
                 if ($request.Method -ne 'POST') { throw 'Only POST is accepted.' }
                 if ($request.Target -ne '/webhook') { throw 'Only the /webhook endpoint is accepted.' }
-                $body = Read-AtlasHttpBody -Stream $stream -Headers $request.Headers -MaxBytes ([int]$configuration.webhook.max_body_bytes)
+                $bodyReadMilliseconds = 10000 - [int]$requestReadBudget.ElapsedMilliseconds
+                if ($bodyReadMilliseconds -le 0) { throw 'The request read timed out.' }
+                $body = Read-AtlasHttpBody -Stream $stream -Headers $request.Headers -MaxBytes ([int]$configuration.webhook.max_body_bytes) `
+                    -TimeoutMilliseconds $bodyReadMilliseconds
 
                 $event = [string]$request.Headers['X-GitHub-Event']
                 $workloadId = if ($workloadByEvent.ContainsKey($event)) { $workloadByEvent[$event] } else { '' }

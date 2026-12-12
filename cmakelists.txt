@@ -98,13 +98,14 @@ if(BUILD_TESTING)
     add_dependencies(adversarial_tests hybrid_vmm adversarial_fixture)
     add_test(NAME adversarial COMMAND adversarial_tests)
     set_tests_properties(adversarial PROPERTIES TIMEOUT 300 LABELS "hardware;process;adversarial")
-    # The release contract's soak gates are implemented by the soak analyzer.
-    # The analyzer's own harness must be exercised, or a regression in the
-    # gate implementation is invisible to CI.
+    # Exercise the real soak harness separately from synthetic analyzer gates.
     add_test(NAME soak_harness COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/soak-harness-tests.ps1"
         -Executable "$<TARGET_FILE:hybrid_vmm>")
     set_tests_properties(soak_harness PROPERTIES TIMEOUT 600 LABELS "hardware;soak")
+    add_test(NAME soak_analyzer COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/soak-analyzer-tests.ps1")
+    set_tests_properties(soak_analyzer PROPERTIES TIMEOUT 180 LABELS "policy;soak")
     add_test(NAME soak_installer COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/soak-supervisor-install-tests.ps1"
         -Installer "${CMAKE_CURRENT_SOURCE_DIR}/tools/soak-supervisor-install.ps1")
@@ -218,13 +219,27 @@ if(BUILD_TESTING)
         -PowerShellExecutable "${POWERSHELL_EXECUTABLE}"
         -FixtureDirectory "${CMAKE_CURRENT_BINARY_DIR}/package verifier fixtures")
     set_tests_properties(package_verifier PROPERTIES TIMEOUT 60 LABELS "policy;package")
-    # The GitHub integration has two suites. The unit suite is pure logic and
-    # touches neither the network nor the supervisor. The pipeline suite runs
-    # the real service, the real named pipe and a real WHP guest, so it
-    # carries the hardware label.
+    add_test(NAME host_b_kit COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/host-b-qualification-kit-tests.ps1")
+    set_tests_properties(host_b_kit PROPERTIES TIMEOUT 60 LABELS "policy;package")
+    # Host-only GitHub suites use local mocks and no Atlas supervisor. The
+    # pipeline runs the real service, named pipe and WHP guest, so it carries
+    # the hardware label.
     add_test(NAME github_unit COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/atlasgithub.unit.ps1")
     set_tests_properties(github_unit PROPERTIES TIMEOUT 120 LABELS "policy;integration")
+    add_test(NAME github_residuals COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/atlasgithub.residuals.ps1")
+    set_tests_properties(github_residuals PROPERTIES TIMEOUT 60 LABELS "policy;integration")
+    add_test(NAME github_reporting COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/atlasgithub.reporting-tests.ps1" -IncludeSupervision)
+    set_tests_properties(github_reporting PROPERTIES TIMEOUT 120 LABELS "policy;integration")
+    add_test(NAME github_checks_recovery COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/atlasgithub.checks-recovery-tests.ps1")
+    set_tests_properties(github_checks_recovery PROPERTIES TIMEOUT 120 LABELS "policy;integration")
+    add_test(NAME github_ingress COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/atlasgithub.ingress-tests.ps1")
+    set_tests_properties(github_ingress PROPERTIES TIMEOUT 120 LABELS "policy;integration")
     add_test(NAME github_pipeline COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -File
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/atlasgithub.pipeline.ps1"
         -SupervisorPath "$<TARGET_FILE:hybrid_vmm>")
