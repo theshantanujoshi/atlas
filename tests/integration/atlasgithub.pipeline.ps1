@@ -343,7 +343,10 @@ try {
             $probe.Connect('127.0.0.1', $servicePort)
             $probe.Dispose()
             $true
-        } catch { $false }
+        } catch [System.Net.Sockets.SocketException] {
+            if ($_.Exception.GetBaseException().SocketErrorCode -ne [System.Net.Sockets.SocketError]::ConnectionRefused) { throw }
+            $false
+        }
     } 30 'the service to accept connections') 'the service did not start listening'
     Assert-True (Wait-For { Test-PipePresent $controlPipeName } 30 'the control pipe to appear') 'the control pipe did not appear'
 
@@ -385,6 +388,22 @@ try {
             Set-Content -LiteralPath $badConfigPath -Encoding utf8NoBOM
         $badOut = Join-Path $WorkRoot 'adapter-bad-pipe.out.txt'
         $badErr = Join-Path $WorkRoot 'adapter-bad-pipe.err.txt'
+        $badFailure = Join-Path $WorkRoot 'adapter-bad-pipe.failure.json'
+        $badDriver = Join-Path $WorkRoot 'capture-adapter-failure.ps1'
+        @'
+param([string]$AdapterPath, [string]$Config, [string]$IntegrationRoot, [string]$FailurePath)
+$ErrorActionPreference = 'Stop'
+try {
+    & $AdapterPath -Config $Config -IntegrationRoot $IntegrationRoot
+    exit 0
+} catch {
+    $cause = $_.Exception.GetBaseException()
+    @{ type = $cause.GetType().FullName; hresult = $cause.HResult } |
+        ConvertTo-Json -Compress | Set-Content -LiteralPath $FailurePath -Encoding utf8NoBOM
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 1
+}
+'@ | Set-Content -LiteralPath $badDriver -Encoding utf8NoBOM
         # Hold every instance of the name so that the adapter's pipe creation
         # fails after it has already started its supervisor. This exercises the
         # cleanup path, not merely configuration validation.
@@ -395,14 +414,17 @@ try {
                 $blockers += Start-AtlasPipeServer -PipeName $blockedPipe
             }
             $badAdapter = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden `
-                -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f (Join-Path $IntegrationRoot 'atlasgithub.atlasadapter.ps1')),
-                    '-Config', ('"{0}"' -f $badConfigPath), '-IntegrationRoot', ('"{0}"' -f $IntegrationRoot)) `
+                -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f $badDriver),
+                    '-AdapterPath', ('"{0}"' -f (Join-Path $IntegrationRoot 'atlasgithub.atlasadapter.ps1')),
+                    '-Config', ('"{0}"' -f $badConfigPath), '-IntegrationRoot', ('"{0}"' -f $IntegrationRoot),
+                    '-FailurePath', ('"{0}"' -f $badFailure)) `
                 -RedirectStandardOutput $badOut -RedirectStandardError $badErr
             Assert-True ($badAdapter.WaitForExit(15000)) 'the adapter with an unavailable pipe did not exit'
             Assert-True ($badAdapter.ExitCode -ne 0) 'the adapter accepted an unavailable pipe'
-            $stderr = Get-Content -LiteralPath $badErr -Raw
-            Assert-True ($stderr -match 'pipe instances are busy|Start-AtlasPipeServer') `
-                "the adapter failed before the pipe startup path: $stderr"
+            $failure = Get-Content -LiteralPath $badFailure -Raw | ConvertFrom-Json
+            # ERROR_PIPE_BUSY (231): use the native code, never localized display text.
+            Assert-True ($failure.type -ceq 'System.IO.IOException' -and $failure.hresult -eq -2147024665) `
+                "the adapter failed outside the exhausted-pipe branch: $($failure | ConvertTo-Json -Compress)"
             $after = @(Get-CimInstance Win32_Process -Filter "Name='hybrid_vmm.exe'" |
                 Where-Object { $_.CommandLine -notmatch '--worker' } |
                 ForEach-Object { [int]$_.ProcessId })
@@ -855,17 +877,15 @@ try {
         $running = $null
         $deadline = [DateTime]::UtcNow.AddSeconds(30)
         while ([DateTime]::UtcNow -lt $deadline) {
-            try {
-                $probe = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{
-                    verb = 'result'; vm = $vmName
-                }
-                if ($probe.ok -and -not $probe.terminal -and
-                    [string]$probe.snapshot.state -eq 'running' -and
-                    [int]$probe.snapshot.worker_pid -gt 0) {
-                    $running = $probe.snapshot
-                    break
-                }
-            } catch { }
+            $probe = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{
+                verb = 'result'; vm = $vmName
+            }
+            if ($probe.ok -and -not $probe.terminal -and
+                [string]$probe.snapshot.state -eq 'running' -and
+                [int]$probe.snapshot.worker_pid -gt 0) {
+                $running = $probe.snapshot
+                break
+            }
             Start-Sleep -Milliseconds 5
         }
         Assert-True ($null -ne $running) 'the benchmark guest was not observed running before restart'
@@ -893,7 +913,10 @@ try {
                 $probe.Connect('127.0.0.1', $servicePort)
                 $probe.Dispose()
                 $true
-            } catch { $false }
+            } catch [System.Net.Sockets.SocketException] {
+                if ($_.Exception.GetBaseException().SocketErrorCode -ne [System.Net.Sockets.SocketError]::ConnectionRefused) { throw }
+                $false
+            }
         } 30 'the service to restart during guest recovery') 'the service did not restart'
         $completed = Wait-For {
             Get-JournalEntry -JournalPath $journal -Sha $sha -To 'COMPLETED'
@@ -942,7 +965,10 @@ try {
                 $probe.Connect('127.0.0.1', $servicePort)
                 $probe.Dispose()
                 $true
-            } catch { $false }
+            } catch [System.Net.Sockets.SocketException] {
+                if ($_.Exception.GetBaseException().SocketErrorCode -ne [System.Net.Sockets.SocketError]::ConnectionRefused) { throw }
+                $false
+            }
         } 30 'the restarted service to listen') 'the service did not restart'
         $reported = Wait-For {
             Get-JournalEntry -JournalPath (Join-Path $WorkRoot 'jobs.jsonl') -Sha $sha -To 'COMPLETED'
@@ -1004,17 +1030,15 @@ try {
         $running = $null
         $deadline = [DateTime]::UtcNow.AddSeconds(30)
         while ([DateTime]::UtcNow -lt $deadline) {
-            try {
-                $probe = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{
-                    verb = 'result'; vm = $vmName
-                }
-                if ($probe.ok -and -not $probe.terminal -and
-                    [string]$probe.snapshot.state -eq 'running' -and
-                    [int]$probe.snapshot.worker_pid -gt 0) {
-                    $running = $probe.snapshot
-                    break
-                }
-            } catch { }
+            $probe = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{
+                verb = 'result'; vm = $vmName
+            }
+            if ($probe.ok -and -not $probe.terminal -and
+                [string]$probe.snapshot.state -eq 'running' -and
+                [int]$probe.snapshot.worker_pid -gt 0) {
+                $running = $probe.snapshot
+                break
+            }
             Start-Sleep -Milliseconds 5
         }
         Assert-True ($null -ne $running) 'the benchmark guest was not observed running'
@@ -1109,17 +1133,15 @@ try {
         $running = $null
         $deadline = [DateTime]::UtcNow.AddSeconds(30)
         while ([DateTime]::UtcNow -lt $deadline) {
-            try {
-                $probe = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{
-                    verb = 'result'; vm = $vmName
-                }
-                if ($probe.ok -and -not $probe.terminal -and
-                    [string]$probe.snapshot.state -eq 'running' -and
-                    [int]$probe.snapshot.worker_pid -gt 0) {
-                    $running = $probe.snapshot
-                    break
-                }
-            } catch { }
+            $probe = Invoke-AtlasPipeRequest -PipeName $pipeName -Secret $PipeSecret -Request @{
+                verb = 'result'; vm = $vmName
+            }
+            if ($probe.ok -and -not $probe.terminal -and
+                [string]$probe.snapshot.state -eq 'running' -and
+                [int]$probe.snapshot.worker_pid -gt 0) {
+                $running = $probe.snapshot
+                break
+            }
             Start-Sleep -Milliseconds 5
         }
         Assert-True ($null -ne $running) 'the benchmark guest was not observed running'
@@ -1412,7 +1434,10 @@ try {
             $response = Wait-For {
                 try { Send-Webhook -Port ([int]$faultConfig.webhook.listen_port) `
                     -Body (New-WebhookPayload $sha) -Secret $WebhookSecret -Delivery $deliveryId }
-                catch { $null }
+                catch [System.Net.Sockets.SocketException] {
+                    if ($_.Exception.GetBaseException().SocketErrorCode -ne [System.Net.Sockets.SocketError]::ConnectionRefused) { throw }
+                    $null
+                }
             } 15 'the fault service to accept a delivery'
             Assert-True ($response -like 'HTTP/1.1 503*') "post-acceptance failure returned '$response'"
             Assert-True (Wait-For { $faultService.Refresh(); $faultService.HasExited } 20 `

@@ -50,8 +50,15 @@ void real_workers() {
     hybrid::VmConfig deadline_config{"deadline", "loop", 1048576, 20};
     hybrid::WorkerVm deadline(deadline_config);
     deadline.configure(deadline_config); deadline.start();
-    require(deadline.wait().state == hybrid::VmState::failed, "Worker did not enforce the real guest deadline");
-    deadline.shutdown();
+    const auto expired = deadline.wait();
+    require(expired.state == hybrid::VmState::failed && expired.result.outcome == hybrid::Outcome::failed &&
+            expired.result.failure_stage == hybrid::FailureStage::run &&
+            expired.result.diagnostic.find("Execution deadline exceeded") != std::string::npos,
+            "Worker did not report the real guest deadline as a run failure");
+    const auto expired_shutdown = deadline.shutdown();
+    require(expired_shutdown.state == hybrid::VmState::failed &&
+            expired_shutdown.result.diagnostic == expired.result.diagnostic && !deadline.metrics().alive,
+            "Guest deadline failure or worker cleanup was lost during shutdown");
     const hybrid::VmConfig benchmark_config{"benchmark", "benchmark", 1048576, 2000, 0x12345678};
     hybrid::WorkerVm benchmark(benchmark_config);
     benchmark.configure(benchmark_config); benchmark.start();
@@ -75,6 +82,117 @@ void real_workers() {
     idle.shutdown();
     std::cout << "PASS distinct real worker partitions/data, restart, concurrent wait/stop, deadline, metrics "
                  "and idle reconfiguration\n";
+}
+
+// A responsive worker that never completes its run isolates the supervisor's
+// execution bound from the independent five-second control-exchange timeout.
+// launch_worker invokes this test executable with --worker; no production hook
+// or inherited test environment variable is needed.
+int responsive_worker_fixture() {
+    namespace wire = hybrid::wire;
+    const auto input = GetStdHandle(STD_INPUT_HANDLE), output = GetStdHandle(STD_OUTPUT_HANDLE);
+    wire::Reply reply;
+    while (const auto request = hybrid::detail::read_frame(input, wire::request_limit)) {
+        switch (request->command) {
+        case wire::Command::initialize:
+            reply.snapshot.config = wire::decode_config(request->body);
+            reply.snapshot.state = hybrid::VmState::created;
+            break;
+        case wire::Command::configure:
+            reply.snapshot.config = wire::decode_config(request->body);
+            reply.snapshot.state = hybrid::VmState::ready;
+            break;
+        case wire::Command::start:
+            reply.snapshot.state = hybrid::VmState::running;
+            break;
+        case wire::Command::inspect:
+            break;
+        case wire::Command::stop:
+        case wire::Command::shutdown:
+            if (reply.snapshot.state != hybrid::VmState::created) {
+                reply.snapshot.state = hybrid::VmState::stopped;
+                reply.snapshot.result.outcome = hybrid::Outcome::canceled;
+            }
+            break;
+        default: return 2;
+        }
+        hybrid::detail::write_frame(output, request->command, wire::encode_reply(reply), wire::reply_limit);
+        if (request->command == wire::Command::shutdown) { return 0; }
+    }
+    return 0;
+}
+
+void supervisor_execution_bound() {
+    std::vector<wchar_t> module(32768);
+    const auto length = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
+    require(length > 0 && length < module.size(), "Cannot locate the responsive worker fixture");
+    const auto fixture = std::filesystem::path(std::wstring(module.data(), length));
+    // Exclude Windows' one-time process-launch bookkeeping from the handle
+    // baseline, as in the launch-failure cleanup test below.
+    {
+        hybrid::WorkerVm warmup(hybrid::VmConfig{"bound-warmup"}, fixture);
+        require(warmup.shutdown().state == hybrid::VmState::created && !warmup.metrics().alive,
+                "Execution-bound warmup worker failed or survived shutdown");
+    }
+    DWORD before = 0, after = 0;
+    require(GetProcessHandleCount(GetCurrentProcess(), &before) != FALSE, "Cannot sample handles before execution bound");
+    {
+        const hybrid::VmConfig config{"execution-bound", "loop", 1048576, 20};
+        hybrid::WorkerVm worker(config, fixture);
+        hybrid::detail::Handle process(OpenProcess(SYNCHRONIZE, FALSE, worker.process_id()));
+        require(static_cast<bool>(process), "Cannot retain the execution-bound worker handle");
+        worker.configure(config);
+        worker.start();
+        const auto start = std::chrono::steady_clock::now();
+        const auto bound = std::chrono::milliseconds(config.deadline_ms) + std::chrono::seconds(5);
+        std::size_t replies = 0;
+        // Observe responsive execution after the guest deadline, but before the
+        // supervisor bound. No failed run or stalled exchange may substitute.
+        while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(200)) {
+            require(worker.inspect().state == hybrid::VmState::running && worker.metrics().alive,
+                    "Responsive fixture failed before the supervisor execution bound");
+            ++replies;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        require(replies > 1, "Execution-bound fixture did not provide repeated running replies");
+        hybrid::VmSnapshot expired;
+        do {
+            expired = worker.inspect();
+            if (expired.state == hybrid::VmState::failed) { break; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        } while (std::chrono::steady_clock::now() - start < bound + std::chrono::seconds(3));
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        // Allow scheduling/cleanup overhead without changing the production bound.
+        require(elapsed >= bound - std::chrono::milliseconds(50) && elapsed < bound + std::chrono::seconds(3),
+                "Supervisor execution-bound expiry was early or unbounded");
+        require(expired.state == hybrid::VmState::failed && expired.result.outcome == hybrid::Outcome::failed &&
+                expired.result.failure_stage == hybrid::FailureStage::worker &&
+                expired.result.diagnostic == "Worker exceeded its supervisor execution bound" &&
+                expired.result.rax == 0 && expired.result.rip == 0 && expired.result.output.empty() &&
+                expired.result.exits == 0 && expired.result.exit_reason == 0,
+                "Supervisor execution-bound expiry lost its failure stage or published guest results");
+        require(!worker.metrics().alive && WaitForSingleObject(process.get(), 0) == WAIT_OBJECT_0,
+                "Supervisor execution-bound expiry left its owned worker alive");
+        bool restart_rejected = false;
+        try { worker.start(); }
+        catch (const std::logic_error& error) {
+            restart_rejected = std::string_view(error.what()) == "Worker is no longer available";
+        }
+        const auto closed = worker.shutdown();
+        const auto closed_again = worker.shutdown();
+        require(restart_rejected && closed.state == hybrid::VmState::failed &&
+                closed.result.outcome == hybrid::Outcome::failed &&
+                closed.result.failure_stage == hybrid::FailureStage::worker &&
+                closed.result.diagnostic == expired.result.diagnostic &&
+                closed_again.result.diagnostic == expired.result.diagnostic && !worker.metrics().alive,
+                "Expired worker could be reused or lost its failure during repeated shutdown");
+        std::cout << "PASS responsive supervisor execution bound elapsed_ms="
+                  << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()
+                  << " pre-bound running replies=" << replies << '\n';
+    }
+    require(GetProcessHandleCount(GetCurrentProcess(), &after) != FALSE, "Cannot sample handles after execution bound");
+    std::cout << "RESOURCE execution bound handles=" << before << " -> " << after << '\n';
+    require(after <= before + 2, "Supervisor execution-bound expiry leaked owned handles");
 }
 
 void fault_tests() {
@@ -556,12 +674,17 @@ void control_timeout_recovery() {
     const auto fixture = std::filesystem::path(std::wstring(module.data(), length)).parent_path() / L"worker_fixture.exe";
     require(SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", L"hang") != FALSE,
             "Cannot select the unresponsive-worker fixture");
+    const auto timeout_start = std::chrono::steady_clock::now();
     std::string failure;
     try { hybrid::WorkerVm unresponsive(hybrid::VmConfig{"timed-out"}, fixture); }
     catch (const std::exception& error) { failure = error.what(); }
     SetEnvironmentVariableW(L"HYBRID_TEST_WORKER_MODE", nullptr);
     require(failure.find("timed out") != std::string::npos,
             "Control timeout was not observed before recovery");
+    const auto timeout_elapsed = std::chrono::steady_clock::now() - timeout_start;
+    require(timeout_elapsed >= std::chrono::seconds(5) - std::chrono::milliseconds(50) &&
+            timeout_elapsed < std::chrono::seconds(8),
+            "Control-timeout recovery did not exercise the five-second exchange limit and bounded cleanup");
 
     const auto detected_utc = std::chrono::system_clock::now();
     const auto start = std::chrono::steady_clock::now();
@@ -572,6 +695,7 @@ void control_timeout_recovery() {
     const auto snapshot = recovered.wait();
     require(snapshot.state == hybrid::VmState::stopped &&
             snapshot.result.outcome == hybrid::Outcome::halted &&
+            snapshot.result.failure_stage == hybrid::FailureStage::none && snapshot.result.diagnostic.empty() &&
             snapshot.result.rax == 42 && snapshot.result.output == "*",
             "Supported smoke guest did not recover after control timeout");
     recovered.shutdown();
@@ -584,6 +708,8 @@ void control_timeout_recovery() {
     };
     std::cout << "{\"scenario\":\"control-timeout-and-smoke-recovery\",\"detected_unix_ms\":"
               << unix_ms(detected_utc) << ",\"verified_unix_ms\":" << unix_ms(verified_utc)
+              << ",\"control_timeout_ms\":"
+              << std::chrono::duration_cast<std::chrono::milliseconds>(timeout_elapsed).count()
               << ",\"elapsed_ms\":"
               << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()
               << ",\"outcome\":\"passed\"}\n";
@@ -592,7 +718,9 @@ void control_timeout_recovery() {
 
 int main(int argc, char** argv) {
     try {
-        if (argc == 1) { real_workers(); }
+        if (argc == 2 && std::string_view(argv[1]) == "--worker") { return responsive_worker_fixture(); }
+        if (argc == 1) { real_workers(); supervisor_execution_bound(); }
+        else if (argc == 2 && std::string_view(argv[1]) == "execution-bound") { supervisor_execution_bound(); }
         else if (argc == 2 && std::string_view(argv[1]) == "faults") { fault_tests(); }
         else if (argc == 2 && std::string_view(argv[1]) == "recovery-timeout") { control_timeout_recovery(); }
         else if (argc == 2 && std::string_view(argv[1]) == "terminal-replies") { terminal_reply_tests(); }

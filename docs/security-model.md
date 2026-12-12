@@ -86,7 +86,7 @@ enforce mappings, cancellation and process termination.
 |---|---|---|
 | Strict framing | Fixed magic and version, command range, 4,096-byte request and 262,144-byte reply bounds, length-checked text fields, no trailing bytes | `wire`, `wire_fuzz` |
 | Semantic validation | Enum ranges, state/outcome consistency, legal state continuations, and exact match of a successful halt to the payload's expectation | `worker_terminal_replies`, `worker_faults` |
-| Bounded waiting | Five-second limit per exchange; worker exit is detected while waiting; a VM still running `deadline_ms` + 5 s after start is failed | `worker_faults`, `recovery_timeout` (exchange limit and worker exit). No test drives a worker past the execution bound; `workers` checks only that a stale bound does not fail a reconfigured idle VM |
+| Bounded waiting | Five-second limit per exchange; worker exit is detected while waiting; a VM still running `deadline_ms` + 5 s after start is failed | `worker_faults`, `recovery_timeout` (exchange limit and worker exit); `workers` (responsive worker execution-bound expiry, failed worker-stage result, confirmed process exit and refusal to restart; a stale bound does not fail a reconfigured idle VM) |
 | Fail-closed handling | Any protocol violation, timeout or rejection marks the VM `failed` and terminates its worker; the VM cannot be reused | `worker_faults`, `diagnostics` |
 
 The full message format and validation rules are in the

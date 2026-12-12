@@ -691,8 +691,8 @@ function Invoke-AtlasRestMethod {
         [Parameter(Mandatory)][string]$Uri,
         [hashtable]$Headers = @{},
         [AllowNull()]$Body,
-        [int]$MaxAttempts = 4,
-        [int]$TimeoutSeconds = 20,
+        [ValidateRange(1, 4)][int]$MaxAttempts = 4,
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20,
         [double]$InitialBackoffSeconds = 1.0
     )
 

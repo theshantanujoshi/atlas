@@ -8,6 +8,18 @@
 
 Set-StrictMode -Version Latest
 
+# Keep the fixture's Add/Clear interface and FIFO pagination while making
+# enumeration a stable snapshot across the test and accept runspaces.
+if ($null -eq ('Atlas.Tests.MockCheckRunCollection' -as [type])) {
+    Add-Type -TypeDefinition @'
+namespace Atlas.Tests {
+    public sealed class MockCheckRunCollection : System.Collections.Concurrent.ConcurrentQueue<object> {
+        public void Add(object item) { Enqueue(item); }
+    }
+}
+'@
+}
+
 function Start-AtlasMockGitHubApi {
     <#
     .SYNOPSIS
@@ -20,6 +32,7 @@ function Start-AtlasMockGitHubApi {
 
     $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $Port)
     $listener.Start()
+    $Port = ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port
 
     $state = [pscustomobject]@{
         listener = $listener
@@ -32,14 +45,20 @@ function Start-AtlasMockGitHubApi {
         # in the client. Record it so tests can tell a mock defect from a
         # deliberately injected fault.
         errors = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+        # Opt-in, FIFO responses for deterministic recovery schedules. Each
+        # matching response replaces one endpoint reply. AfterEndpoint also
+        # models a POST committing remotely before its response is lost locally.
+        responses = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
         failure_mode = $null
         failure_status = 500
         failure_count = 0
         failure_path_like = ''
         failure_method = ''
+        # Optional latency only for a matching injected fault, capped at 5 s.
+        failure_delay_milliseconds = 0
         check_run_id = 4242
         app_id = 123456
-        check_runs = [System.Collections.Generic.List[object]]::new()
+        check_runs = [Atlas.Tests.MockCheckRunCollection]::new()
         hidden_check_run_sha = ''
         hidden_check_run_lookups = 0
         token = 'a-test-installation-token'
@@ -107,6 +126,11 @@ function Start-AtlasMockGitHubApi {
                 $extraHeaders = ''
                 $declaredLength = $null
                 $omitLength = $false
+                $planned = $null
+                if ($State.responses.TryPeek([ref]$planned) -and
+                    $requestLine[0] -eq $planned.method -and $requestLine[1] -like $planned.path_like) {
+                    $null = $State.responses.TryDequeue([ref]$planned)
+                } else { $planned = $null }
                 $failureApplies = ($null -ne $State.failure_mode -and $State.failure_count -gt 0)
                 if ($failureApplies -and -not [string]::IsNullOrWhiteSpace([string]$State.failure_method)) {
                     $failureApplies = ($requestLine[0] -eq $State.failure_method)
@@ -114,8 +138,20 @@ function Start-AtlasMockGitHubApi {
                 if ($failureApplies -and -not [string]::IsNullOrWhiteSpace([string]$State.failure_path_like)) {
                     $failureApplies = ($requestLine[1] -like $State.failure_path_like)
                 }
-                if ($failureApplies) {
+                if ($null -ne $planned -and -not $planned.after_endpoint) {
+                    if ($planned.disconnect) { continue }
+                    $status = $planned.status
+                    if ($null -ne $planned.body) { $payload = $planned.body }
+                    if (-not [string]::IsNullOrEmpty($planned.location)) {
+                        $extraHeaders = "Location: $($planned.location)`r`n"
+                    }
+                } elseif ($failureApplies) {
+                    $delay = $State.failure_delay_milliseconds
+                    if ($delay -isnot [int] -or $delay -lt 0 -or $delay -gt 5000) {
+                        throw 'Mock failure delay must be an integer from 0 through 5000 milliseconds.'
+                    }
                     $State.failure_count--
+                    if ($delay -gt 0) { Start-Sleep -Milliseconds $delay }
                     $status = $State.failure_status
                     $payload = '{"message":"mock failure"}'
                 } elseif ($requestLine[1] -eq '/oversize-announced') {
@@ -173,7 +209,7 @@ function Start-AtlasMockGitHubApi {
                     }
                 } elseif ($requestLine[0] -eq 'GET' -and $requestLine[1] -like '*/commits/*/check-runs?*') {
                     $sha = ($requestLine[1] -split '/commits/')[1].Split('/')[0]
-                    $runs = @($State.check_runs | Where-Object { $_.head_sha -ceq $sha })
+                    $runs = @($State.check_runs.ToArray() | Where-Object { $_.head_sha -ceq $sha })
                     if ($sha -ceq [string]$State.hidden_check_run_sha -and
                         $State.hidden_check_run_lookups -gt 0) {
                         $State.hidden_check_run_lookups--
@@ -204,7 +240,7 @@ function Start-AtlasMockGitHubApi {
                     $payload = '{"id":' + $createdId + ',"status":"queued"}'
                 } elseif ($requestLine[0] -eq 'GET' -and $requestLine[1] -match '/check-runs/([0-9]+)$') {
                     $id = [long]$Matches[1]
-                    $run = $State.check_runs | Where-Object { [long]$_.id -eq $id } | Select-Object -First 1
+                    $run = $State.check_runs.ToArray() | Where-Object { [long]$_.id -eq $id } | Select-Object -First 1
                     if ($null -eq $run) {
                         $status = 404
                         $payload = '{"message":"Not Found"}'
@@ -213,7 +249,7 @@ function Start-AtlasMockGitHubApi {
                     }
                 } elseif ($requestLine[1] -match '/check-runs/([0-9]+)$') {
                     $id = [long]$Matches[1]
-                    $run = $State.check_runs | Where-Object { [long]$_.id -eq $id } | Select-Object -First 1
+                    $run = $State.check_runs.ToArray() | Where-Object { [long]$_.id -eq $id } | Select-Object -First 1
                     if ($null -eq $run) {
                         $status = 404
                         $payload = '{"message":"Not Found"}'
@@ -230,7 +266,15 @@ function Start-AtlasMockGitHubApi {
                         $payload = $run | ConvertTo-Json -Compress -Depth 6
                     }
                 }
-                $contentLength = if ($null -eq $declaredLength) { $payload.Length } else { $declaredLength }
+                if ($null -ne $planned -and $planned.after_endpoint) {
+                    if ($planned.disconnect) { continue }
+                    $status = $planned.status
+                    if ($null -ne $planned.body) { $payload = $planned.body }
+                    if (-not [string]::IsNullOrEmpty($planned.location)) {
+                        $extraHeaders = "Location: $($planned.location)`r`n"
+                    }
+                }
+                $contentLength = if ($null -eq $declaredLength) { [System.Text.Encoding]::UTF8.GetByteCount($payload) } else { $declaredLength }
                 $lengthHeader = if ($omitLength) { '' } else { "Content-Length: $contentLength`r`n" }
                 $response = "HTTP/1.1 $status OK`r`nContent-Type: application/json`r`n$($extraHeaders)$($lengthHeader)Connection: close`r`n`r`n$payload"
                 $bytes = [System.Text.Encoding]::UTF8.GetBytes($response)
@@ -253,6 +297,28 @@ function Start-AtlasMockGitHubApi {
     $state | Add-Member -NotePropertyName accept_shell -NotePropertyValue $shell
     $state | Add-Member -NotePropertyName accept_handle -NotePropertyValue $handle
     return $state
+}
+
+function Add-AtlasMockResponse {
+    <# Queues at most 32 one-shot replies; no scripts execute in the listener. #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$State,
+        [Parameter(Mandatory)][ValidateSet('GET', 'POST', 'PATCH')][string]$Method,
+        [Parameter(Mandatory)][ValidateLength(1, 4096)][string]$PathLike,
+        [ValidateRange(200, 599)][int]$Status = 200,
+        [AllowNull()][ValidateLength(0, 1048576)][string]$Body = $null,
+        [switch]$Disconnect,
+        [switch]$AfterEndpoint,
+        [ValidateLength(0, 4096)][string]$Location = ''
+    )
+    if ($State.responses.Count -ge 32) { throw 'The mock response schedule is full.' }
+    if ($Location -match '[\r\n]') { throw 'The mock redirect location must be one header value.' }
+    $State.responses.Enqueue([pscustomobject]@{
+        method = $Method; path_like = $PathLike; status = $Status
+        body = $(if ($PSBoundParameters.ContainsKey('Body')) { $Body } else { $null })
+        disconnect = [bool]$Disconnect; after_endpoint = [bool]$AfterEndpoint; location = $Location
+    })
 }
 
 function Stop-AtlasMockGitHubApi {
@@ -290,5 +356,5 @@ function Get-AtlasMockRequest {
 }
 
 Export-ModuleMember -Function @(
-    'Start-AtlasMockGitHubApi', 'Stop-AtlasMockGitHubApi', 'Get-AtlasMockRequest'
+    'Start-AtlasMockGitHubApi', 'Stop-AtlasMockGitHubApi', 'Get-AtlasMockRequest', 'Add-AtlasMockResponse'
 )

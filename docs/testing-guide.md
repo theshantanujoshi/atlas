@@ -18,8 +18,8 @@ Windows Hypervisor Platform (WHP).
 | Process | Worker launch, job assignment, cleanup state machine, and supervisor reply validation against a fake worker (`worker_fixture.exe`) | No | `worker_launch`, `worker_terminal_replies` |
 | Hardware | Real partitions, vCPUs, guest execution, exits, memory permissions, lifecycle, isolation and worker processes | Yes | `whp_setup`, `whp_smoke`, `whp_io`, `whp_lifecycle`, `whp_isolation`, `workers`, `worker_faults`, `recovery_timeout` |
 | Script | The built `hybrid_vmm.exe` driven through its CLI, stderr diagnostics, supervisor/worker death and recovery | Yes, except `recovery_tabletop` and `whp_probe_contract` | `cli`, `diagnostics`, `supervisor_death`, `recovery_drill` |
-| Integration | The GitHub App service, webhook validation, job journal, named pipe, Atlas adapter and Check Run client; the pipeline runs a real WHP guest while the GitHub API is a local mock | Only `github_pipeline` | `github_unit`, `github_pipeline` |
-| Evidence | The retained benchmark CSV and summary, the summarizer and the release-package verifier | No, except `benchmark_schema` | `benchmark_acceptance`, `benchmark_integrity`, `benchmark_summary`, `package_verifier` |
+| Integration | The GitHub App service, webhook validation, job journal, named pipe, Atlas adapter and Check Run client; the pipeline runs a real WHP guest while the GitHub API is a local mock | Only `github_pipeline` | `github_unit`, `github_residuals`, `github_reporting`, `github_checks_recovery`, `github_ingress`, `github_pipeline` |
+| Evidence | The retained benchmark CSV and summary, the summarizer, release-package verifier, candidate kit registry and synthetic soak gates | No, except `benchmark_schema` | `benchmark_acceptance`, `benchmark_integrity`, `benchmark_summary`, `package_verifier`, `host_b_kit`, `soak_analyzer` |
 
 Hardware tests do not skip when WHP is unavailable; they fail (for example with
 `UNSUPPORTED: WHP hypervisor absent`). CTest is not configured with a skip
@@ -31,8 +31,8 @@ return code, so a pass always means the test ran.
   configuring with `BUILD_TESTING=ON` (the default) stops with an error when
   `pwsh` 7 or newer is not found.
 - Python 3 for `benchmark_summary`. If CMake cannot find an interpreter it
-  prints a warning and does not register that test (the suite then has 31
-  tests instead of 32).
+  prints a warning and does not register that test (the suite then has 37
+  tests instead of 38).
 - For `hardware` tests: a Windows x64 host with Windows Hypervisor Platform
   enabled and functional. Run `pwsh -NoProfile -File tools/probe-whp.ps1 -ProbePartition`
   first; it must exit 0. The probe creates and deletes an empty partition and
@@ -51,6 +51,7 @@ return code, so a pass always means the test ran.
 | `worker_launch` | policy;process | 15 | `worker_launch_tests` | Cleanup state machine with a simulated API; job verification before the worker thread resumes; real launch with job membership, kill-on-close and handle isolation; failed creation |
 | `adversarial` | hardware;process;adversarial | 300 | `adversarial_tests` | Forged terminal replies and forged guest-fault fields are rejected; a halt outside the configured payload's code is rejected (exact-RIP regression); real-worker halt ground truth; 60 malformed worker inputs exit bounded and non-zero; concurrent control successes; 40-cycle handle growth |
 | `soak_harness` | hardware;soak | 600 | `tests/soak-harness-tests.ps1 -Executable <exe>` | The soak harness itself: plan-only invocation, candidate-hash rejection before evidence creation, one full cycle (four lifecycle batches, two fault/cancel drills, two recovery drills, plateau resource samples), `soak-summary.json`, and a partial run never reported as passing overall |
+| `soak_analyzer` | policy;soak | 180 | `tests/soak-analyzer-tests.ps1` | Synthetic 24-hour evidence: resource growth, persistent worker continuity and PID stability, timestamp and batch identity, missing evidence, lifecycle and restart gates, plus a clean synthetic pass; no real soak or reboot |
 | `soak_installer` | policy;soak | 60 | `tests/soak-supervisor-install-tests.ps1 -Installer tools/soak-supervisor-install.ps1` | Removal needs no executable and leaves no logon hook; installation without `-Executable` or `-ExpectedSha256` is rejected; a rejected installation creates no logon hook |
 | `guest_exit_fuzz` | hardware;fuzz | 900 | `tests/guest-exit-fuzz-tests.ps1 …` | The negative guest-exit matrix: every fault fixture fails at `run` with its own diagnostic, never with a timeout and never with an orphan worker (wraps `tools/fuzz-guest-exits.ps1` at 64/1024/16384 KiB) |
 | `doc_links` | policy;documentation | 180 | `tools/check-doc-links.ps1 -Root <repo>` | Every relative Markdown link and anchor in the repository resolves |
@@ -75,10 +76,15 @@ return code, so a pass always means the test ran.
 | `benchmark_integrity` | policy;benchmark | 15 | `tests/benchmark-integrity-tests.ps1` | Mutated CSV and forged summaries are rejected by the acceptance check |
 | `benchmark_summary` | policy;benchmark | 30 | `tests/test_summarize_benchmark.py` | Summarizer regression cases (missing first output, conflicting batch wall time) |
 | `package_verifier` | policy;package | 60 | `tests/package-verifier-tests.ps1` | `verify-release-package.ps1` accepts a valid package and rejects duplicate, hidden failed/error/skipped cases |
-| `github_unit` | policy;integration | 120 | `tests/integration/atlasgithub.unit.ps1` | 135 GitHub integration unit cases: signatures, policy, job journal, state machine, API client, adapter protocol and recovery logic against a local mock; no supervisor or WHP |
+| `host_b_kit` | policy;package | 60 | `tests/host-b-qualification-kit-tests.ps1` | Kit test registry matches the selected commit's archived lowercase `cmakelists.txt`, even when its working tree differs; synthetic package, no Host B qualification |
+| `github_unit` | policy;integration | 120 | `tests/integration/atlasgithub.unit.ps1` | 137 GitHub integration unit cases: signatures, policy, job journal, state machine, API client, adapter protocol and recovery logic against a local mock; no supervisor or WHP |
+| `github_residuals` | policy;integration | 60 | `tests/integration/atlasgithub.residuals.ps1` | Six groups: cross-runspace mock snapshots, bounded matching fault latency, explicit rejection of incomplete core identities, supported legacy defaults, immutable identity and delivery preservation, corruption and transition rejection |
+| `github_reporting` | policy;integration | 120 | `tests/integration/atlasgithub.reporting-tests.ps1 -IncludeSupervision` | Seven API boundaries under 503 and one-second timeout faults, single-attempt POST and uncertain-create recovery, durable results, and manager worker-loss supervision during downstream 503 and delayed responses; local mock only |
+| `github_checks_recovery` | policy;integration | 120 | `tests/integration/atlasgithub.checks-recovery-tests.ps1` | 23 cases: ten-page saturation, cross-page duplicates, visibility lag, accepted POST with lost response, repository/Check identity changes, redirects, invalid or fractional IDs and incomplete/schema-invalid lookup responses; ephemeral loopback mock, no supervisor or WHP |
+| `github_ingress` | policy;integration | 120 | `tests/integration/atlasgithub.ingress-tests.ps1` | Five groups: serial stalled-header recovery, shared ten-second head/body read budget, queue-full rejection and redelivery, six malformed/over-limit requests, and trickle deadlines; real loopback listener with inert reconciliation/manager/control fixtures, no supervisor or WHP |
 | `github_pipeline` | hardware;integration | 420 | `tests/integration/atlasgithub.pipeline.ps1 -SupervisorPath <exe>` | 38 live cases: real service, named pipe, supervisor, worker and WHP guest, with a mock GitHub API; signed delivery through Check Run, duplicates, outages, cancellation and process-loss recovery |
 
-With Python available, **fifteen** tests carry the `policy` label and run without WHP; **seventeen** require WHP (`hardware`).
+With Python available, **twenty-one** tests carry the `policy` label and run without WHP; **seventeen** require WHP (`hardware`). Without Python, there are **twenty** policy tests.
 `tests/fixtures/two-ready-vms.txt` is input for the `cli` test. The fake worker
 `worker_fixture.exe` selects its behaviour from the `HYBRID_TEST_WORKER_MODE`
 environment variable set by `worker_tests`; `whp_probe_contract` sets

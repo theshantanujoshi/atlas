@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $expectedCandidateSha256 = $ExpectedCandidateSha256.ToLowerInvariant()
 
 function ConvertTo-DateTimeOffset($Value) {
-    if ($null -eq $Value) { return [DateTimeOffset]::UtcNow }
+    if ($null -eq $Value -or [string]::IsNullOrWhiteSpace([string]$Value)) { throw 'Missing evidence timestamp' }
     if ($Value -is [DateTimeOffset]) { return $Value }
     if ($Value -is [System.DateTime]) { return [DateTimeOffset]$Value }
     $str = [string]$Value
@@ -138,6 +138,53 @@ if ($null -ne $plan.PSObject.Properties['resource_sampling'] -and
 $resourceStats = [ordered]@{}
 $resourceGrowthOk = $true
 $growthViolations = [System.Collections.Generic.List[string]]::new()
+
+# The harness samples the persistent supervisor and ALL persistent workers in
+# one batch, with the same timestamp and plateau (including plateau zero).
+# Validate that series before calculating medians; sparse workers or replacement
+# processes must not silently become evidence of stable surviving workers.
+$validSamples = [System.Collections.Generic.List[object]]::new()
+foreach ($sample in $resourceSamples) {
+    try {
+        if (-not $sample.PSObject.Properties['at_utc']) { throw 'Missing evidence timestamp' }
+        $at = ConvertTo-DateTimeOffset $sample.at_utc
+        if ($at -lt $startedUtc -or $at -gt $completedUtc) { throw 'Resource timestamp outside run' }
+        if ($sample.role -notin @('supervisor', 'worker') -or [int]$sample.pid -lt 1 -or
+            [int]$sample.plateau_vm_count -notin @(0, 1, 2, 4, 8)) { throw 'Invalid resource identity or plateau' }
+        if ($sample.role -eq 'worker' -and (-not $sample.PSObject.Properties['vm'] -or
+                [string]::IsNullOrWhiteSpace([string]$sample.vm))) { throw 'Missing persistent worker name' }
+        $sample.at_utc = $at.ToUniversalTime().ToString('o')
+        $validSamples.Add($sample)
+    } catch {
+        $growthViolations.Add('Invalid resource sample: ' + $_.Exception.Message)
+        $resourceGrowthOk = $false
+    }
+}
+$resourceSamples = @($validSamples.ToArray())
+$identities = @($resourceSamples | Group-Object -Property {
+    if ($_.role -eq 'worker') { "worker:$($_.vm)" } else { 'supervisor' }
+})
+if (@($identities | Where-Object { $_.Name -like 'worker:*' }).Count -ne $expectedWorkerCount) {
+    $growthViolations.Add('Persistent worker identities do not match the plan')
+    $resourceGrowthOk = $false
+}
+foreach ($identity in $identities) {
+    if (@($identity.Group.pid | Sort-Object -Unique).Count -ne 1) {
+        $growthViolations.Add("Resource process PID changed for $($identity.Name)")
+        $resourceGrowthOk = $false
+    }
+}
+foreach ($batch in @($resourceSamples | Group-Object -Property at_utc)) {
+    $supervisors = @($batch.Group | Where-Object { $_.role -eq 'supervisor' })
+    $workers = @($batch.Group | Where-Object { $_.role -eq 'worker' })
+    if ($supervisors.Count -ne 1 -or $workers.Count -ne $expectedWorkerCount -or
+        @($workers.vm | Sort-Object -Unique).Count -ne $expectedWorkerCount -or
+        @($batch.Group | ForEach-Object { [int]$_.pid } | Sort-Object -Unique).Count -ne $batch.Group.Count -or
+        @($batch.Group.plateau_vm_count | Sort-Object -Unique).Count -ne 1) {
+        $growthViolations.Add("Incomplete or inconsistent persistent-process sample batch at $($batch.Name)")
+        $resourceGrowthOk = $false
+    }
+}
 
 $supervisorSamples = @($resourceSamples | Where-Object { $_.role -eq 'supervisor' })
 if ($supervisorSamples.Count -gt 0) {

@@ -333,7 +333,9 @@ function Test-AtlasRepositoryAuthorized {
         [Parameter(Mandatory)][string]$RepositoryFullName,
         [Parameter(Mandatory)][object]$Config,
         [Parameter(Mandatory)][string]$Token,
-        [int]$CacheSeconds = 60
+        [int]$CacheSeconds = 60,
+        [ValidateRange(1, 4)][int]$MaxAttempts = 4,
+        [ValidateRange(1, 20)][int]$TimeoutSeconds = 20
     )
 
     $github = $Config.github
@@ -352,7 +354,7 @@ function Test-AtlasRepositoryAuthorized {
     try {
         $installation = Get-AtlasRepositoryInstallation -RepositoryFullName $RepositoryFullName -Token $Token `
             -ApiBaseUrl ([string]$github.api_base_url) -ApiVersion ([string]$github.api_version) `
-            -UserAgent ([string]$github.user_agent)
+            -UserAgent ([string]$github.user_agent) -MaxAttempts $MaxAttempts -TimeoutSeconds $TimeoutSeconds
         if ($null -ne $installation -and [string]$installation.id -eq $InstallationId) {
             $authorized = $true
             $reason = 'authorized'
@@ -1011,7 +1013,7 @@ function Complete-AtlasJobReport {
         $jwt = New-AtlasAppJwt -PrivateKeyPath $privateKeyPath -AppId $appId
         $authority = Test-AtlasRepositoryAuthorized -InstallationId ([string]$Job.installation_id) `
             -RepositoryFullName ([string]$Job.repository_full_name) -Config $Config -Token $jwt `
-            -CacheSeconds 0
+            -CacheSeconds 0 -MaxAttempts $MaxApiAttempts -TimeoutSeconds $ApiTimeoutSeconds
         if (-not $authority.authorized) {
             throw 'The App installation no longer covers this repository.'
         }
@@ -1026,6 +1028,7 @@ function Complete-AtlasJobReport {
                 -JobId ([string]$Job.job_id) -AppId $appIdValue -Token $token `
                 -ApiBaseUrl ([string]$github.api_base_url) -ApiVersion ([string]$github.api_version) `
                 -UserAgent ([string]$github.user_agent) `
+                -MaxAttempts $MaxApiAttempts -TimeoutSeconds $ApiTimeoutSeconds `
                 -VisibilityAttempts $(if ($attempted) { 5 } else { 1 })
             if ($null -eq $found -and $attempted) {
                 throw 'A prior Check Run POST has an uncertain outcome; no duplicate was created.'
@@ -1036,7 +1039,8 @@ function Complete-AtlasJobReport {
                 $found = New-AtlasCheckRun -RepositoryFullName ([string]$Job.repository_full_name) `
                     -CommitSha ([string]$Job.commit_sha) -CheckName ([string]$github.check_name) `
                     -JobId ([string]$Job.job_id) -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
-                    -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent)
+                    -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent) `
+                    -TimeoutSeconds $ApiTimeoutSeconds
             }
             $CheckRunId = [string]$found
             $Job = Update-AtlasJobState -JournalPath $JournalPath -Job $Job -To 'REPORTING_FAILED' `
@@ -1046,7 +1050,8 @@ function Complete-AtlasJobReport {
         # this App's run for this commit, name and job before updating it.
         $remoteCheck = Get-AtlasCheckRun -RepositoryFullName ([string]$Job.repository_full_name) `
             -CheckRunId ([long]$CheckRunId) -Token $token -ApiBaseUrl ([string]$github.api_base_url) `
-            -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent)
+            -ApiVersion ([string]$github.api_version) -UserAgent ([string]$github.user_agent) `
+            -MaxAttempts $MaxApiAttempts -TimeoutSeconds $ApiTimeoutSeconds
         if ($null -eq $remoteCheck) {
             throw 'The Check Run recorded for this job no longer exists.'
         }

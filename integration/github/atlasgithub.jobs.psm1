@@ -427,6 +427,17 @@ function Read-AtlasJournal {
                     throw 'The job journal contains a malformed complete record.'
                 }
                 $job = $entry.job
+                # Core identity fields were mandatory even in the original
+                # job schema. Only the optional legacy fields below have
+                # defined defaults; never invent an identity for a damaged
+                # record or defer its rejection to a StrictMode dereference.
+                foreach ($field in @('installation_id', 'repository_id', 'repository_full_name',
+                        'commit_sha', 'workload_id', 'policy_version', 'event_type')) {
+                    $property = $job.PSObject.Properties[$field]
+                    if ($null -eq $property -or [string]::IsNullOrWhiteSpace([string]$property.Value)) {
+                        throw 'The job journal contains an incomplete job identity.'
+                    }
+                }
                 if ([string]$entry.job_id -cne [string]$job.job_id -or
                     $script:States -cnotcontains [string]$job.state) {
                     throw 'The job journal contains a conflicting job record.'
